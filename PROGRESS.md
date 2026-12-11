@@ -14,6 +14,22 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-11: start-session skill
+**Done**
+- Added the project skill `.claude/skills/start-session/SKILL.md`. Run `/start-session` at the start of each session: it protects uncommitted work, checks the branch, pulls (fast-forward only), summarizes what changed, and reads this file to propose the task.
+- `/wrap-session` now ends with a handoff line that starts with `/start-session`, so the two skills chain together.
+
+**Decisions made**
+- The skill runs only when you type `/start-session` (`disable-model-invocation: true`), because it pulls and can switch branches.
+- Pull uses `--ff-only`; if local and GitHub have diverged, it stops and asks instead of merging.
+
+**Next**
+- Unchanged: M1 plan in the "Design doc and M0 setup" entry below.
+- Clone the repo locally in VS Code and try `/start-session` in a local session.
+
+**Open questions**
+- None new.
+
 ### 2026-12-11: wrap-session skill
 **Done**
 - Added the project skill `.claude/skills/wrap-session/SKILL.md`. Run `/wrap-session` at the end of each session: it summarizes the session, updates this file, runs safety checks and tests, and waits for your OK before it commits, pushes or opens a PR.

@@ -125,6 +125,7 @@ this review again.
 ## 8. Handoff line
 
 Finish with exactly one line the owner can paste to start the next session,
-naming the next concrete task, for example:
+naming the next concrete task. Start it with `/start-session` so the next
+session syncs and reads PROGRESS.md first, for example:
 
-`Read CLAUDE.md and PROGRESS.md, then start M1 step 2: verify the schedule and boxscore endpoint shapes against cached responses.`
+`/start-session M1 step 2: verify the schedule and boxscore endpoint shapes against cached responses.`

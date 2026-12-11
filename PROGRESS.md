@@ -14,6 +14,20 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-11: wrap-session skill
+**Done**
+- Added the project skill `.claude/skills/wrap-session/SKILL.md`. Run `/wrap-session` at the end of each session: it summarizes the session, updates this file, runs safety checks and tests, and waits for your OK before it commits, pushes or opens a PR.
+
+**Decisions made**
+- The skill runs only when you type `/wrap-session` (`disable-model-invocation: true`), because it commits and pushes.
+- It keeps this file's real format (Status table and dated session log), which has more sections than just Done / Next / Open questions.
+
+**Next**
+- Unchanged: M1 plan in the entry below.
+
+**Open questions**
+- None new.
+
 ### 2026-12-11: Design doc and M0 setup
 **Done**
 - Wrote `docs/DESIGN.md`: data flow, fetch vs load split, sim clock and no-leakage rule, edge cases, layers, agent tiers, testing.

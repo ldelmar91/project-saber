@@ -1,0 +1,38 @@
+[project]
+name = "saber"
+version = "0.1.0"
+description = "Replay the 2025 MLB season day by day and answer questions with tested metrics and an AI agent."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "duckdb>=1.1",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+saber = "saber.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -m 'not data'"
+markers = [
+    "data: needs a loaded DuckDB database (run with: uv run pytest -m data)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F: core errors, I: import sorting, B: likely bugs, UP: modern syntax, DTZ: naive datetimes
+select = ["E", "F", "I", "B", "UP", "DTZ"]

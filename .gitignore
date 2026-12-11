@@ -1,0 +1,26 @@
+# Secrets
+.env
+
+# Raw MLB data and databases: never commit (MLBAM terms)
+data/
+*.duckdb
+*.duckdb.wal
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+.ipynb_checkpoints/
+
+# Claude Code personal settings
+.claude/settings.local.json

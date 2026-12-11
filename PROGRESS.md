@@ -1,0 +1,42 @@
+# Progress
+
+_Updated at the end of every session. Newest session first._
+
+## Status
+| Milestone | State |
+|---|---|
+| M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
+| M1 Ingestion and raw cache | ⏭️ Next |
+| M2 Staging/analytics, sim clock, reconciliation | — |
+| M3 Tier 1 metrics and dashboard | — |
+| M4 Agent and context library | — |
+| M5 Golden-set eval and README | — |
+
+## Session log
+
+### 2026-12-11: Design doc and M0 setup
+**Done**
+- Wrote `docs/DESIGN.md`: data flow, fetch vs load split, sim clock and no-leakage rule, edge cases, layers, agent tiers, testing.
+- Set up the project with `uv` (Python 3.13, `uv.lock`), src layout (`src/saber/`), ruff, and pytest.
+- `saber` CLI: `status` works; `backfill` and `advance` are stubs that exit with code 2.
+- `config.py`: data and database paths from env/.env; season window for 2025.
+- 5 smoke tests pass; ruff is clean.
+- Added `.gitignore` (data, DB, .env), `.env.example`, `context/README.md`, README quick start, and this file and `CLAUDE.md`.
+
+**Decisions made**
+- uv over pip+venv; src layout; ruff + pytest without pre-commit hooks; design doc in the repo as markdown.
+- argparse (stdlib) for the CLI instead of Typer, to avoid a dependency for now.
+- Only `duckdb` and `python-dotenv` installed; httpx, streamlit and anthropic get added in the milestone that needs them.
+- ruff `DTZ` rules enabled so naive `date.today()` and `datetime.now()` calls get flagged.
+- Season window: Mar 18 to Sep 28, 2025 (in `config.py`; verify the dates in M1).
+
+**Next (M1: ingestion and raw cache)**
+1. Add an HTTP client (`httpx`; ask first) and write `saber.ingest`: schedule per day and boxscore per game, cache-first, throttled, with retries.
+2. Verify the endpoint shapes and season dates against real responses; settle open questions 1–2 in the design doc.
+3. Implement `saber backfill [--start --end]`; test with fixtures (no network in tests).
+4. Run on your own machine: this cloud container's network does not allow `statsapi.mlb.com`. The brief plans M1 in VS Code anyway.
+
+**Open questions**
+- Design doc §12: suspended games, boxscore vs live feed, Retrosheet spike, whether `advance` should fetch.
+- Optional: a shared `.claude/settings.json` that pre-approves `uv run pytest` and `ruff` and blocks Claude from reading `.env` and `data/`. Not added this session because writing permission settings needs your approval.
+- `.mcp.json`: no MCP servers needed yet; revisit at M3 or M4.

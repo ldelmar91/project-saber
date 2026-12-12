@@ -14,6 +14,24 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-12: tutor skill
+**Done**
+- Added the project skill `.claude/skills/tutor/`. Run `/tutor [topic]` to learn about the project, get quizzed or brainstorm, with no changes to the project.
+- A hook (`guard.py`) checks every tool call in a tutor session against a read-only list and blocks the rest; `query.py` runs one read-only `select`.
+- Tests for both in `tests/test_tutor.py`. The hook's launch command was tested by hand; a live `/tutor` session has not been tried yet.
+
+**Decisions made**
+- The tutor writes only `.md` and `.sql` files in `tutor-notes/` (gitignored). A change proposal takes effect only when the owner gives it to a working session.
+- Tutor sessions are exempt from updating this file.
+- The guard is an allowlist and blocks when it cannot check a call. It lasts until you leave the conversation, so project work needs a new session.
+
+**Next**
+1. Merge the `tutor-skill` PR, then try `/tutor` and ask it to edit `README.md`; it should be blocked.
+2. Continue M2 from the entry below; the `m2-raw-load` PR has merged (PR #6).
+
+**Open questions**
+- None.
+
 ### 2026-12-12: M2 raw tables and daily load
 **Done**
 - M1 branch merged (PR #5); new branch `m2-raw-load`.

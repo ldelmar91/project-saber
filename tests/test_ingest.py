@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from saber.cli import main
-from saber.ingest.backfill import backfill, final_game_pks
+from saber.ingest.backfill import backfill, final_games
 from saber.ingest.client import MAX_ATTEMPTS, FetchError, StatsApiClient
 
 
@@ -46,25 +46,29 @@ def schedule(day, *games):
 # --- which games count on a day ---
 
 
+def pks(schedule, day):
+    return [g["gamePk"] for g in final_games(schedule, day)]
+
+
 def test_doubleheader_keeps_both_games():
     s = schedule("2025-05-01", game(1, "2025-05-01"), game(2, "2025-05-01"))
-    assert final_game_pks(s, date(2025, 5, 1)) == [1, 2]
+    assert pks(s, date(2025, 5, 1)) == [1, 2]
 
 
 def test_postponed_game_is_skipped_even_though_abstract_state_is_final():
     # The second game was made up later the same day, so officialDate alone can't rule it out.
     s = schedule("2025-05-01", game(1, "2025-07-01", "D"), game(2, "2025-05-01", "D"))
-    assert final_game_pks(s, date(2025, 5, 1)) == []
+    assert pks(s, date(2025, 5, 1)) == []
 
 
 def test_suspended_game_counts_once_on_its_official_date():
     g = game(1, "2025-05-19")
-    assert final_game_pks(schedule("2025-05-19", g), date(2025, 5, 19)) == [1]
-    assert final_game_pks(schedule("2025-05-21", g), date(2025, 5, 21)) == []
+    assert pks(schedule("2025-05-19", g), date(2025, 5, 19)) == [1]
+    assert pks(schedule("2025-05-21", g), date(2025, 5, 21)) == []
 
 
 def test_day_without_games():
-    assert final_game_pks(schedule("2025-07-15"), date(2025, 7, 15)) == []
+    assert pks(schedule("2025-07-15"), date(2025, 7, 15)) == []
 
 
 # --- backfill and cache ---

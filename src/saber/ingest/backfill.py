@@ -30,8 +30,8 @@ def iter_days(start: date, end: date) -> Iterator[date]:
         yield start + timedelta(days=offset)
 
 
-def final_game_pks(schedule: dict[str, Any], day: date) -> list[int]:
-    """Return the game_pks whose result counts on `day`.
+def final_games(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]:
+    """Return the schedule entries of games whose result counts on `day`.
 
     Two quirks of the schedule endpoint matter here:
     - Postponed games have abstractGameState "Final", so test codedGameState == "F" instead.
@@ -40,7 +40,7 @@ def final_game_pks(schedule: dict[str, Any], day: date) -> list[int]:
       times with officialDate set to the start date. Matching officialDate keeps it once.
     """
     return [
-        game["gamePk"]
+        game
         for listing in schedule["dates"]
         for game in listing["games"]
         if game["status"]["codedGameState"] == "F" and game["officialDate"] == day.isoformat()
@@ -61,14 +61,15 @@ def backfill(
         params = {"sportId": 1, "date": day.isoformat(), "gameType": "R"}
         _fetch_to_cache(client, schedule_path, "schedule", params, result)
 
-        game_pks = final_game_pks(json.loads(schedule_path.read_bytes()), day)
-        for game_pk in game_pks:
+        games = final_games(json.loads(schedule_path.read_bytes()), day)
+        for game in games:
+            game_pk = game["gamePk"]
             boxscore_path = raw_dir / "boxscore" / f"{game_pk}.json"
             _fetch_to_cache(client, boxscore_path, f"game/{game_pk}/boxscore", None, result)
 
         result.days += 1
-        result.games += len(game_pks)
-        log(f"{day}  {len(game_pks):>2} games  ({result.downloaded} files downloaded so far)")
+        result.games += len(games)
+        log(f"{day}  {len(games):>2} games  ({result.downloaded} files downloaded so far)")
     return result
 
 

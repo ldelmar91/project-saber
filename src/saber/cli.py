@@ -10,9 +10,12 @@ import sys
 from datetime import date
 
 from saber import __version__
-from saber.config import SEASON, SEASON_END, SEASON_START, get_settings
+from saber.config import SEASON, SEASON_END, SEASON_GAMES, SEASON_START, get_settings
 from saber.ingest.backfill import backfill
 from saber.ingest.client import FetchError, StatsApiClient
+from saber.ingest.verify import verify
+
+MAX_PROBLEMS_SHOWN = 20
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -24,13 +27,19 @@ def cmd_status(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _valid_range(args: argparse.Namespace) -> bool:
+    if SEASON_START <= args.start <= args.end <= SEASON_END:
+        return True
+    print(
+        f"error: need {SEASON_START} <= start <= end <= {SEASON_END}, "
+        f"got {args.start} to {args.end}",
+        file=sys.stderr,
+    )
+    return False
+
+
 def cmd_backfill(args: argparse.Namespace) -> int:
-    if not SEASON_START <= args.start <= args.end <= SEASON_END:
-        print(
-            f"error: need {SEASON_START} <= start <= end <= {SEASON_END}, "
-            f"got {args.start} to {args.end}",
-            file=sys.stderr,
-        )
+    if not _valid_range(args):
         return 2
     try:
         with StatsApiClient() as client:
@@ -43,6 +52,27 @@ def cmd_backfill(args: argparse.Namespace) -> int:
         f"{r.downloaded} files downloaded, {r.cached} already cached"
     )
     return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    if not _valid_range(args):
+        return 2
+    full_season = (args.start, args.end) == (SEASON_START, SEASON_END)
+    r = verify(get_settings().raw_dir, args.start, args.end, SEASON_GAMES if full_season else None)
+    for problem in r.problems[:MAX_PROBLEMS_SHOWN]:
+        print(f"  {problem}")
+    if len(r.problems) > MAX_PROBLEMS_SHOWN:
+        print(f"  ... and {len(r.problems) - MAX_PROBLEMS_SHOWN} more")
+    print(f"checked {r.days} days, {r.games} final games: {len(r.problems)} problems")
+    return 1 if r.problems else 0
+
+
+def _add_range(parser: argparse.ArgumentParser) -> None:
+    for flag, default, text in (
+        ("--start", SEASON_START, "first day (YYYY-MM-DD, default: season start)"),
+        ("--end", SEASON_END, "last day (YYYY-MM-DD, default: season end)"),
+    ):
+        parser.add_argument(flag, type=date.fromisoformat, default=default, help=text)
 
 
 def _not_yet(milestone: str):
@@ -60,13 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="show settings and sim clock").set_defaults(func=cmd_status)
     fetch = sub.add_parser("backfill", help="fetch the season's raw data into the local cache")
-    fetch.add_argument(
-        "--start", type=date.fromisoformat, default=SEASON_START, help="first day (YYYY-MM-DD)"
-    )
-    fetch.add_argument(
-        "--end", type=date.fromisoformat, default=SEASON_END, help="last day (YYYY-MM-DD)"
-    )
+    _add_range(fetch)
     fetch.set_defaults(func=cmd_backfill)
+    check = sub.add_parser("verify", help="check the cached raw files, without the network")
+    _add_range(check)
+    check.set_defaults(func=cmd_verify)
     sub.add_parser("advance", help="load days up to a new sim date").set_defaults(
         func=_not_yet("M2")
     )

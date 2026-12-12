@@ -6,13 +6,37 @@ _Updated at the end of every session. Newest session first._
 | Milestone | State |
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
-| M1 Ingestion and raw cache | ⏭️ Next |
-| M2 Staging/analytics, sim clock, reconciliation | — |
+| M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), PR not opened yet |
+| M2 Staging/analytics, sim clock, reconciliation | ⏭️ Next |
 | M3 Tier 1 metrics and dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-12: M1 ingestion and raw cache
+**Done**
+- `saber backfill [--start --end]`: cache-first fetch of one schedule per day and one boxscore per final game, about 1 request per second, with retries (`src/saber/ingest/`).
+- `saber verify [--start --end]`: offline checks of the cache (files present, game count, scores, player sums, pitching decisions).
+- Ran the full season on the owner's machine: 195 schedules and 2,430 boxscores, about 410 MB in `data/raw/`. `saber verify` found 0 problems.
+- 30 tests pass; none use the network.
+
+**Decisions made**
+- Added `httpx` as the HTTP client.
+- Boxscore is enough for MVP stats, including W/L/SV; the live feed is not needed.
+- Pick final games with `codedGameState = 'F'` and `officialDate` equal to the schedule date. Postponed games still report `abstractGameState` "Final".
+- Season window Mar 18 to Sep 28, 2025 confirmed by the API.
+
+**Next (M2: staging/analytics, sim clock, reconciliation)**
+1. Review and merge the `m1-ingestion` branch.
+2. Settle the suspended-games question below, because it affects the load.
+3. Write `db.py`, the raw table DDL in `sql/raw/`, and an idempotent load for one date.
+4. Add `sim_state` and `saber advance`, then staging and analytics models and the standings reconciliation test.
+
+**Open questions**
+- Suspended games: four 2025 games ended a day or two after their `officialDate`, so loading by `officialDate` shows the result early. Accept it, or load them on the resume date? (design doc §12.1)
+- Should `advance` also fetch missing files? (design doc §12.4)
+- Retrosheet fallback looks unnecessary now: the full backfill completed without errors. Close it? (design doc §12.3)
 
 ### 2026-12-11: start-session skill
 **Done**

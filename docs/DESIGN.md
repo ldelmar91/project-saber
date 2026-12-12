@@ -49,12 +49,12 @@ docs/                this doc and later design notes
 ```
 
 ## 4. Data source (MLB Stats API)
-Endpoints to verify in M1 (from public knowledge; confirm shapes before relying on them):
+Endpoints (schedule and boxscore shapes verified Dec 12, 2026; standings still to verify in M2):
 - `GET /api/v1/schedule?sportId=1&date=YYYY-MM-DD&gameType=R`: games for a day, including `gamePk`, status, `officialDate`, doubleheader flags.
 - `GET /api/v1/game/{gamePk}/boxscore`: team and player batting and pitching lines for one game.
 - `GET /api/v1/standings?leagueId=103,104&season=2025&date=YYYY-MM-DD`: official standings, used **only** to build the reconciliation check, never as a data source for our own standings.
 
-Scope: regular season only (`gameType=R`). 2025 ran from the Tokyo Series (Mar 18) to Sep 28; the season window lives in config, not code.
+Scope: regular season only (`gameType=R`). 2025 ran from the Tokyo Series (Mar 18) to Sep 28 (confirmed by the API: 2,430 games); the season window lives in config, not code.
 
 Etiquette (MLBAM terms: individual, non-commercial, non-bulk): roughly 190 schedule calls plus about 2,430 boxscore calls, fetched once and cached. Throttle to about 1 request per second, send a descriptive User-Agent with no personal details, retry with backoff on 5xx, and never commit raw responses.
 
@@ -71,8 +71,9 @@ Cache layout: `data/raw/schedule/2025-04-01.json`, `data/raw/boxscore/778899.jso
 | Case | Handling |
 |---|---|
 | Doubleheaders | Distinct `gamePk`; key on `gamePk`, never on (date, teams). |
-| Postponed games | Appear on the original date with a non-final status; load only `Final` games. They reappear on the makeup date. |
-| Suspended / resumed games | Use `officialDate` (the date the result counts), not the scheduled start date. Verify in M1 with a known 2025 example. |
+| Postponed games | Stay listed on the original date with `codedGameState` `D`, but `abstractGameState` is still `Final`, so **filter on `codedGameState = 'F'`**. They reappear on the makeup date with the same `gamePk`. |
+| Suspended / resumed games | Listed on both the start date and the resume date with the same `gamePk`; `officialDate` is the **start** date on both. Keep only the listing where `officialDate` equals the schedule date. 2025 has four: 777861, 777623, 777294, 776907. See open question 1. |
+| `seasonStats` in boxscores | Season-to-date totals whose as-of date is unverified. Never load them; use only per-game `stats`. |
 | Trades | Player stats roll up by player across teams; team splits keep `team_id` per game. |
 | Late stat corrections | Out of scope for replay; the `--lookback N` reload flag exists for future live use. |
 
@@ -112,7 +113,7 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides `SABER_DATA_DIR` and `SABER_DB_PATH`. `.env.example` documents every variable with no real values.
 
 ## 12. Open questions
-1. Confirm how the Stats API represents suspended or resumed games in 2025 (`officialDate` vs `gameDate`).
-2. Boxscore vs live feed: is boxscore enough for every MVP stat (for example, pitcher W/L/SV decisions)? Decide in M1.
+1. Suspended games finish one or two days after their `officialDate`, so loading by `officialDate` shows four results early (for example, 777861 counts on May 19 but ended May 21). Accept this, or load them on `resumeGameDate`? Decide in M2.
+2. ~~Boxscore vs live feed~~ Decided in M1: boxscore is enough. In four sampled games, its W/L/SV matched the live feed and its player lines summed to the team totals.
 3. Is the Retrosheet fallback worth a spike if MLB requests are throttled?
 4. Should `advance` also fetch, or must `backfill` run first? Proposed: `advance` loads from cache and fetches only missing files.

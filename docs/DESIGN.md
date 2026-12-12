@@ -31,7 +31,8 @@ Two separate steps keep things testable:
 src/saber/           Python package (installed in editable mode by uv)
   cli.py             `saber` command: backfill, advance, status, ...
   config.py          paths and settings from env / .env
-  db.py              DuckDB connection helpers (M1+)
+  db.py              DuckDB connection helpers (M2)
+  load.py            loads one completed_date from data/raw/ into raw.* (M2)
   ingest/            MLB Stats API client + raw cache (M1)
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
@@ -63,7 +64,7 @@ Cache layout: `data/raw/schedule/2025-04-01.json`, `data/raw/boxscore/778899.jso
 ## 5. Sim clock and the no-leakage rule
 - `main.sim_state` holds one row: `sim_date DATE` (last day fully loaded) and `updated_at`.
 - **Rule:** the database only contains games whose `completed_date <= sim_date`. `completed_date` is the day the game finished: the same as `officialDate`, except for suspended games, where it is the resume date. Every metric takes an `as_of` date and must satisfy `as_of <= sim_date`; the code rejects later dates.
-- `saber advance --to D` (or `--days N`) loads every day in `(sim_date, D]` in order, then moves the clock. `saber advance` with no arguments means one day.
+- `saber advance --to D` (or `--days N`) loads every day in `(sim_date, D]` in order, then moves the clock. `saber advance` with no arguments means one day. It never fetches: if a cached file is missing, it stops with the clock on the last fully loaded day and says to run `saber backfill`.
 - `saber reset` drops loaded data and sets the clock to the day before opening day.
 - Nothing calls `date.today()` outside the CLI's live mode (post-MVP). Lint rule: grep for `today(` in CI later.
 
@@ -115,5 +116,6 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 ## 12. Open questions
 1. ~~Suspended games~~ Decided Dec 12, 2026: load them on the day they finished, not their `officialDate` (see §5).
 2. ~~Boxscore vs live feed~~ Decided in M1: boxscore is enough. In four sampled games, its W/L/SV matched the live feed and its player lines summed to the team totals.
-3. Is the Retrosheet fallback worth a spike if MLB requests are throttled?
-4. Should `advance` also fetch, or must `backfill` run first? Proposed: `advance` loads from cache and fetches only missing files.
+3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025, because the full backfill completed without errors. Revisit if the project goes beyond 2025 and pulls daily data from the API; check first how soon Retrosheet publishes new games.
+4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` only reads the cache. If a file is missing it stops, leaves the clock on the last fully loaded day, and says to run `saber backfill` (see §5).
+5. Live data (post-MVP): `backfill` never re-downloads a cached file, so a schedule fetched before the day's games finish would stay stale. Live mode must re-fetch recent days, which also picks up stat corrections, and then run `backfill` and `advance` in order as one daily step.

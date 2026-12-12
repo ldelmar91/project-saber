@@ -38,7 +38,7 @@ MLB Stats API → ingest script caches each day's raw JSON locally (gitignored) 
 | Dashboard | Streamlit | Pure Python, built-in chat widgets, free hosting later. Evidence is SQL-friendly but weak for chat. |
 | Replay | Replay the ingestion | Exercises incremental, idempotent loading and makes leakage structurally impossible. |
 | Agent | Own loop with the Anthropic Python SDK tool runner | Learn how agents work; Sonnet 5.5 default, compare Haiku 5.5 on the golden set. |
-| Source | MLB Stats API (Retrosheet as fallback) | Real API ingestion, daily grain. |
+| Source | MLB Stats API (Retrosheet not needed for 2025; revisit for later seasons) | Real API ingestion, daily grain. |
 | Transforms | Plain SQL files run by Python | dbt moves to Next as its own milestone. |
 | Scheduling | CLI "advance" command | Cron or GitHub Actions arrive with deployment. |
 

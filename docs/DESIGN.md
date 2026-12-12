@@ -31,7 +31,8 @@ Two separate steps keep things testable:
 src/saber/           Python package (installed in editable mode by uv)
   cli.py             `saber` command: backfill, advance, status, ...
   config.py          paths and settings from env / .env
-  db.py              DuckDB connection helpers (M1+)
+  db.py              DuckDB connection helpers (M2)
+  load.py            loads one completed_date from data/raw/ into raw.* (M2)
   ingest/            MLB Stats API client + raw cache (M1)
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)

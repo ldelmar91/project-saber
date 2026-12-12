@@ -12,6 +12,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# The repo's sql/ folder. Works because uv installs the package in editable mode.
+SQL_DIR = Path(__file__).resolve().parents[2] / "sql"
+
 SEASON = 2025
 # 2025 regular season window (Tokyo Series opener through final day).
 SEASON_START = date(2025, 3, 18)

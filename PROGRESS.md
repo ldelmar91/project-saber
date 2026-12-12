@@ -7,12 +7,35 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 Staging/analytics, sim clock, reconciliation | ⏭️ Next |
+| M2 Staging/analytics, sim clock, reconciliation | 🚧 In progress: raw load done (Dec 12, 2026) |
 | M3 Tier 1 metrics and dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-12: M2 raw tables and daily load
+**Done**
+- M1 branch merged (PR #5); new branch `m2-raw-load`.
+- `db.py` and four raw tables in `sql/raw/`: typed columns with primary keys.
+- `load_day` in `load.py`: replaces one `completed_date` in a single transaction; suspended games load on the day they finished.
+- Trial load of the full season into an in-memory database (83 seconds): 2,430 games, 162 per team, player runs and hits match team totals. The real database is not created yet.
+- 39 tests pass (9 new).
+
+**Decisions made**
+- Raw tables hold only the stats the MVP needs, as typed columns, not JSON blobs.
+- Innings are stored as outs; the API's win-loss records are not loaded because their as-of date is unverified.
+- `saber advance` never fetches: on a missing file it stops and says to run `saber backfill` (design doc §5).
+- Retrosheet is not needed for 2025; revisit if we go beyond 2025 with daily API pulls.
+- Live data would need `backfill` to re-fetch recent days (design doc §12.5).
+
+**Next (M2 continued)**
+1. Review and merge the `m2-raw-load` PR.
+2. Add `sim_state`, `saber advance` and `saber reset`; advance rejects dates outside the season and `status` shows the clock.
+3. Add staging and analytics models (`transform.py`), then the standings reconciliation test.
+
+**Open questions**
+- None.
 
 ### 2026-12-12: M1 ingestion and raw cache
 **Done**
@@ -34,8 +57,8 @@ _Updated at the end of every session. Newest session first._
 3. Add `sim_state` and `saber advance`, then staging and analytics models and the standings reconciliation test.
 
 **Open questions**
-- Should `advance` also fetch missing files? (design doc §12.4)
-- Retrosheet fallback looks unnecessary now: the full backfill completed without errors. Close it? (design doc §12.3)
+- ~~Should `advance` also fetch missing files?~~ Decided Dec 12, 2026: no, it stops and says to run `saber backfill`. Live data would need `backfill` to re-fetch recent days. (design doc §12.4 and §12.5)
+- ~~Retrosheet fallback~~ Closed Dec 12, 2026: not needed for 2025. Revisit if we go beyond 2025 with daily API pulls. (design doc §12.3)
 
 ### 2026-12-11: start-session skill
 **Done**

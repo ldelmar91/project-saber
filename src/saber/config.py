@@ -16,6 +16,7 @@ SEASON = 2025
 # 2025 regular season window (Tokyo Series opener through final day).
 SEASON_START = date(2025, 3, 18)
 SEASON_END = date(2025, 9, 28)
+SEASON_GAMES = 2430  # every scheduled game was completed
 
 
 @dataclass(frozen=True)

@@ -35,4 +35,4 @@ def test_cli_status(capsys, monkeypatch, tmp_path):
 
 
 def test_cli_stub_returns_nonzero():
-    assert main(["backfill"]) == 2
+    assert main(["advance"]) == 2

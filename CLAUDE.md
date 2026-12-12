@@ -25,7 +25,7 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 - `data/` gitignored raw cache and `saber.duckdb`.
 
 ## Hard rules
-1. **No future data.** The DB only holds games with `official_date <= sim_date`. Metrics take `as_of` and must reject `as_of > sim_date`. Never call `date.today()` or `datetime.now()`; read the sim clock. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
+1. **No future data.** The DB only holds games with `completed_date <= sim_date` (the day the game finished; it differs from `official_date` only for suspended games). Metrics take `as_of` and must reject `as_of > sim_date`. Never call `date.today()` or `datetime.now()`; read the sim clock. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
 2. **Never commit or paste raw data.** Nothing from `data/` goes into git, and don't read raw JSON or the DB file into context. Inspect data with small `LIMIT`ed queries or `jq` on one file.
 3. **Never commit secrets.** Keys live in `.env` (gitignored); document new vars in `.env.example`.
 4. **Idempotent loads.** Loading a date twice gives the same result: delete that date's rows, then insert, in one transaction.

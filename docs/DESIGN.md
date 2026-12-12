@@ -62,7 +62,7 @@ Cache layout: `data/raw/schedule/2025-04-01.json`, `data/raw/boxscore/778899.jso
 
 ## 5. Sim clock and the no-leakage rule
 - `main.sim_state` holds one row: `sim_date DATE` (last day fully loaded) and `updated_at`.
-- **Rule:** the database only contains games whose `officialDate <= sim_date`. Every metric takes an `as_of` date and must satisfy `as_of <= sim_date`; the code rejects later dates.
+- **Rule:** the database only contains games whose `completed_date <= sim_date`. `completed_date` is the day the game finished: the same as `officialDate`, except for suspended games, where it is the resume date. Every metric takes an `as_of` date and must satisfy `as_of <= sim_date`; the code rejects later dates.
 - `saber advance --to D` (or `--days N`) loads every day in `(sim_date, D]` in order, then moves the clock. `saber advance` with no arguments means one day.
 - `saber reset` drops loaded data and sets the clock to the day before opening day.
 - Nothing calls `date.today()` outside the CLI's live mode (post-MVP). Lint rule: grep for `today(` in CI later.
@@ -72,7 +72,7 @@ Cache layout: `data/raw/schedule/2025-04-01.json`, `data/raw/boxscore/778899.jso
 |---|---|
 | Doubleheaders | Distinct `gamePk`; key on `gamePk`, never on (date, teams). |
 | Postponed games | Stay listed on the original date with `codedGameState` `D`, but `abstractGameState` is still `Final`, so **filter on `codedGameState = 'F'`**. They reappear on the makeup date with the same `gamePk`. |
-| Suspended / resumed games | Listed on both the start date and the resume date with the same `gamePk`; `officialDate` is the **start** date on both. Keep only the listing where `officialDate` equals the schedule date. 2025 has four: 777861, 777623, 777294, 776907. See open question 1. |
+| Suspended / resumed games | Listed on both the start date and the resume date with the same `gamePk`; `officialDate` is the **start** date on both. **Load on the resume date** (`completed_date`), so a result never appears before it happened: skip the listing that has `resumeGameDate` and load the other one. Keep `official_date` as a column. Fetch and `saber verify` count each game once by `officialDate`, which is fine because the cache is not the database. 2025 has four: 777861, 777623, 777294, 776907. |
 | `seasonStats` in boxscores | Season-to-date totals whose as-of date is unverified. Never load them; use only per-game `stats`. |
 | Trades | Player stats roll up by player across teams; team splits keep `team_id` per game. |
 | Late stat corrections | Out of scope for replay; the `--lookback N` reload flag exists for future live use. |
@@ -80,7 +80,7 @@ Cache layout: `data/raw/schedule/2025-04-01.json`, `data/raw/boxscore/778899.jso
 ## 6. Ingestion is idempotent
 "Idempotent" means running the same load twice leaves the same result as running it once. Loading a date deletes that date's rows in each raw table and reinserts them, inside one transaction. Re-advancing over an already-loaded range is therefore safe and becomes the basis for the lookback reload.
 
-Raw tables keep the JSON close to the source (`raw.schedule_games`, `raw.boxscore_team`, `raw.boxscore_batting`, `raw.boxscore_pitching`), each with `official_date`, `game_pk`, and `_loaded_at`.
+Raw tables keep the JSON close to the source (`raw.schedule_games`, `raw.boxscore_team`, `raw.boxscore_batting`, `raw.boxscore_pitching`), each with `completed_date` (the load date), `official_date`, `game_pk`, and `_loaded_at`.
 
 ## 7. Modeling layers
 | Layer | Purpose | Examples |
@@ -113,7 +113,7 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides `SABER_DATA_DIR` and `SABER_DB_PATH`. `.env.example` documents every variable with no real values.
 
 ## 12. Open questions
-1. Suspended games finish one or two days after their `officialDate`, so loading by `officialDate` shows four results early (for example, 777861 counts on May 19 but ended May 21). Accept this, or load them on `resumeGameDate`? Decide in M2.
+1. ~~Suspended games~~ Decided Dec 12, 2026: load them on the day they finished, not their `officialDate` (see §5).
 2. ~~Boxscore vs live feed~~ Decided in M1: boxscore is enough. In four sampled games, its W/L/SV matched the live feed and its player lines summed to the team totals.
 3. Is the Retrosheet fallback worth a spike if MLB requests are throttled?
 4. Should `advance` also fetch, or must `backfill` run first? Proposed: `advance` loads from cache and fetches only missing files.

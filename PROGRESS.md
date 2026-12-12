@@ -25,16 +25,15 @@ _Updated at the end of every session. Newest session first._
 - Added `httpx` as the HTTP client.
 - Boxscore is enough for MVP stats, including W/L/SV; the live feed is not needed.
 - Pick final games with `codedGameState = 'F'` and `officialDate` equal to the schedule date. Postponed games still report `abstractGameState` "Final".
+- Suspended games load on the day they finished (`completed_date`), not their `officialDate`, so no result shows early. Updated hard rule 1 in `CLAUDE.md` and design doc §5. The load itself is M2 work.
 - Season window Mar 18 to Sep 28, 2025 confirmed by the API.
 
 **Next (M2: staging/analytics, sim clock, reconciliation)**
 1. Review and merge the `m1-ingestion` branch.
-2. Settle the suspended-games question below, because it affects the load.
-3. Write `db.py`, the raw table DDL in `sql/raw/`, and an idempotent load for one date.
-4. Add `sim_state` and `saber advance`, then staging and analytics models and the standings reconciliation test.
+2. Write `db.py`, the raw table DDL in `sql/raw/`, and an idempotent load for one `completed_date`. Test it with a suspended game.
+3. Add `sim_state` and `saber advance`, then staging and analytics models and the standings reconciliation test.
 
 **Open questions**
-- Suspended games: four 2025 games ended a day or two after their `officialDate`, so loading by `officialDate` shows the result early. Accept it, or load them on the resume date? (design doc §12.1)
 - Should `advance` also fetch missing files? (design doc §12.4)
 - Retrosheet fallback looks unnecessary now: the full backfill completed without errors. Close it? (design doc §12.3)
 

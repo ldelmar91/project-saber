@@ -6,7 +6,7 @@ _Updated at the end of every session. Newest session first._
 | Milestone | State |
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
-| M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), PR not opened yet |
+| M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 Staging/analytics, sim clock, reconciliation | ⏭️ Next |
 | M3 Tier 1 metrics and dashboard | — |
 | M4 Agent and context library | — |
@@ -29,7 +29,7 @@ _Updated at the end of every session. Newest session first._
 - Season window Mar 18 to Sep 28, 2025 confirmed by the API.
 
 **Next (M2: staging/analytics, sim clock, reconciliation)**
-1. Review and merge the `m1-ingestion` branch.
+1. ~~Review and merge the `m1-ingestion` branch.~~ Merged Dec 12, 2026 (PR #5).
 2. Write `db.py`, the raw table DDL in `sql/raw/`, and an idempotent load for one `completed_date`. Test it with a suspended game.
 3. Add `sim_state` and `saber advance`, then staging and analytics models and the standings reconciliation test.
 

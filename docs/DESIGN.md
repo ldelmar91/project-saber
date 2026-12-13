@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 1, Dec 11, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 2, Dec 13, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Replay the 2025 MLB regular season one day at a time, keep a DuckDB database that never contains the future, serve standings and leaders for any date up to the sim clock, and let a chat agent answer questions with visible SQL. See the brief for non-goals.
@@ -53,7 +53,7 @@ docs/                this doc and later design notes
 Endpoints (schedule and boxscore shapes verified Dec 12, 2026; standings still to verify in M2):
 - `GET /api/v1/schedule?sportId=1&date=YYYY-MM-DD&gameType=R`: games for a day, including `gamePk`, status, `officialDate`, doubleheader flags.
 - `GET /api/v1/game/{gamePk}/boxscore`: team and player batting and pitching lines for one game.
-- `GET /api/v1/standings?leagueId=103,104&season=2025&date=YYYY-MM-DD`: official standings, used **only** to build the reconciliation check, never as a data source for our own standings.
+- `GET /api/v1/standings?leagueId=103,104&season=2025&date=YYYY-MM-DD`: official standings, used **only** to build the reconciliation checks (final day and a few mid-season dates), never as a data source for our own standings.
 
 Scope: regular season only (`gameType=R`). 2025 ran from the Tokyo Series (Mar 18) to Sep 28 (confirmed by the API: 2,430 games); the season window lives in config, not code.
 
@@ -93,10 +93,12 @@ Raw tables keep the JSON close to the source (`raw.schedule_games`, `raw.boxscor
 
 Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `advance`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`; rebuilding fully each time is fine at this data size (a season is about 2,430 games).
 
-**Lahman** (M2 stretch): loaded once into `lahman.*`, seasons through 2024 only, used for historical context, never joined into 2025 metrics in the MVP.
+**Lahman** (stretch, after M3): loaded once into `lahman.*`, seasons through 2024 only, used for historical context, never joined into 2025 metrics in the MVP. The 2025 season is never loaded; the validation test reads it from a file (see §10).
 
 ## 8. Tier 1 metrics
 Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, division and league, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season line.
+
+**Build order:** load the full season first, then build and validate stats against it; day-by-day replay comes last in M2. M2 builds basic standings (W, L, pct) and the player and team season lines, because validation needs them. Batting: G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS. Pitching: G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP. Rates are calculated from summed counts, never by averaging per-game rates. M3 adds the leaderboards and the remaining standings columns.
 
 ## 9. Agent (M4, outline)
 - Own loop on the Anthropic Python SDK tool runner. Default model `claude-sonnet-5-5`, compared against `claude-haiku-5-5` on the golden set.
@@ -107,7 +109,14 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 
 ## 10. Testing and evals
 - **Unit tests** on tiny hand-written JSON fixtures: parsing, idempotent reload, clock rejection of future dates, doubleheader and postponement handling.
-- **Reconciliation test** (M2): final-day standings W-L for all 30 teams match official 2025 standings. The expected values are a 30-row CSV of facts (team, W, L) in `tests/fixtures/`, which is not raw MLB data. Runs only when a loaded database exists (marked `@pytest.mark.data`).
+- **Validation checks** (M2): a fixed list; M2 is done when they pass. They run only when a loaded database exists (marked `@pytest.mark.data`).
+  1. Final-day standings W-L for all 30 teams match official 2025 standings. The expected values are a 30-row CSV of facts (team, W, L) in `tests/fixtures/`, which is not raw MLB data.
+  2. Standings match the official ones on two or three mid-season dates, stored the same way.
+  3. Full-season team totals match Lahman 2025.
+  4. Full-season player totals match Lahman 2025, including players who changed teams. Match on name and team, and review the leftovers by hand.
+  5. Last, once checks 1–4 pass: replay to June 1 in a separate temporary database. Results as of June 1 match those from the full-season database.
+
+  Any difference that remains is listed in the test with its reason. The Lahman files are downloaded by hand to `data/lahman/` (gitignored) and never loaded into the database; checks 3 and 4 skip with a clear message if they are missing.
 - **Golden set** (M5): 15–20 questions with expected answers and the as-of date, scored by a runner in `evals/`. Target: at least 80% correct.
 
 ## 11. Configuration and secrets
@@ -119,3 +128,4 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025, because the full backfill completed without errors. Revisit if the project goes beyond 2025 and pulls daily data from the API; check first how soon Retrosheet publishes new games.
 4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` only reads the cache. If a file is missing it stops, leaves the clock on the last fully loaded day, and says to run `saber backfill` (see §5).
 5. Live data (post-MVP): `backfill` never re-downloads a cached file, so a schedule fetched before the day's games finish would stay stale. Live mode must re-fetch recent days, which also picks up stat corrections, and then run `backfill` and `advance` in order as one daily step.
+6. Lahman 2025 files: do the team and player files include every stat we check, and how many players fail to match on name and team? Settle with a small trial in M2 before writing checks 3 and 4.

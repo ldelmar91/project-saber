@@ -14,6 +14,24 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-13: replan skill
+**Done**
+- Added the project skill `.claude/skills/replan/`. Run `/replan [idea or proposal file]` to think through a change of direction, see its impact, and update the planning docs together once you approve the exact text.
+- Adapted from two public MIT-licensed skills: OpenSpec's `explore` (the conversation) and BMAD's retired `correct-course` (the impact analysis).
+- Checked the impact search against two sample changes; a live `/replan` session has not been tried yet.
+
+**Decisions made**
+- It edits planning docs only. Code changes become next steps for a working session.
+- It runs only when you type `/replan`, and stops for approval before editing and again before committing.
+- `/tutor` stays read-only; its proposals can be handed to `/replan`.
+
+**Next**
+- Try `/replan` on a real question about the plan.
+- Continue M2 from the "M2 raw tables and daily load" entry below.
+
+**Open questions**
+- None.
+
 ### 2026-12-13: debugging notes
 **Done**
 - Added a short "Debugging" section to `CLAUDE.md`: how to trace a wrong number through the layers, and the usual suspects.

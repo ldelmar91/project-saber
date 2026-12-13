@@ -6,6 +6,9 @@ data/
 *.duckdb
 *.duckdb.wal
 
+# Notes and proposals written by /tutor: local only
+tutor-notes/
+
 # Python
 .venv/
 __pycache__/

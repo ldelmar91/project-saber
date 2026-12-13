@@ -33,6 +33,10 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 6. **Be polite to the MLB Stats API:** cache-first, about 1 request per second, backoff on errors, generic User-Agent with no personal details.
 7. Agent Tier 2 SQL is read-only, a single `SELECT`, and `analytics.*` only.
 
+## Debugging
+- Find the root cause before fixing. For a wrong number, trace back one layer at a time (metrics, analytics, staging, raw, cached file), comparing row counts and one known `game_pk` at each step.
+- Usual suspects: doubleheaders, suspended games (`completed_date` vs `official_date`), join fan-out, and `as_of` filters.
+
 ## Conventions
 - SQL: lowercase keywords, snake_case, one model per file named `NN_<model>.sql`, CTEs over nested subqueries, and a header comment with grain and keys.
 - Python 3.13, type hints, small functions, docstrings on public functions. Prefer the standard library; ask before adding a dependency.

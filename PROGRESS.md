@@ -14,15 +14,14 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
-### 2026-12-13: systematic-debugging skill
+### 2026-12-13: debugging notes
 **Done**
-- Added the project skill `.claude/skills/systematic-debugging/`, adapted from the public Superpowers repo (MIT). Claude uses it on bugs and test failures: find the root cause first, then write a failing test, then fix.
-- Read every upstream file before adding it. Not tried on a real bug yet.
+- Added a short "Debugging" section to `CLAUDE.md`: how to trace a wrong number through the layers, and the usual suspects.
+- The general method is now a personal skill on the owner's machine (`~/.claude/skills/systematic-debugging/`), adapted from the public Superpowers repo (MIT). Not tried on a real bug yet.
 
 **Decisions made**
-- Copied this one skill instead of installing the full Superpowers plugin, which loads its own workflow in every session.
-- Pinned to one upstream commit (recorded in `SKILL.md`), so it changes only when we change it.
-- Left out the TypeScript/npm-only files and added a short section with this project's rules.
+- General skills go in the personal folder; project skills are only for this project's workflows. Personal skills are not in this repo, so cloud sessions and other computers will not have them.
+- Copied one skill instead of installing the full Superpowers plugin, which loads its own workflow in every session.
 
 **Next**
 - Continue M2 from the "M2 raw tables and daily load" entry below.

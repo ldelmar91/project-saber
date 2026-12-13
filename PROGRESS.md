@@ -14,6 +14,23 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-13: systematic-debugging skill
+**Done**
+- Added the project skill `.claude/skills/systematic-debugging/`, adapted from the public Superpowers repo (MIT). Claude uses it on bugs and test failures: find the root cause first, then write a failing test, then fix.
+- Read every upstream file before adding it. Not tried on a real bug yet.
+
+**Decisions made**
+- Copied this one skill instead of installing the full Superpowers plugin, which loads its own workflow in every session.
+- Pinned to one upstream commit (recorded in `SKILL.md`), so it changes only when we change it.
+- Left out the TypeScript/npm-only files and added a short section with this project's rules.
+
+**Next**
+- Continue M2 from the "M2 raw tables and daily load" entry below.
+- Consider the `duckdb-skills` plugin once the real database exists.
+
+**Open questions**
+- None.
+
 ### 2026-12-12: tutor skill
 **Done**
 - Added the project skill `.claude/skills/tutor/`. Run `/tutor [topic]` to learn about the project, get quizzed or brainstorm, with no changes to the project.

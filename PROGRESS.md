@@ -7,12 +7,35 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 Staging/analytics, sim clock, reconciliation | 🚧 In progress: raw load done (Dec 12, 2026) |
-| M3 Tier 1 metrics and dashboard | — |
+| M2 Sim clock, full-season load, models, season stats, validation | 🚧 In progress: raw load code done (Dec 12, 2026) |
+| M3 Leaderboards, remaining Tier 1 metrics and dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-13: replan M2 around validated stats
+**Done**
+- Used `/replan` to review the plan. Updated the brief and design doc; no code changed.
+
+**Decisions made**
+- M2 now includes an explicit full-season load, standard player and team season stats, and a fixed list of validation checks (design doc §8 and §10). M3 keeps the leaderboards, remaining standings metrics and dashboard.
+- Reason: every later milestone relies on these numbers, and the old plan checked only final-day standings.
+- Stats are built and validated against the full 2025 season before any day-by-day replay. `saber reset` moves to the end of M2.
+- Lahman 2025 is the outside source for player and team totals. It stays out of the database, so the no-future-data rule holds.
+- Advanced stats (FanGraphs, Statcast) and player fielding stats stay out of the MVP.
+- Rejected: keeping the old plan (player stat errors could surface as late as M4) and adding advanced stats now (new data sources, puts the agent at risk).
+
+**Next (M2 continued)**
+1. Add `sim_state` and `saber advance`; `status` shows the clock.
+2. Load the full season into the real database with `saber advance --to 2025-09-28`.
+3. Build the staging and analytics models (`transform.py`), then basic standings and the standings checks.
+4. Try the Lahman 2025 files on one team (design doc §12.6).
+5. Build the player and team season lines, then the Lahman checks.
+6. Add `saber reset` and the replay check.
+
+**Open questions**
+- Do the Lahman 2025 files cover every stat we check, and how well do players match on name and team? (design doc §12.6)
 
 ### 2026-12-13: replan skill
 **Done**
@@ -27,6 +50,24 @@ _Updated at the end of every session. Newest session first._
 
 **Next**
 - Try `/replan` on a real question about the plan.
+- Continue M2 from the "M2 raw tables and daily load" entry below.
+
+**Open questions**
+- None.
+
+### 2026-12-13: tutor learning record
+**Done**
+- `/tutor` now keeps a learning record in `tutor-notes/learning-record.md`: what you showed you understand, what you mixed up, and when to revisit it.
+- It reviews due concepts at the start, checks understanding after a substantial idea, and gives hints in quizzes before the answer.
+- Ideas came from three public MIT-licensed skills, written in our own words: Matt Pocock's `teach`, `agent-tutor-skill` and `socratic-quiz`. A live `/tutor` session has not been tried yet.
+
+**Decisions made**
+- The tutor updates the learning record without asking; other notes still need your OK. `guard.py` did not change.
+- Simple revisit dates instead of a scheduling algorithm; no points, badges or multiple-choice quizzes.
+- The record is gitignored, so it exists only in the folder where `/tutor` runs.
+
+**Next**
+- Try `/tutor` and check that it writes the record and is blocked from editing `README.md`.
 - Continue M2 from the "M2 raw tables and daily load" entry below.
 
 **Open questions**

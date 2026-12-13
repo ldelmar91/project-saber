@@ -14,6 +14,24 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-13: tutor learning record
+**Done**
+- `/tutor` now keeps a learning record in `tutor-notes/learning-record.md`: what you showed you understand, what you mixed up, and when to revisit it.
+- It reviews due concepts at the start, checks understanding after a substantial idea, and gives hints in quizzes before the answer.
+- Ideas came from three public MIT-licensed skills, written in our own words: Matt Pocock's `teach`, `agent-tutor-skill` and `socratic-quiz`. A live `/tutor` session has not been tried yet.
+
+**Decisions made**
+- The tutor updates the learning record without asking; other notes still need your OK. `guard.py` did not change.
+- Simple revisit dates instead of a scheduling algorithm; no points, badges or multiple-choice quizzes.
+- The record is gitignored, so it exists only in the folder where `/tutor` runs.
+
+**Next**
+- Try `/tutor` and check that it writes the record and is blocked from editing `README.md`.
+- Continue M2 from the "M2 raw tables and daily load" entry below.
+
+**Open questions**
+- None.
+
 ### 2026-12-13: debugging notes
 **Done**
 - Added a short "Debugging" section to `CLAUDE.md`: how to trace a wrong number through the layers, and the usual suspects.

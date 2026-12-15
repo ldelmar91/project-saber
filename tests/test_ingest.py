@@ -7,8 +7,9 @@ import httpx
 import pytest
 
 from saber.cli import main
+from saber.download import MAX_ATTEMPTS, FetchError
 from saber.ingest.backfill import backfill, final_games
-from saber.ingest.client import MAX_ATTEMPTS, FetchError, StatsApiClient
+from saber.ingest.client import StatsApiClient
 
 
 class FakeTime:

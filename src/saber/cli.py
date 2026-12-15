@@ -11,9 +11,11 @@ from datetime import date
 
 from saber import __version__
 from saber.config import SEASON, SEASON_END, SEASON_GAMES, SEASON_START, get_settings
+from saber.download import FetchError, PoliteClient, fetch_files
 from saber.ingest.backfill import backfill
-from saber.ingest.client import FetchError, StatsApiClient
+from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
+from saber.sources import chadwick, retrosheet
 
 MAX_PROBLEMS_SHOWN = 20
 
@@ -24,6 +26,19 @@ def cmd_status(_args: argparse.Namespace) -> int:
     print(f"data dir : {s.data_dir}")
     print(f"database : {s.db_path} ({'exists' if s.db_path.exists() else 'not created yet'})")
     print("sim clock: not implemented yet (M2)")
+    return 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    raw_dir = get_settings().raw_dir
+    files = [retrosheet.season_zip(raw_dir, args.season), *chadwick.people_files(raw_dir)]
+    try:
+        with PoliteClient() as client:
+            r = fetch_files(client, files, refresh=args.refresh)
+    except FetchError as exc:
+        print(f"error: {exc}\nCached files are kept; rerun to resume.", file=sys.stderr)
+        return 1
+    print(f"done: {r.downloaded} files downloaded, {r.cached} already cached")
     return 0
 
 
@@ -89,9 +104,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="show settings and sim clock").set_defaults(func=cmd_status)
-    fetch = sub.add_parser("backfill", help="fetch the season's raw data into the local cache")
-    _add_range(fetch)
-    fetch.set_defaults(func=cmd_backfill)
+    fetch = sub.add_parser("fetch", help="download Retrosheet and Chadwick files into the cache")
+    fetch.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
+    fetch.add_argument(
+        "--refresh", action="store_true", help="download again and replace cached files"
+    )
+    fetch.set_defaults(func=cmd_fetch)
+    old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
+    _add_range(old_fetch)
+    old_fetch.set_defaults(func=cmd_backfill)
     check = sub.add_parser("verify", help="check the cached raw files, without the network")
     _add_range(check)
     check.set_defaults(func=cmd_verify)

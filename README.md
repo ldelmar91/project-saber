@@ -14,6 +14,7 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python for you)
 uv sync                 # create .venv and install dependencies from uv.lock
 cp .env.example .env    # add keys later (needed from M4)
 uv run saber status     # check settings
+uv run saber fetch      # download Retrosheet 2025 and the Chadwick Register (about 80 MB)
 uv run pytest           # run tests
 ```
 

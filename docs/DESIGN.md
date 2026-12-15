@@ -33,6 +33,7 @@ src/saber/           Python package (installed in editable mode by uv)
   config.py          paths and settings from env / .env
   db.py              DuckDB connection helpers (M2)
   sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2)
+  raw_load.py        loads one CSV file into its raw table; shared by the sources
   load.py            loads cached MLB Stats API games; unused until live data
   ingest/            MLB Stats API client + raw cache (M1); unused until live data
   transform.py       runs sql/ files in order (M2)
@@ -106,7 +107,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Missing values | A blank means unknown, not zero. Keep it null and never replace it with 0. Sum each column separately, because `sum(a + b)` drops the whole row when either is blank. |
 | Confusing pitching columns | `p_w` is walks, `p_wp` is wild pitches, and `wp`, `lp` and `save` mark the decision. Staging renames them. |
 | Innings | Store outs (`p_ipouts`). ERA is `27 * er / outs`; show innings as 6.1 only for display. |
-| Earned runs | Pitchers' earned runs can add up to more than the team's (23 team games in 2025) because of how errors are charged to relievers. This is not an error. |
+| Earned runs | Pitchers' earned runs can add up to more than the team's (23 team games in 2025) because of how errors are charged to relievers. This is not an error. Lahman's team earned runs are the pitchers' sum, so they are higher than Retrosheet's team figure for 14 teams in 2025. |
 | Different team codes | Sources use different codes. Join through `dim_teams` and show names, not codes. |
 | Different player IDs | `dim_players` uses the Retrosheet ID as its key and holds the Lahman, MLB and FanGraphs IDs. Never join on names. |
 | Savant games | Match `game_pk` to `gid` on date, home team and final score, because doubleheaders share a date. Suspended games may be dated differently. List anything left over. |

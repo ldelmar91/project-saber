@@ -14,6 +14,24 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-14: load the Chadwick Register
+**Done**
+- `saber load` now also fills `raw.chadwick_people` from the 16 register files: 528,405 people. All 1,470 of the 2025 players match on Retrosheet ID and have MLB and FanGraphs IDs, and their Baseball Reference IDs agree with Lahman's.
+- Fixed a loading bug: DuckDB guessed the CSV quoting from a sample and shifted the columns of two minor league rows. The format is now stated in full, with a regression test. A one-time comparison of all ten raw tables with their files, using Python's CSV reader, found no differences.
+- Fixed slow reloads: replacing the whole register took 77 seconds to commit. Tables that are replaced whole are now dropped and recreated in the same transaction, which takes 5 seconds and still rolls back.
+- `saber load` gives a clear error when the database is open in another program.
+
+**Size so far (2025, no plays, FanGraphs or Savant)**
+- A load takes about 10 seconds into a new database and 12 as a reload.
+- The database is about 87 MB when new, about 60 MB of it the register. After a reload it stays near 154 MB, because DuckDB keeps the freed space to reuse.
+
+**Notes**
+- Season tables still delete and insert rows. That is fast enough for 73,092 batting rows, but time it for plays and pitches, which are larger; the primary key is what makes it slow.
+
+**Next (M2)**
+1. Build the staging and analytics tables, `dim_players` and `dim_teams`. Move the comparison tests to them, then finish checks 1–3 (design doc §10).
+2. Step 5 of the replan entry below.
+
 ### 2026-12-14: load Retrosheet games into raw tables
 **Done**
 - `saber load` now also fills four raw tables from the Retrosheet zip: games, team lines, batting and pitching. `--source` loads one source. The CSV loading code is shared with Lahman in `raw_load.py`.

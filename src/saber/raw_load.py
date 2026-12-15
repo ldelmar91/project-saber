@@ -1,8 +1,9 @@
-"""Load one CSV file into its raw table. Shared by every source that arrives as CSV."""
+"""Load CSV files into their raw table. Shared by every source that arrives as CSV."""
 
 from __future__ import annotations
 
 import csv
+from collections.abc import Sequence
 from pathlib import Path
 
 import duckdb
@@ -12,25 +13,36 @@ class LoadError(RuntimeError):
     """The cached files can't be loaded as they are; the database is unchanged."""
 
 
+# Stated in full because DuckDB otherwise guesses from a sample of rows. It once guessed "no
+# quotes" from the first of several files and shifted the columns of quoted rows in later ones.
+CSV_OPTIONS = """header = true, all_varchar = true, delim = ',', quote = '"', escape = '"'"""
+
+
 def load_csv(
     con: duckdb.DuckDBPyConnection,
-    path: Path,
+    paths: Sequence[Path],
     table: str,
     *,
     season: int | None = None,
     season_column: str | None = None,
     date_format: str | None = None,
 ) -> int:
-    """Replace one season in raw.<table> with the rows of a CSV file, and return the row count.
+    """Replace one season in raw.<table> with the rows of CSV files, and return the row count.
 
-    With `season_column`, only the file's rows for that season are loaded. Without it, the file
-    is taken to hold that one season. With no `season`, the whole table is replaced. Dates are
+    Most tables come from one file. Several files must have the same header.
+
+    With `season_column`, only the rows for that season are loaded. Without it, the files
+    are taken to hold that one season. With no `season`, the whole table is replaced. Dates are
     read as ISO dates unless `date_format` is given.
 
     Run it inside db.transaction, so an error leaves the old rows in place. Raises LoadError when
     a column is missing or no rows match, and duckdb.Error when a value doesn't fit its column.
     """
-    header = _header(path)
+    first = paths[0]
+    header = _header(first)
+    for path in paths[1:]:
+        if _header(path) != header:
+            raise LoadError(f"{path.name} has different columns from {first.name}")
     values, missing = [], []
     columns = table_columns(con, table)
     for name, kind in columns.items():
@@ -45,26 +57,41 @@ def load_csv(
         else:
             values.append(f'cast("{source}" as {kind})')
     if missing:
-        raise LoadError(f"{path.name} is missing column {', '.join(missing)}")
+        raise LoadError(f"{first.name} is missing column {', '.join(missing)}")
 
     names = ", ".join(f'"{name}"' for name in columns)
     table_filter, params = ("", []) if season is None else ("where season = ?", [season])
     file_filter, file_params = (
         (f'where cast("{season_column}" as integer) = ?', [season]) if season_column else ("", [])
     )
-    con.execute(f"delete from raw.{table} {table_filter}", params)
+    if season is None:
+        _recreate(con, table)
+    else:
+        con.execute(f"delete from raw.{table} {table_filter}", params)
     # Read everything as text, then cast to the table's types, so a bad value raises an error
     # instead of changing the type DuckDB would have guessed. Blanks are read as null.
     con.execute(
         f"insert into raw.{table} ({names}) "
-        f"select {', '.join(values)} from read_csv(?, header = true, all_varchar = true) "
+        f"select {', '.join(values)} from read_csv(?, {CSV_OPTIONS}) "
         f"{file_filter}",
-        [str(path), *file_params],
+        [[str(path) for path in paths], *file_params],
     )
     count = con.execute(f"select count(*) from raw.{table} {table_filter}", params).fetchone()[0]
     if not count:
-        raise LoadError(f"{path.name} has no {f'{season} ' if season else ''}rows")
+        raise LoadError(f"{first.name} has no {f'{season} ' if season else ''}rows")
     return count
+
+
+def _recreate(con: duckdb.DuckDBPyConnection, table: str) -> None:
+    """Empty a table by dropping and creating it again, which a rollback also undoes.
+
+    Deleting every row and inserting the same primary keys in one transaction is very slow in
+    DuckDB: 77 seconds to commit the Chadwick Register, against 5 seconds for a whole load here.
+    """
+    query = "select sql from duckdb_tables() where schema_name = 'raw' and table_name = ?"
+    definition = con.execute(query, [table]).fetchone()[0]
+    con.execute(f"drop table raw.{table}")
+    con.execute(definition)
 
 
 def table_columns(con: duckdb.DuckDBPyConnection, table: str) -> dict[str, str]:

@@ -47,7 +47,7 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
                 file = Path(archive.extract(f"{season}{name}.csv", folder))
                 counts[f"retrosheet_{name}"] = load_csv(
                     con,
-                    file,
+                    [file],
                     f"retrosheet_{name}",
                     season=season,
                     # Only gameinfo has a season column. The other files hold one season each.

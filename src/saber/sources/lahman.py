@@ -49,7 +49,7 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
         return {
             t.table: load_csv(
                 con,
-                folder / t.file,
+                [folder / t.file],
                 t.table,
                 season=season if t.by_season else None,
                 season_column="yearID" if t.by_season else None,

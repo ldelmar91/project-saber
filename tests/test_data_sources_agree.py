@@ -103,3 +103,34 @@ def test_lahman_team_earned_runs_are_the_sum_of_its_pitchers(con):
         where l.season = $1 and (l.ER is distinct from p.er or t.er is null or t.er > l.ER)
     """
     assert con.execute(query, [SEASON]).fetchall() == []
+
+
+def test_every_player_is_in_the_chadwick_register(con):
+    """Each player has one register row, with the MLB and FanGraphs IDs the other sources use."""
+    query = """
+        with season_players as (
+            select playerID from raw.lahman_batting where season = $1
+            union select playerID from raw.lahman_pitching where season = $1
+            union select playerID from raw.lahman_fielding where season = $1
+        )
+        select p.playerID
+        from season_players as s
+        join raw.lahman_people as p on p.playerID = s.playerID
+        left join raw.chadwick_people as c on c.key_retro = p.retroID
+        group by p.playerID, p.bbrefID
+        having count(*) > 1
+            or count(c.key_mlbam) = 0
+            or count(c.key_fangraphs) = 0
+            or any_value(c.key_bbref) is distinct from p.bbrefID
+    """
+    assert con.execute(query, [SEASON]).fetchall() == []
+
+
+@pytest.mark.parametrize("key", ["key_retro", "key_mlbam", "key_fangraphs", "key_bbref"])
+def test_chadwick_ids_are_unique(con, key):
+    """Joining on any of these IDs must not duplicate rows."""
+    query = f"""
+        select {key} from raw.chadwick_people
+        where {key} is not null group by {key} having count(*) > 1
+    """
+    assert con.execute(query).fetchall() == []

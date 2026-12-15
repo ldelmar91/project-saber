@@ -154,6 +154,39 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 
 The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
 
+**Proposed table designs (Dec 14, 2026; not approved or built yet).** For M2 step 1. The owner confirms or changes these before the build starts.
+
+Staging has one table per raw table, 10 in total. It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, and all Retrosheet tables keep regular-season and tiebreaker games. Joins between sources happen in analytics.
+
+| Analytics table | Key | Expected 2025 rows |
+|---|---|---|
+| `dim_players` | `player_id` (Retrosheet ID) | 1,470 |
+| `dim_teams` | `season, team_id` | 30 |
+| `fct_batting_season` | `season, player_id, stint` | 1,692 |
+| `fct_pitching_season` | `season, player_id, stint` | 1,015 |
+| `fct_fielding_season` | `season, player_id, stint, position` | 2,244 |
+| `fct_team_season` | `season, team_id` | 30 |
+| `fct_games` | `game_id` (Retrosheet `gid`) | 2,430 |
+| `fct_team_game` | `game_id, team_id` | 4,860 |
+| `fct_batting_game` | `game_id, team_id, player_id` | 71,550 |
+| `fct_pitching_game` | `game_id, team_id, player_id` | 20,868 |
+
+Main columns:
+- `dim_players`: Lahman, MLB, FanGraphs and Baseball Reference IDs, name, bats, throws, birth date, debut.
+- `dim_teams`: name, league, division, franchise, and each source's team code.
+- `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
+- Stat tables: counts only, with the same column names in the season and game versions.
+
+Proposed decisions:
+1. **Team key:** Retrosheet's team code, to match how players are keyed. In 2025 only the Angels differ from Lahman (`ANA`, not `LAA`).
+2. **Players included:** only those in a loaded season, which also avoids the 21 repeated `retroID` values.
+3. **Rows with no plate appearance:** kept, because games played depends on them. They are 22,693 of the 71,550 batting lines, mostly pitchers.
+4. **Pitching names:** `hits_allowed`, `home_runs_allowed` and so on, so they can't be confused with batting.
+5. **Team earned runs:** `pitcher_earned_runs` by season (Lahman) and `team_earned_runs` by game (Retrosheet), because the sources measure different things (§5).
+6. **Season plate appearances:** the §5 formula. It gives 182,838 for 2025 against Retrosheet's 182,926; the 88 missing are rare events such as catcher's interference.
+
+`create table as select` can't declare a primary key, so tests check that each key is unique and that every player and team has a dimension row.
+
 **Reference code.** This repo is public, so copy or translate code only where the license allows it, and credit it in the SQL file. Read the rest for ideas.
 
 | Source | Start from | What it offers | License |

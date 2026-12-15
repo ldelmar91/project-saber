@@ -7,12 +7,29 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: Retrosheet 2025 files profiled Dec 14, 2026; no loads built yet |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: Lahman, Retrosheet game and Chadwick raw tables loaded Dec 14, 2026; staging and analytics tables proposed, not built |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: propose the staging and analytics tables
+**Done**
+- The raw tables for M2 step 1 are finished and merged (PRs #15 to #19).
+- Drafted the staging and analytics table designs, with expected row counts taken from the loaded data (design doc §7). No SQL is written yet.
+
+**Waiting for the owner**
+- The six proposed decisions in design doc §7 are not approved yet. Confirm or change them before building.
+
+**Next (M2)**
+1. On this branch (`m2a-models`), first PR: the `saber transform` command, all staging tables, `dim_players`, `dim_teams` and the four season tables.
+2. Second PR: the four game tables and `source_coverage`. Move the comparison tests to the analytics tables, then finish checks 1–3 (design doc §10).
+3. Step 5 of the replan entry below: `docs/DOWNLOADS.md`, then plays and FanGraphs, then Savant, then the size report.
+
+**Notes**
+- 2025 has two Max Muncys, two Luis Castillos and three Luis Garcias, which makes a good test that nothing joins on names.
+- `uv` warns that the `uv_build` pin (below 0.12) is older than the installed `uv` (0.13.15). Builds still work.
 
 ### 2026-12-14: load the Chadwick Register
 **Done**

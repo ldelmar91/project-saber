@@ -1,0 +1,67 @@
+-- staging.retrosheet_plays: one play of one regular-season game.
+-- Grain: one row per play. Key: (game_id, play_number).
+-- Source: raw.retrosheet_plays. Keeps regular-season and tiebreaker games. Drops "NP" (no play)
+-- rows, which mark events such as substitutions: no pitch result, out, run or runner movement.
+-- play_number therefore has gaps.
+-- batter_side: for switch hitters the file says B, so this assumes they bat from the side
+-- opposite the pitcher's throwing hand, which they nearly always do.
+create or replace table staging.retrosheet_plays as
+select
+    season,
+    gid as game_id,
+    pn as play_number,
+    date as game_date,
+    inning,
+    top_bot = 1 as is_bottom,
+    batteam as batting_team_id,
+    pitteam as fielding_team_id,
+    batter as batter_id,
+    pitcher as pitcher_id,
+    case
+        when bathand <> 'B' then bathand
+        when pithand = 'R' then 'L'
+        when pithand = 'L' then 'R'
+    end as batter_side,
+    pithand as pitcher_hand,
+    lp as lineup_position,
+    case when top_bot = 1 then score_h else score_v end as batting_team_score_before,
+    case when top_bot = 1 then score_v else score_h end as fielding_team_score_before,
+    outs_pre as outs_before,
+    outs_post as outs_after,
+    br1_pre as runner_on_first_id,
+    br2_pre as runner_on_second_id,
+    br3_pre as runner_on_third_id,
+    br1_post as runner_on_first_after_id,
+    br2_post as runner_on_second_after_id,
+    br3_post as runner_on_third_after_id,
+    balls,
+    strikes,
+    pitches as pitch_sequence,
+    event as play_text,
+    case hittype
+        when 'G' then 'ground_ball' when 'BG' then 'ground_ball'
+        when 'L' then 'line_drive' when 'BL' then 'line_drive'
+        when 'F' then 'fly_ball'
+        when 'P' then 'popup' when 'BP' then 'popup'
+    end as batted_ball_type,
+    bunt = 1 as is_bunt,
+    runs,
+    rbi as runs_batted_in,
+    pa as plate_appearances,
+    ab as at_bats,
+    single + "double" + triple + hr as hits,
+    single as singles,
+    "double" as doubles,
+    triple as triples,
+    hr as home_runs,
+    walk as walks,
+    iw as intentional_walks,
+    k as strikeouts,
+    hbp as hit_by_pitch,
+    sh as sacrifice_hits,
+    sf as sacrifice_flies,
+    gdp as grounded_into_double_plays,
+    xi as reached_on_interference,
+    roe as batter_reached_on_error
+from raw.retrosheet_plays
+where gametype in ('regular', 'playoff') and event <> 'NP';

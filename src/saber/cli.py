@@ -15,16 +15,23 @@ import duckdb
 from saber import __version__
 from saber.config import SEASON, SEASON_END, SEASON_GAMES, SEASON_START, get_settings
 from saber.db import connect, create_raw_tables
-from saber.download import FetchError, PoliteClient, fetch_files
+from saber.download import FetchError, FetchResult, PoliteClient, fetch_files
 from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
-from saber.sources import chadwick, lahman, retrosheet
+from saber.sources import chadwick, fangraphs, lahman, retrosheet
 from saber.transform import run_transforms
 
 MAX_PROBLEMS_SHOWN = 20
-LOADERS = {"lahman": lahman.load, "retrosheet": retrosheet.load, "chadwick": chadwick.load}
+LOADERS = {
+    "lahman": lahman.load,
+    "retrosheet": retrosheet.load,
+    "chadwick": chadwick.load,
+    "fangraphs": fangraphs.load,
+}
+# FanGraphs is last, so a block there doesn't stop the other downloads.
+FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs")
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -35,16 +42,30 @@ def cmd_status(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _fetch_source(
+    client: PoliteClient, source: str, raw_dir: Path, args: argparse.Namespace
+) -> FetchResult:
+    if source == "fangraphs":
+        return fangraphs.fetch(client, raw_dir, args.season, refresh=args.refresh)
+    if source == "retrosheet":
+        files = [retrosheet.season_zip(raw_dir, args.season)]
+    else:
+        files = chadwick.people_files(raw_dir)
+    return fetch_files(client, files, refresh=args.refresh)
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
     raw_dir = get_settings().raw_dir
-    files = [retrosheet.season_zip(raw_dir, args.season), *chadwick.people_files(raw_dir)]
+    results = []
     try:
         with PoliteClient() as client:
-            r = fetch_files(client, files, refresh=args.refresh)
+            for source in [args.source] if args.source else FETCH_SOURCES:
+                results.append(_fetch_source(client, source, raw_dir, args))
     except FetchError as exc:
         print(f"error: {exc}\nCached files are kept; rerun to resume.", file=sys.stderr)
         return 1
-    print(f"done: {r.downloaded} files downloaded, {r.cached} already cached")
+    downloaded, cached = sum(r.downloaded for r in results), sum(r.cached for r in results)
+    print(f"done: {downloaded} files downloaded, {cached} already cached")
     return 0
 
 
@@ -152,7 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="show settings and paths").set_defaults(func=cmd_status)
-    fetch = sub.add_parser("fetch", help="download Retrosheet and Chadwick files into the cache")
+    fetch = sub.add_parser("fetch", help="download Retrosheet, Chadwick and FanGraphs files")
+    fetch.add_argument("--source", choices=FETCH_SOURCES, help="fetch one source (default: all)")
     fetch.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
     fetch.add_argument(
         "--refresh", action="store_true", help="download again and replace cached files"

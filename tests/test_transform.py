@@ -13,6 +13,9 @@ BATTER = LINE | {"id": "testa001"}
 PITCHER = LINE | {"id": "testp001"}
 GAME = {"season": 2025, "gid": "AAA202505010", "visteam": "BBB", "hometeam": "AAA"}
 GAME |= {"gametype": "regular", "date": "2025-05-01"}
+PLAY = {"season": 2025, "gid": "AAA202505010", "pn": 1, "event": "K", "inning": 1, "top_bot": 0}
+PLAY |= {"batteam": "BBB", "pitteam": "AAA", "batter": "testa001", "pitcher": "testp001"}
+PLAY |= {"gametype": "regular", "date": "2025-05-01", "score_v": 2, "score_h": 5}
 SEASON_LINE = {"season": 2025, "playerID": "testa01", "stint": 1, "teamID": "AAL", "lgID": "AL"}
 TEAM = {"season": 2025, "teamID": "AAL", "teamIDretro": "AAA", "lgID": "AL", "divID": "E"}
 TEAM |= {"franchID": "AAA", "name": "Testers"}
@@ -43,7 +46,7 @@ def fetch(con, query):
 
 def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
     counts = run_transforms(con)
-    assert len([t for t in counts if t.startswith("staging.")]) == 10
+    assert len([t for t in counts if t.startswith("staging.")]) == 13
     assert set(counts.values()) == {0}
     assert run_transforms(con) == counts
 
@@ -184,6 +187,77 @@ def test_game_scores_go_to_the_right_team(con):
     assert rows == [("AAA", 5, "BBB", 2, "AAA", "2025-05-01", "2025-06-07")]
 
 
+def test_fangraphs_metrics_use_the_shared_player_id(con):
+    """A player who never batted has no wOBA; FanGraphs' 0 would rank them last."""
+    add_person(con, "testa01", "testa001")
+    person = {"key_person": "a", "key_uuid": "a", "key_retro": "testa001"}
+    insert(con, "chadwick_people", person | {"key_fangraphs": "34"})
+    insert(con, "lahman_batting", SEASON_LINE)
+    line = {"season": 2025, "playerid": "34", "WAR": 1.5}
+    insert(con, "fangraphs_batting", line | {"PA": 0, "wOBA": 0})
+    insert(con, "fangraphs_batting", line | {"season": 2024, "PA": 4, "wOBA": 0, "wRC+": -100})
+    insert(con, "fangraphs_pitching", line | {"FIP": 3.25})
+    run_transforms(con)
+    batting = "select * from analytics.fct_advanced_batting_season order by season"
+    assert fetch(con, batting) == [
+        (2024, "testa001", 1.5, 0, -100),  # batted and never reached base: a real 0
+        (2025, "testa001", 1.5, None, None),
+    ]
+    pitching = fetch(con, "select * from analytics.fct_advanced_pitching_season")
+    assert pitching == [(2025, "testa001", 1.5, 3.25)]
+
+
+def test_fangraphs_innings_become_outs(con):
+    for number, innings in enumerate(["0.1", "6.0", "6.2", "200.1"]):
+        insert(con, "fangraphs_pitching", {"season": 2025, "playerid": number, "IP": innings})
+    run_transforms(con)
+    outs = fetch(con, "select outs_pitched from staging.fangraphs_pitching order by fangraphs_id")
+    assert outs == [(1,), (18,), (20,), (601,)]
+
+
+def test_plays_drop_no_play_rows_and_the_postseason(con):
+    insert(con, "retrosheet_plays", PLAY, PLAY | {"pn": 2, "event": "NP"}, PLAY | {"pn": 3})
+    insert(con, "retrosheet_plays", PLAY | {"gid": "AAA202510010", "gametype": "lcs"})
+    run_transforms(con)
+    plays = fetch(con, "select game_id, play_number from analytics.fct_plays order by all")
+    assert plays == [("AAA202505010", 1), ("AAA202505010", 3)]
+
+
+def test_play_situation(con):
+    """Bases, and the score from the batting team's side in each half of the inning."""
+    insert(con, "retrosheet_plays", PLAY | {"br1_pre": "x", "br3_pre": "y", "br2_post": "x"})
+    insert(con, "retrosheet_plays", PLAY | {"pn": 2, "top_bot": 1, "br1_pre": "x"})
+    run_transforms(con)
+    query = """
+        select is_bottom, batting_team_score_before, fielding_team_score_before, bases_before,
+            bases_after, has_runner_in_scoring_position
+        from analytics.fct_plays order by play_number
+    """
+    assert fetch(con, query) == [
+        (False, 2, 5, "1_3", "_2_", True),
+        (True, 5, 2, "1__", "___", False),
+    ]
+
+
+def test_switch_hitters_bat_opposite_the_pitcher(con):
+    hands = [("B", "R"), ("B", "L"), ("R", "R"), ("L", "L"), ("B", None)]
+    for number, (bats, throws) in enumerate(hands):
+        insert(con, "retrosheet_plays", PLAY | {"pn": number, "bathand": bats, "pithand": throws})
+    run_transforms(con)
+    sides = fetch(con, "select batter_side from analytics.fct_plays order by play_number")
+    assert sides == [("L",), ("R",), ("R",), ("L",), (None,)]
+
+
+def test_play_hits_and_batted_ball_types(con):
+    out = {"single": 0, "double": 0, "triple": 0, "hr": 0}
+    insert(con, "retrosheet_plays", PLAY | out | {"triple": 1, "hittype": "L", "bunt": 0})
+    insert(con, "retrosheet_plays", PLAY | out | {"pn": 2, "hittype": "BP", "bunt": 1})
+    insert(con, "retrosheet_plays", PLAY | {"pn": 3})  # blank is unknown, not zero
+    run_transforms(con)
+    query = "select hits, batted_ball_type, is_bunt from analytics.fct_plays order by play_number"
+    assert fetch(con, query) == [(1, "line_drive", False), (0, "popup", True), (None, None, None)]
+
+
 def test_coverage_counts_unmatched_players_and_missing_records(con):
     add_person(con, "testa01", "testa001")
     add_person(con, "noretro01", None)
@@ -191,12 +265,14 @@ def test_coverage_counts_unmatched_players_and_missing_records(con):
     insert(con, "lahman_fielding", SEASON_LINE | {"POS": "SS"})
     insert(con, "retrosheet_batting", BATTER)
     insert(con, "retrosheet_pitching", PITCHER)  # testp001 is not in Lahman
+    insert(con, "fangraphs_batting", {"season": 2025, "playerid": "99"})  # in no register
     insert(con, "retrosheet_gameinfo", GAME | {"box": "y", "pbp": "y"})
     insert(con, "retrosheet_gameinfo", GAME | {"gid": "AAA202505020"})  # blanks count as gaps
     insert(con, "retrosheet_gameinfo", GAME | {"gid": "AAA202405010", "season": 2024})
     run_transforms(con)
     assert fetch(con, "select * from analytics.source_coverage order by season, source") == [
         (2024, "retrosheet", 0, 0, 0, 1, 1, 1),
+        (2025, "fangraphs", 1, 1, 1, None, None, None),
         (2025, "lahman", 3, 2, 1, None, None, None),
         (2025, "retrosheet", 2, 2, 1, 2, 1, 1),
     ]

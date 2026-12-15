@@ -14,7 +14,7 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python for you)
 uv sync                 # create .venv and install dependencies from uv.lock
 cp .env.example .env    # add keys later (needed from M4)
 uv run saber status     # check settings
-uv run saber fetch      # download Retrosheet 2025 and the Chadwick Register (about 80 MB)
+uv run saber fetch      # download Retrosheet 2025, the Chadwick Register and FanGraphs 2025 (about 90 MB)
 uv run saber load       # load cached files into DuckDB (download Lahman by hand first)
 uv run saber transform  # rebuild staging and analytics tables (load also does this)
 uv run pytest           # run tests
@@ -25,4 +25,4 @@ Raw data is cached locally under `data/` and never committed.
 
 > The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
 
-Season stats will come from the Lahman Baseball Database, published by SABR, and player ID matching from the Chadwick Baseball Bureau's register. Baseball Savant and FanGraphs data will be downloaded by hand for personal, non-commercial use and is not redistributed here.
+Season stats will come from the Lahman Baseball Database, published by SABR, and player ID matching from the Chadwick Baseball Bureau's register. Baseball Savant and FanGraphs data is for personal, non-commercial use and is not redistributed here.

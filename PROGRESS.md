@@ -7,12 +7,61 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: step (a) built Dec 14, 2026, and checks 1–3 pass; plays and FanGraphs next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; Savant and the size report next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: load the plays
+**Done**
+- `saber load` now fills `raw.retrosheet_plays` (193,767 rows, all columns) and builds `analytics.fct_plays` (189,311 regular-season plays). A Retrosheet load takes about 15 seconds, and the database is about 200 MB after a full load.
+- Check 4 is finished. Runs match the final score of all 2,430 games. Fifteen batting and 12 pitching stats match the game tables for every player in every game, and the outs and bases carry over from each play to the next.
+
+**Notes**
+- `NP` rows, switch hitters' sides and extra-inning runners need care (design doc §5).
+
+**Decisions made**
+- Renamed `reached_on_error` to `reached_with_no_out_made` in `fct_batting_game` and `fct_team_game`. Retrosheet's `b_roe` is broader than errors: 1,503 in 2025, against 1,008 on errors only. `fct_plays.batter_reached_on_error` has the strict count.
+
+**Open questions** (from a review of the plan; nothing decided or changed yet)
+- Savant games: match `game_pk` to `gid` through the cached MLB schedule, on date, home team and game number? Tried on 2025: all 2,430 games matched one to one and every score agreed. Match teams by ID, because the Angels' name differs. It needs an exception to hard rule 1, for IDs only.
+- Savant metrics: define them before loading. xwOBA uses actual results for walks, strikeouts and hit by pitch, divided by `woba_denom`. Exit velocity and hard-hit rate count only balls in play (`type = 'X'`); check whether fouls also have a `launch_speed`.
+- Agent safety (M4): a read-only connection can still read local files such as `.env` through `read_text`. Opening DuckDB with `enable_external_access=false` and `lock_configuration=true` blocked it in a test.
+- Our own FIP and wOBA in the MVP, so date ranges work? FanGraphs' numbers are season totals only.
+- Evals: about 60 questions instead of 15–20, the first 15 written early, and a thin agent before Savant?
+- Later: context library rules (show sample sizes with rates, describe slumps without predicting, always say fWAR), and for the lookback a small `dim_seasons` table for rule and tracking changes, with "latest loaded season" defined per source.
+
+**Next (M2)**
+1. Settle the two Savant questions above.
+2. Savant: extend `saber fetch`, load, match games, and finish checks 5 and 6.
+3. Check 7 (hand lookups on Baseball Reference), then the size report.
+4. Write `docs/DOWNLOADS.md`: the Lahman download, and what to get by hand if a script is blocked.
+
+### 2026-12-14: fetch and load FanGraphs
+**Done**
+- `saber fetch` now also downloads FanGraphs' season batting and pitching leaderboards, and `--source` fetches one source. 2025 took 24 requests and about 30 seconds.
+- `saber load` fills two raw tables from those files: 1,470 batters and 873 pitchers. Added their staging tables, `fct_advanced_batting_season` (fWAR, wOBA, wRC+) and `fct_advanced_pitching_season` (fWAR, FIP), and a FanGraphs row in `source_coverage`.
+- The FanGraphs half of check 4 passes: HR, BB, SO and innings match Lahman for every player, and every player is matched on both the FanGraphs and MLB IDs. FIP recalculated from Lahman's counts matches, and WAR adds up to 1,000.
+
+**Notes**
+- FanGraphs gives players who never batted a wOBA of 0. Staging makes it null.
+- FanGraphs leaves out one of the 88 times reached on interference in 2025 (game `KCA202509180`). The test lists it.
+
+**Decisions made**
+- No FanGraphs membership for now (design doc §12.13). It is the fallback if the script is blocked.
+- The fetch reads pages of 100 players, because `robots.txt` forbids asking for every row at once. It doesn't retry a page without data.
+- Raw loads only the columns we use; the cached files keep the rest (design doc §7).
+
+### 2026-12-14: allow scripted pulls from Savant, FanGraphs and Baseball Reference
+**Done**
+- Changed hard rule 6 in `CLAUDE.md`, and updated the brief, design doc and README to match. No code changed.
+
+**Decisions made**
+- The owner chose to script these sites instead of downloading by hand. Reason: Savant for 2015 to 2025 would be at least 300 files. MLB's terms prohibit automated scripts, so this accepts the risk of losing access.
+- Scripts follow `robots.txt`, go one request at a time, and stop if blocked. They never work around a block; the fallback is a hand download.
+- pybaseball was reviewed and not adopted: its FanGraphs and Lahman downloads appear broken, and it adds about a dozen dependencies.
 
 ### 2026-12-14: build the game tables and finish checks 1–3
 **Done**

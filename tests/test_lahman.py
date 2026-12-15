@@ -7,6 +7,7 @@ import pytest
 
 from saber import cli
 from saber.db import connect, create_raw_tables
+from saber.raw_load import LoadError, table_columns
 from saber.sources import lahman
 
 BATTER = {"playerID": "testa01", "yearID": 2025, "stint": 1, "teamID": "AAA", "lgID": "AL"}
@@ -22,7 +23,7 @@ def con():
 
 def columns(con, table):
     """The header the real file has: the table's columns, with yearID for season."""
-    return ["yearID" if c == "season" else c for c in lahman._table_columns(con, table)]
+    return ["yearID" if c == "season" else c for c in table_columns(con, table)]
 
 
 def write_files(con, raw_dir, **rows):
@@ -118,7 +119,7 @@ def test_bad_value_in_the_last_file_keeps_the_old_rows(con, tmp_path):
 
 def test_season_not_in_the_files_is_an_error(con, tmp_path):
     write_files(con, tmp_path)
-    with pytest.raises(lahman.LoadError, match="no 2026 rows"):
+    with pytest.raises(LoadError, match="no 2026 rows"):
         lahman.load(con, tmp_path, 2026)
 
 
@@ -126,17 +127,17 @@ def test_missing_column_is_an_error(con, tmp_path):
     write_files(con, tmp_path)
     path = tmp_path / "lahman" / "Batting.csv"
     path.write_text(path.read_text(encoding="utf-8-sig").replace("GIDP", "Other"))
-    with pytest.raises(lahman.LoadError, match="Batting.csv is missing column GIDP"):
+    with pytest.raises(LoadError, match="Batting.csv is missing column GIDP"):
         lahman.load(con, tmp_path, 2025)
 
 
 def test_cli_load(con, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("SABER_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("SABER_DB_PATH", raising=False)
-    assert cli.main(["load"]) == 1
+    assert cli.main(["load", "--source", "lahman"]) == 1
     assert lahman.DOWNLOAD_PAGE in capsys.readouterr().err
 
     (tmp_path / "raw").mkdir()
     write_files(con, tmp_path / "raw")
-    assert cli.main(["load", "--season", "2025"]) == 0
+    assert cli.main(["load", "--source", "lahman", "--season", "2025"]) == 0
     assert "raw.lahman_teams  1 rows" in capsys.readouterr().out

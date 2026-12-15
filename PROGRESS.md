@@ -14,6 +14,17 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-14: load Retrosheet games into raw tables
+**Done**
+- `saber load` now also fills four raw tables from the Retrosheet zip: games, team lines, batting and pitching. `--source` loads one source. The CSV loading code is shared with Lahman in `raw_load.py`.
+- Loaded 2025: 2,478 games (2,430 regular season, the rest All-Star and postseason), 4,956 team lines, 73,092 batting lines and 21,368 pitching lines. Loading both sources takes about 7 seconds, and the database file is about 25 MB.
+- Compared the two sources for the 2025 regular season, by player and team. Every player matches on games, 16 batting stats and 20 pitching stats, and all 30 teams match on games, their record and 20 other stats. Team earned runs differ for 14 teams, for a known reason (design doc §5). These are now data tests.
+
+**Next (M2)**
+1. Load the Chadwick Register into a raw table, for `dim_players`.
+2. Build the staging and analytics tables, `dim_players` and `dim_teams`. Move the comparison tests to them, then finish checks 1–3 (design doc §10).
+3. Step 5 of the replan entry below.
+
 ### 2026-12-14: load Lahman into raw tables
 **Done**
 - Added `saber load`, which fills five raw tables from the Lahman files: batting, pitching, fielding, teams and people. All five load in one transaction, and loading twice gives the same result.

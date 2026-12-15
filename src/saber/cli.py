@@ -18,9 +18,11 @@ from saber.download import FetchError, PoliteClient, fetch_files
 from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
+from saber.raw_load import LoadError
 from saber.sources import chadwick, lahman, retrosheet
 
 MAX_PROBLEMS_SHOWN = 20
+LOADERS = {"lahman": lahman.load, "retrosheet": retrosheet.load}
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -46,15 +48,16 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 def cmd_load(args: argparse.Namespace) -> int:
     s = get_settings()
-    try:
-        with connect(s.db_path) as con:
-            create_raw_tables(con)
-            counts = lahman.load(con, s.raw_dir, args.season)
-    except (lahman.LoadError, duckdb.Error) as exc:
-        print(f"error: {exc}\nNo rows were changed.", file=sys.stderr)
-        return 1
-    for table, rows in counts.items():
-        print(f"loaded  raw.{table}  {rows:,} rows")
+    with connect(s.db_path) as con:
+        create_raw_tables(con)
+        for source in [args.source] if args.source else LOADERS:
+            try:
+                counts = LOADERS[source](con, s.raw_dir, args.season)
+            except (LoadError, duckdb.Error) as exc:
+                print(f"error: {exc}\nNo {source} rows were changed.", file=sys.stderr)
+                return 1
+            for table, rows in counts.items():
+                print(f"loaded  raw.{table}  {rows:,} rows")
     return 0
 
 
@@ -118,7 +121,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--refresh", action="store_true", help="download again and replace cached files"
     )
     fetch.set_defaults(func=cmd_fetch)
-    load = sub.add_parser("load", help="load cached files into the database (Lahman so far)")
+    load = sub.add_parser("load", help="load cached files into the database")
+    load.add_argument("--source", choices=LOADERS, help="load one source (default: all)")
     load.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
     load.set_defaults(func=cmd_load)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")

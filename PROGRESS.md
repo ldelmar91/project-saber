@@ -14,6 +14,15 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-14: clear out the MLB Stats API pieces
+**Done**
+- Moved the MLB Stats API table files to `sql/raw_mlb/`. `create_raw_tables` now creates only the tables in `sql/raw/` (none yet) unless it is given another folder, and a test checks that the MLB tables stay out of the warehouse.
+- Removed the `advance` command and its test, and the sim clock line in `saber status`.
+- Updated wording that still described the season replay. The MLB Stats API client, loader and tests are kept for live data.
+
+**Next (M2)**
+- Steps 4 and 5 of the replan entry below: `saber load` with the season, game, player and team tables, starting with Lahman.
+
 ### 2026-12-14: download and check Lahman 2025
 **Done**
 - Downloaded the 2025 Lahman CSVs and readme from SABR into `data/raw/lahman/` (28 files, about 42 MB). Every file size matches SABR's listing. Nothing is loaded into the database yet.
@@ -26,10 +35,10 @@ _Updated at the end of every session. Newest session first._
 - `Teams`, `People`, `Parks` and `Schools` start with a byte order mark, which must be stripped.
 
 **Next (M2)**
-- Steps 3 to 5 of the entry below. Step 1 is done, and `saber fetch` (step 2) is committed on the `m2a-fetch` branch.
+- Steps 3 to 5 of the replan entry below. Step 1 is done, and `saber fetch` (step 2) is committed on the `m2a-fetch` branch.
 
 **Open questions**
-- Unchanged from the entry below, except that Lahman's license is settled.
+- Unchanged from the replan entry below, except that Lahman's license is settled.
 
 ### 2026-12-14: replan around four sources, 2025 first
 **Done**

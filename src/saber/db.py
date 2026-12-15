@@ -18,10 +18,14 @@ def connect(db_path: Path | str, *, read_only: bool = False) -> duckdb.DuckDBPyC
     return duckdb.connect(str(db_path), read_only=read_only)
 
 
-def create_raw_tables(con: duckdb.DuckDBPyConnection) -> None:
-    """Create the raw schema and any missing raw tables. Existing tables are left alone."""
+def create_raw_tables(con: duckdb.DuckDBPyConnection, folder: str = "raw") -> None:
+    """Create the raw schema and any missing tables defined in sql/<folder>/.
+
+    Existing tables are left alone. The default folder holds the warehouse tables; "raw_mlb"
+    holds the MLB Stats API tables, which are unused until live data.
+    """
     con.execute("create schema if not exists raw")
-    for path in sorted((SQL_DIR / "raw").glob("*.sql")):
+    for path in sorted((SQL_DIR / folder).glob("*.sql")):
         con.execute(path.read_text(encoding="utf-8"))
 
 

@@ -1,4 +1,4 @@
-"""Tests for loading the raw cache into DuckDB, using tiny hand-made files."""
+"""Tests for loading cached MLB Stats API games into DuckDB, using tiny hand-made files."""
 
 import json
 from datetime import date
@@ -17,7 +17,7 @@ DAY = date(2025, 5, 1)
 @pytest.fixture
 def con():
     with connect(":memory:") as connection:
-        create_raw_tables(connection)
+        create_raw_tables(connection, "raw_mlb")
         yield connection
 
 
@@ -127,7 +127,7 @@ def test_suspended_game_loads_only_on_the_day_it_finished(con, tmp_path):
 
     load_day(con, tmp_path, START)
     assert loaded_games(con) == [(2, START, START)]
-    for table in TABLES:  # no player or team stats leak either
+    for table in TABLES:  # nor any player or team stats
         query = f"select count(*) from raw.{table} where game_pk = 1"
         assert con.execute(query).fetchone() == (0,)
 
@@ -195,6 +195,15 @@ def test_doubleheader_keeps_both_games_and_postponed_is_skipped(con, tmp_path):
     assert [row[0] for row in loaded_games(con)] == [1, 2]
 
 
+def test_warehouse_does_not_get_the_mlb_tables():
+    with connect(":memory:") as con:
+        create_raw_tables(con)
+        tables = con.execute(
+            "select table_name from information_schema.tables where table_schema = 'raw'"
+        ).fetchall()
+    assert not {name for (name,) in tables} & set(TABLES)
+
+
 def test_day_without_games(con, tmp_path):
     write_day(tmp_path, DAY)
     assert load_day(con, tmp_path, DAY).games == 0
@@ -204,8 +213,8 @@ def test_database_file_persists_and_creating_tables_again_keeps_rows(tmp_path):
     db_path = tmp_path / "new_folder" / "test.duckdb"
     write_day(tmp_path, DAY, game(1))
     with connect(db_path) as con:
-        create_raw_tables(con)
+        create_raw_tables(con, "raw_mlb")
         load_day(con, tmp_path, DAY)
-        create_raw_tables(con)
+        create_raw_tables(con, "raw_mlb")
     with connect(db_path, read_only=True) as con:
         assert loaded_games(con) == [(1, DAY, DAY)]

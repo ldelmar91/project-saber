@@ -1,7 +1,9 @@
-"""Cache-first backfill: one schedule file per day, one boxscore file per final game.
+"""MLB Stats API backfill, unused until live data.
+
+Cache-first: one schedule file per day, one boxscore file per final game.
 
 The file path is the cache key. A file that exists is never requested again, so a rerun
-resumes where the last one stopped. Nothing here touches the database or the sim clock.
+resumes where the last one stopped. Nothing here touches the database.
 """
 
 from __future__ import annotations

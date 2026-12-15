@@ -71,7 +71,7 @@ git log --oneline <before>..HEAD
 git diff --stat <before>..HEAD
 ```
 - 3 to 6 bullets: what changed and why it matters (for example "added the
-  staging model for games", "new rule about the sim clock in CLAUDE.md").
+  staging model for games", "new rule about game keys in CLAUDE.md").
 - Call out changes to `CLAUDE.md`, `PROJECT_BRIEF.md`, `docs/DESIGN.md` or
   `context/`, since those change how we work.
 - If `pyproject.toml` or `uv.lock` changed, run `uv sync` and say which

@@ -100,8 +100,8 @@ Trace the chosen option through every row before writing:
 | Finished work | What stays, what needs rework, what is thrown away? |
 | `README.md`, `context/`, `.claude/skills/` | Does anything describe the old plan? |
 
-If the change weakens a hard rule in `CLAUDE.md` (no future data, no raw data
-in git, no secrets, polite API use, read-only agent SQL), say so separately and
+If the change weakens a hard rule in `CLAUDE.md` (one source of truth, no raw
+data in git, no secrets, polite data access, read-only agent SQL), say so separately and
 plainly. Never fold it into another edit.
 
 Then show the proposal:
@@ -139,7 +139,7 @@ again.
    at the top in the existing format, with the decision, the reason and the
    rejected options under **Decisions made**.
 
-For dates, use the session's date, not the sim clock.
+For dates, use the session's date.
 
 ## 6. Check that it holds together
 

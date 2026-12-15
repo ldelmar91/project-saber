@@ -7,12 +7,36 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 Sim clock, full-season load, models, season stats, validation | 🚧 In progress: raw load code done (Dec 12, 2026) |
-| M3 Leaderboards, remaining Tier 1 metrics and dashboard | — |
+| M2 Retrosheet warehouse: 2025 trial, models, season stats, validation, history load | 🚧 In progress: replanned Dec 14, 2026; Retrosheet load not started |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: replan around a Retrosheet warehouse and chat
+**Done**
+- Used `/replan` to change the MVP goal. Updated the brief, design doc, `CLAUDE.md`, README, context README and four skills; no code changed.
+- Checked the sources online: Retrosheet lists season CSVs through 2026 (updated Dec 11, 2026), and the MLB Stats API lists 2,429 final games for 2026. No Retrosheet file has been opened yet.
+
+**Decisions made**
+- The MVP is now a chat agent for exploring many seasons of game data. The season replay, sim clock and `saber advance` are dropped, and the replay moves to the roadmap with the scout. Reason: the replay served leading-indicator questions, which also need Statcast and are a later goal.
+- Retrosheet is the only source in the warehouse. The MLB Stats API checks 2025 now and supplies live 2027 data after the MVP.
+- Regular season only. Start with 2025, measure size and load time, then choose how far back to go; the target is 1961.
+- Baseball Reference is for a fixed list of hand lookups, never scripted.
+- Hard rule 1 (no future data) is retired for the MVP and must return with any prediction work. Rules 4, 5 and 6 changed to fit Retrosheet.
+- Play-by-play is the first addition after the MVP.
+- Rejected: keeping the replay plan (the chat would cover 2025 only); Lahman (season totals that mostly repeat Retrosheet); the MLB Stats API for history (about 2,400 requests per season and "non-bulk" terms); Statcast now (much more data before the chat works).
+
+**Next (M2)**
+1. Open Retrosheet's 2025 zip and the biographical files: confirm columns, `gametype` values, game count, and whether teams have leagues and divisions (design doc §12.9).
+2. Build `saber fetch` and `saber load` for one season, and record size, time and row counts.
+3. Move the MLB Stats API table files to `sql/raw_mlb/`, so they are created only in the temporary validation database. Remove the `advance` stub, and update the old wording in `__init__.py`, `config.py`, `load.py`, `cli.py`, `ingest/backfill.py` and `pyproject.toml`, plus the `advance` test in `tests/test_smoke.py`.
+4. Build the staging and analytics models, basic standings, and the player and team season lines, then 2025 checks 1–3 (design doc §10).
+5. Choose the history range with the owner, load it, then run checks 4 and 5.
+
+**Open questions**
+- How far back to load, whether the 2026 file is complete, where leagues and divisions come from, and how to group relocated franchises (design doc §12.7 to §12.10).
 
 ### 2026-12-13: replan M2 around validated stats
 **Done**

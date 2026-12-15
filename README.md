@@ -1,6 +1,6 @@
 # project-saber
 
-A local baseball analytics platform that replays the 2025 MLB season one day at a time and answers questions through tested metrics and a chat agent. It's a personal project for learning to build with AI.
+A local baseball data warehouse you can explore by chatting with an AI agent, backed by tested metrics. It is being built on Retrosheet game data, starting with 2025 and extending back toward 1961. It's a personal project for learning to build with AI.
 
 - **What and why:** [PROJECT_BRIEF.md](PROJECT_BRIEF.md)
 - **How it's designed:** [docs/DESIGN.md](docs/DESIGN.md)
@@ -18,4 +18,8 @@ uv run pytest           # run tests
 ```
 
 ## Data and attribution
-Raw data is cached locally under `data/` and never committed. MLB data is used under MLBAM's individual, non-commercial, non-bulk terms. Lahman data (when added) is CC BY-SA 3.0.
+Raw data is cached locally under `data/` and never committed.
+
+> The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
+
+MLB Stats API data is used only to check the 2025 totals, under MLBAM's individual, non-commercial, non-bulk terms.

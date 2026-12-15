@@ -18,6 +18,8 @@ KEYS = {"gid": GID, "team": "AAA", "stattype": "value", "gametype": "regular", "
 GAME = KEYS | {"visteam": "BBB", "hometeam": "AAA", "season": 2025}
 BATTER = KEYS | {"id": "testa001", "b_hr": 1}
 PITCHER = KEYS | {"id": "testp001", "p_ipouts": 19, "p_w": 2, "p_wp": 1}
+PLAY = KEYS | {"pn": 1, "event": "S7/L7.1-3", "inning": 1, "top_bot": 0, "batteam": "BBB"}
+PLAY |= {"pitteam": "AAA", "batter": "testa001", "pitcher": "testp001", "count": "01"}
 
 
 @pytest.fixture
@@ -34,12 +36,12 @@ def write_zip(con, raw_dir, season=2025, **rows):
         "teamstats": [KEYS | {"win": 1}],
         "batting": [BATTER],
         "pitching": [PITCHER],
+        "plays": [PLAY],
     } | rows
     path = retrosheet.season_zip(raw_dir, season).path
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(f"{season}plays.csv", "gid\n")
-        for name in retrosheet.LOADED_TABLES:
+        for name in retrosheet.TABLES:
             header = list(table_columns(con, f"retrosheet_{name}"))
             if name != "gameinfo":  # the only real file with a season column
                 header.remove("season")
@@ -55,20 +57,32 @@ def snapshot(con):
         name: con.execute(
             f"select * exclude (_loaded_at) from raw.retrosheet_{name} order by all"
         ).fetchall()
-        for name in retrosheet.LOADED_TABLES
+        for name in retrosheet.TABLES
     }
 
 
 def test_values_land_in_the_right_columns_and_blanks_stay_null(con, tmp_path):
     write_zip(con, tmp_path)
     counts = retrosheet.load(con, tmp_path, 2025)
-    assert counts == {f"retrosheet_{name}": 1 for name in retrosheet.LOADED_TABLES}
+    assert counts == {f"retrosheet_{name}": 1 for name in retrosheet.TABLES}
     games = con.execute("select gid, season, date, suspend from raw.retrosheet_gameinfo")
     assert games.fetchall() == [(GID, 2025, date(2025, 5, 1), None)]
     batting = con.execute("select season, date, id, b_hr, b_h from raw.retrosheet_batting")
     assert batting.fetchall() == [(2025, date(2025, 5, 1), "testa001", 1, None)]
     pitching = con.execute("select p_ipouts, p_w, p_wp, save from raw.retrosheet_pitching")
     assert pitching.fetchall() == [(19, 2, 1, None)]
+
+
+def test_plays_keep_their_order_and_text(con, tmp_path):
+    second = PLAY | {"pn": 2, "event": "NP", "hr": 0}
+    write_zip(con, tmp_path, plays=[PLAY, second])
+    retrosheet.load(con, tmp_path, 2025)
+    query = 'select season, gid, pn, event, "count", hr from raw.retrosheet_plays order by pn'
+    # The count stays text: "01" is no balls and one strike, not the number 1.
+    assert con.execute(query).fetchall() == [
+        (2025, GID, 1, "S7/L7.1-3", "01", None),
+        (2025, GID, 2, "NP", "01", 0),
+    ]
 
 
 def test_all_stat_types_and_game_types_are_kept(con, tmp_path):
@@ -98,6 +112,7 @@ def test_loading_twice_gives_the_same_rows_and_keeps_other_seasons(con, tmp_path
         teamstats=[KEYS | old],
         batting=[BATTER | old],
         pitching=[PITCHER | old],
+        plays=[PLAY | old],
     )
     write_zip(con, tmp_path)
     retrosheet.load(con, tmp_path, 2024)

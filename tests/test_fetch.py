@@ -5,6 +5,7 @@ import zipfile
 
 import httpx
 import pytest
+from test_fangraphs import fake_fangraphs
 
 from saber import cli
 from saber.download import MAX_ATTEMPTS, FetchError, PoliteClient, fetch_files
@@ -24,6 +25,8 @@ def season_zip_bytes(season=2025, tables=retrosheet.TABLES):
 def fake_sources(request):
     if request.url.host == "www.retrosheet.org":
         return httpx.Response(200, content=season_zip_bytes())
+    if request.url.host == "www.fangraphs.com":
+        return fake_fangraphs(request)
     return httpx.Response(200, content=PEOPLE_CSV)
 
 
@@ -95,4 +98,4 @@ def test_cli_fetch(handler, code, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "PoliteClient", lambda: make_client(missing))
     assert cli.main(["fetch", "--season", "2025"]) == code
     output = capsys.readouterr()
-    assert ("17 files downloaded" in output.out) if code == 0 else ("404" in output.err)
+    assert ("19 files downloaded" in output.out) if code == 0 else ("404" in output.err)

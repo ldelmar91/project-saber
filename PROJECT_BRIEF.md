@@ -17,7 +17,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 **Non-goals (MVP):** seasons other than 2025, career totals, live data and the MLB Stats API, calculating WAR ourselves, our own run-expectancy or pitch models, postseason games, salaries and awards, season replay, predictions or the scout, deployment, user accounts, a cloud warehouse, ML models, dbt.
 
 ## Definition of done
-- One command loads 2025 from the local cache for all four sources; running it twice changes nothing. Retrosheet files are fetched by a command; Lahman, FanGraphs and Savant files are downloaded by hand, following a written checklist.
+- One command loads 2025 from the local cache for all four sources; running it twice changes nothing. Retrosheet, Savant and, where the site allows it, FanGraphs files are fetched by a command; Lahman, and any file a site won't give a script, is downloaded by hand, following a written checklist.
 - Every stat has one named source, and the sources reconcile: Retrosheet game totals match Lahman season totals, and FanGraphs and Savant agree with them on shared counts such as home runs, with every difference explained.
 - Every 2025 player and game in Savant and FanGraphs is matched to the warehouse's IDs or listed as unmatched.
 - Download size, load time, row counts and database size are recorded for each source, with an estimate for 2015 to 2025 and a decision on whether a local database is still enough.
@@ -26,7 +26,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 - Tests pass; the README explains how to run it and how it works; the attribution each source requires is in the README and the app; no secrets or raw data in the repo.
 
 ## Architecture
-Files from four sources (one scripted, three downloaded by hand) → local cache (gitignored) → DuckDB raw tables → SQL staging and analytics layers → Tier 1 metrics → Streamlit app (chat + small dashboard).
+Files from four sources (scripted where the site allows it, otherwise downloaded by hand) → local cache (gitignored) → DuckDB raw tables → SQL staging and analytics layers → Tier 1 metrics → Streamlit app (chat + small dashboard).
 - **One named source per stat:** Lahman for season totals, Retrosheet for games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. When two sources hold the same number, one is the answer and the other is a check, so the agent never has two answers to choose from.
 - **Shared IDs:** each source identifies players and games differently. `dim_players` and the game matching step hold the links, and every other table joins through them.
 - **Known limits are visible:** only 2025 is loaded, so there are no career answers yet. Unmatched players and games are recorded, and the agent says so when an answer is affected.
@@ -44,25 +44,25 @@ Files from four sources (one scripted, three downloaded by hand) → local cache
 | Agent | Own loop with the Anthropic Python SDK tool runner | Learn how agents work; Sonnet 5.5 default, compare Haiku 5.5 on the golden set. |
 | Sources | Lahman, Retrosheet, Baseball Savant and FanGraphs, each owning different stats | Together they cover seasons, games, pitches and advanced metrics. Retrosheet alone is simpler but has no tracking data or WAR. Savant and FanGraphs alone have no game results. |
 | History | 2025 only, then back to 2015 | 2015 is the first Statcast season. Loading one season from every source shows the real size and load time before adding more. |
-| Savant and FanGraphs access | Download by hand | MLB's terms prohibit automated scripts, and FanGraphs supports only its member export. One season by hand is practical; Savant for 2015 to 2025 would be at least 300 files, so ask MLB for permission first. |
+| Savant and FanGraphs access | Script, with a hand download as the fallback | Changed Dec 14, 2026: the owner chose to script private, low-volume pulls, because Savant for 2015 to 2025 would be at least 300 files by hand. MLB's terms prohibit automated scripts and FanGraphs supports only its member export, so the owner accepts the risk of losing access. Scripts never work around a block. |
 | WAR | Import from FanGraphs | Its fielding inputs are hard to reproduce. FIP and wOBA have published formulas, so we can calculate them later and check them against the import. |
 | Transforms | Plain SQL files run by Python | dbt is on the roadmap (Later) as its own milestone. |
 | Season totals | Lahman's season tables, checked against Retrosheet game totals | Simple, safe SQL for the agent, plus fielding, leagues and divisions. Building season tables from games would repeat work Lahman already does. |
 | Transformation SQL | Write our own, translating openly licensed code where it helps and crediting it | This repo is public, so code is copied only from projects whose license allows it. Design doc §7 lists a starting point for each source. |
 | Scheduling | CLI commands run by hand | Cron or GitHub Actions arrive with live data. |
-| Stat validation | Sources checked against each other, plus a few hand lookups on Baseball Reference | Overlapping sources already give useful checks. Baseball Reference restricts automated access, so never script it. |
+| Stat validation | Sources checked against each other, plus a few hand lookups on Baseball Reference | Overlapping sources already give useful checks. Baseball Reference restricts automated access, so any script follows its `robots.txt` and stops if blocked. |
 
 ## Data sources and terms (checked Dec 14, 2026)
 - **Lahman:** free yearly download from SABR covering 1871 to 2025 (released Jan 2, 2026). Its readme gives the license as Creative Commons Attribution-ShareAlike 3.0: any use is allowed with credit to SABR, and a published adaptation must carry the same license.
 - **Retrosheet:** free for any use, provided its attribution statement appears prominently. It makes no guarantee of accuracy. Season files are listed through 2026.
-- **Baseball Savant:** MLB's terms allow private, non-commercial use and prohibit automated scripts. Download by hand, and never commit or republish the data.
-- **FanGraphs:** the only supported export is the one-click export for members. Scraping and APIs are unsupported. Never commit or republish the data.
+- **Baseball Savant:** MLB's terms allow private, non-commercial use and prohibit automated scripts. The owner chose to script it anyway for private use (see Key decisions). Never commit or republish the data.
+- **FanGraphs:** the only supported export is the one-click export for members. Scraping and APIs are unsupported, and users of public scraping tools report being blocked since April 2026. Our script worked on Dec 14, 2026; use the member export if it is blocked. Never commit or republish the data.
 - **Chadwick Register (player ID matching):** open license that requires attribution.
 - **MLB Stats API:** MLBAM notice allows individual, non-commercial, non-bulk use. Not used in the MVP; recheck the terms before any live work.
-- **Baseball Reference:** restricts automated access. Look up spot checks by hand only.
+- **Baseball Reference:** restricts automated access, and its `robots.txt` sets a 3-second crawl delay and closes some pages. A few spot checks are simplest by hand.
 
 ## Risks
-Players or games that don't match across sources (match through shared IDs, list what fails) · two sources giving different answers (one named source per stat) · hand downloads being incomplete or cut off at Savant's row limit (checklist and row-count checks) · terms changing or access closing (keep the local cache; Lahman and Retrosheet still work alone) · pitch data being larger or slower than expected (measure 2025 before adding years) · four sources delaying the chat agent (build in order; if time runs short, start M3 before Savant is finished) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games and trades (tests) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
+Players or games that don't match across sources (match through shared IDs, list what fails) · two sources giving different answers (one named source per stat) · downloads being incomplete or cut off at Savant's row limit (checklist and row-count checks) · terms changing, or a site blocking our scripts or access (fall back to hand downloads; keep the local cache; Lahman and Retrosheet still work alone) · pitch data being larger or slower than expected (measure 2025 before adding years) · four sources delaying the chat agent (build in order; if time runs short, start M3 before Savant is finished) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games and trades (tests) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
 
 ## Milestones (MVP)
 M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; unused until live data) · M2 the 2025 warehouse, in three steps: (a) Lahman and Retrosheet games, (b) Retrosheet plays and FanGraphs, (c) Savant and the size report · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library · M5 golden-set eval and README.

@@ -33,7 +33,7 @@ select
     b_sf as sacrifice_flies,
     b_gdp as grounded_into_double_plays,
     b_xi as reached_on_interference,
-    b_roe as reached_on_error,
+    b_roe as reached_with_no_out_made,
     lob as left_on_base,
     p_ipouts as outs_pitched,
     p_bfp as batters_faced,

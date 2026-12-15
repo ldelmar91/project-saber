@@ -15,7 +15,6 @@ from saber.raw_load import LoadError, load_csv
 
 # The files the warehouse loads (design doc section 4). The zip holds others we ignore.
 TABLES = ("gameinfo", "teamstats", "batting", "pitching", "plays")
-LOADED_TABLES = ("gameinfo", "teamstats", "batting", "pitching")  # plays come in M2 step 2
 
 
 def season_zip(raw_dir: Path, season: int) -> RemoteFile:
@@ -43,7 +42,7 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
     counts = {}
     with tempfile.TemporaryDirectory() as folder, transaction(con):
         with zipfile.ZipFile(path) as archive:
-            for name in LOADED_TABLES:
+            for name in TABLES:
                 file = Path(archive.extract(f"{season}{name}.csv", folder))
                 counts[f"retrosheet_{name}"] = load_csv(
                     con,

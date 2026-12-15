@@ -19,6 +19,9 @@ KEYS = {
     "staging.retrosheet_batting": "game_id, team_id, player_id",
     "staging.retrosheet_pitching": "game_id, team_id, player_id",
     "staging.chadwick_people": "retrosheet_id",
+    "staging.retrosheet_plays": "game_id, play_number",
+    "staging.fangraphs_batting": "season, fangraphs_id",
+    "staging.fangraphs_pitching": "season, fangraphs_id",
     "analytics.dim_players": "player_id",
     "analytics.dim_teams": "season, team_id",
     "analytics.fct_batting_season": "season, player_id, stint",
@@ -29,6 +32,9 @@ KEYS = {
     "analytics.fct_team_game": "game_id, team_id",
     "analytics.fct_batting_game": "game_id, team_id, player_id",
     "analytics.fct_pitching_game": "game_id, team_id, player_id",
+    "analytics.fct_advanced_batting_season": "season, player_id",
+    "analytics.fct_advanced_pitching_season": "season, player_id",
+    "analytics.fct_plays": "game_id, play_number",
     "analytics.source_coverage": "season, source",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
@@ -41,6 +47,9 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.fct_team_game": 4860,
     "analytics.fct_batting_game": 71550,
     "analytics.fct_pitching_game": 20868,
+    "analytics.fct_advanced_batting_season": 1470,
+    "analytics.fct_advanced_pitching_season": 873,
+    "analytics.fct_plays": 189311,
 }
 
 
@@ -115,6 +124,8 @@ def test_every_player_and_team_has_a_dimension_row(con, table):
         ("fct_games", "away_team_id"),
         ("fct_games", "winning_team_id"),
         ("fct_games", "losing_team_id"),
+        ("fct_plays", "batting_team_id"),
+        ("fct_plays", "fielding_team_id"),
     ],
 )
 def test_every_team_code_has_a_dimension_row(con, table, column):
@@ -151,7 +162,11 @@ def test_2025_has_no_known_gaps(con):
         from analytics.source_coverage where season = ? order by source
     """
     rows = con.execute(query, [SEASON]).fetchall()
-    assert rows == [("lahman", 0, None, None), ("retrosheet", 0, 0, 0)]
+    assert rows == [
+        ("fangraphs", 0, None, None),
+        ("lahman", 0, None, None),
+        ("retrosheet", 0, 0, 0),
+    ]
 
 
 def test_plate_appearances_differ_from_retrosheet_only_by_interference(con):

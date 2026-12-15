@@ -1,0 +1,34 @@
+-- analytics.dim_players: one player's name, IDs in each source and basic facts.
+-- Grain: one row per player with a batting, pitching or fielding line in a loaded season.
+-- Key: player_id (the Retrosheet ID). Join on IDs, never on names: in 2025 two players are
+-- called Max Muncy.
+-- Sources: Lahman for names and facts, the Chadwick Register for MLB and FanGraphs IDs.
+create or replace table analytics.dim_players as
+with season_players as (
+    select lahman_player_id from staging.lahman_batting
+    union
+    select lahman_player_id from staging.lahman_pitching
+    union
+    select lahman_player_id from staging.lahman_fielding
+)
+-- Left joins, so a player with a missing ID shows up with nulls and fails the data tests
+-- instead of disappearing.
+select
+    p.retrosheet_id as player_id,
+    s.lahman_player_id,
+    c.mlb_id,
+    c.fangraphs_id,
+    p.bbref_id,
+    concat_ws(' ', p.first_name, p.last_name) as player_name,
+    p.first_name,
+    p.last_name,
+    p.bats,  -- L, R or B (both)
+    p.throws,
+    p.height_inches,
+    p.weight_pounds,
+    p.birth_date,
+    p.birth_country,
+    p.debut_date
+from season_players as s
+left join staging.lahman_people as p on p.lahman_player_id = s.lahman_player_id
+left join staging.chadwick_people as c on c.retrosheet_id = p.retrosheet_id;

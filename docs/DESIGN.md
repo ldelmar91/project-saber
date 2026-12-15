@@ -105,6 +105,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Doubleheaders | Distinct `gid`; key on `gid`, never on (date, teams). |
 | Suspended games | Counted on the date they started, which is how Retrosheet dates them. `suspend` holds the date they finished. |
 | Missing values | A blank means unknown, not zero. Keep it null and never replace it with 0. Sum each column separately, because `sum(a + b)` drops the whole row when either is blank. |
+| Blank flags | The one exception: Retrosheet's yes-or-blank flags (`wp`, `lp`, `save`, `p_gs`, `p_gf`, `p_cg`, `dh`, `ph`, `pr`) use a blank for "no", so staging turns it into 0. Totals made this way match Lahman. |
 | Confusing pitching columns | `p_w` is walks, `p_wp` is wild pitches, and `wp`, `lp` and `save` mark the decision. Staging renames them. |
 | Innings | Store outs (`p_ipouts`). ERA is `27 * er / outs`; show innings as 6.1 only for display. |
 | Earned runs | Pitchers' earned runs can add up to more than the team's (23 team games in 2025) because of how errors are charged to relievers. This is not an error. Lahman's team earned runs are the pitchers' sum, so they are higher than Retrosheet's team figure for 14 teams in 2025. |
@@ -114,7 +115,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Cut-off Savant files | A file at the row limit is incomplete. The load stops and says which date range to split. |
 | Overlapping Savant files | Keep one row per `game_pk`, `at_bat_number` and `pitch_number`. |
 | Trades | Player stats roll up by player across stints; team splits keep the team. FanGraphs may show one combined row, so compare at player level. |
-| Plate appearances | Lahman's batting file has no PA column, so use AB + BB + HBP + SH + SF. This misses rare events such as catcher's interference, so expect small differences. |
+| Plate appearances | Lahman's batting file has no PA column, so use AB + BB + HBP + SH + SF. This misses times reached on interference, 88 in all of 2025. |
 | Career questions | Not answered while only 2025 is loaded. The agent says so. |
 | Short seasons (2020, when added) | Qualifying rules use each team's actual games played, never 162. |
 
@@ -154,11 +155,11 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 
 The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
 
-**Proposed table designs (Dec 14, 2026; not approved or built yet).** For M2 step 1. The owner confirms or changes these before the build starts.
+**Table designs (approved Dec 14, 2026).** For M2 step 1. Staging, the two dimensions and the four season tables are built; the four game tables and `source_coverage` come next.
 
-Staging has one table per raw table, 10 in total. It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, and all Retrosheet tables keep regular-season and tiebreaker games. Joins between sources happen in analytics.
+Staging has one table per raw table, 10 in total. It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics.
 
-| Analytics table | Key | Expected 2025 rows |
+| Analytics table | Key | 2025 rows |
 |---|---|---|
 | `dim_players` | `player_id` (Retrosheet ID) | 1,470 |
 | `dim_teams` | `season, team_id` | 30 |
@@ -177,13 +178,14 @@ Main columns:
 - `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
 - Stat tables: counts only, with the same column names in the season and game versions.
 
-Proposed decisions:
+Decisions:
 1. **Team key:** Retrosheet's team code, to match how players are keyed. In 2025 only the Angels differ from Lahman (`ANA`, not `LAA`).
 2. **Players included:** only those in a loaded season, which also avoids the 21 repeated `retroID` values.
 3. **Rows with no plate appearance:** kept, because games played depends on them. They are 22,693 of the 71,550 batting lines, mostly pitchers.
-4. **Pitching names:** `hits_allowed`, `home_runs_allowed` and so on, so they can't be confused with batting.
+4. **Pitching names:** `hits_allowed`, `home_runs_allowed` and so on, so they can't be confused with batting. Strikeouts by a pitcher are `pitcher_strikeouts`.
 5. **Team earned runs:** `pitcher_earned_runs` by season (Lahman) and `team_earned_runs` by game (Retrosheet), because the sources measure different things (§5).
-6. **Season plate appearances:** the §5 formula. It gives 182,838 for 2025 against Retrosheet's 182,926; the 88 missing are rare events such as catcher's interference.
+6. **Season plate appearances:** the §5 formula. It gives 182,838 for 2025 against Retrosheet's 182,926; the 88 missing are all times reached on interference (`b_xi`), checked for every player.
+7. **Blank flags:** Retrosheet's yes-or-blank flags become 0 in staging (§5).
 
 `create table as select` can't declare a primary key, so tests check that each key is unique and that every player and team has a dimension row.
 

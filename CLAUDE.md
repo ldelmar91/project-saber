@@ -12,7 +12,7 @@ uv run pytest                # tests (skips @pytest.mark.data tests)
 uv run pytest -m data        # tests that need a loaded database
 uv run ruff format .         # format
 uv run ruff check . --fix    # lint
-uv run saber --help          # project CLI (status, fetch, load, ...)
+uv run saber --help          # project CLI (status, fetch, load, transform, ...)
 ```
 Before committing: `uv run ruff format . && uv run ruff check . && uv run pytest` must pass.
 Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commit `uv.lock`.

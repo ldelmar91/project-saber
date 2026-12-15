@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import date
+from pathlib import Path
 
 import duckdb
 
@@ -20,6 +21,7 @@ from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
 from saber.sources import chadwick, lahman, retrosheet
+from saber.transform import run_transforms
 
 MAX_PROBLEMS_SHOWN = 20
 LOADERS = {"lahman": lahman.load, "retrosheet": retrosheet.load, "chadwick": chadwick.load}
@@ -46,12 +48,30 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_load(args: argparse.Namespace) -> int:
-    s = get_settings()
+def _open_database(db_path: Path) -> duckdb.DuckDBPyConnection | None:
+    """Open the database for writing, or print an error and return None."""
     try:
-        con = connect(s.db_path)
+        return connect(db_path)
     except duckdb.IOException as exc:  # usually open in another program
         print(f"error: can't open the database. {exc}", file=sys.stderr)
+        return None
+
+
+def _transform(con: duckdb.DuckDBPyConnection) -> int:
+    try:
+        counts = run_transforms(con)
+    except duckdb.Error as exc:
+        print(f"error: {exc}\nNo staging or analytics tables were changed.", file=sys.stderr)
+        return 1
+    for table, rows in counts.items():
+        print(f"built   {table}  {rows:,} rows")
+    return 0
+
+
+def cmd_load(args: argparse.Namespace) -> int:
+    s = get_settings()
+    con = _open_database(s.db_path)
+    if con is None:
         return 1
     with con:
         create_raw_tables(con)
@@ -63,7 +83,19 @@ def cmd_load(args: argparse.Namespace) -> int:
                 return 1
             for table, rows in counts.items():
                 print(f"loaded  raw.{table}  {rows:,} rows")
-    return 0
+        return _transform(con)
+
+
+def cmd_transform(_args: argparse.Namespace) -> int:
+    db_path = get_settings().db_path
+    if not db_path.exists():
+        print(f"error: {db_path} does not exist. Run `saber load` first", file=sys.stderr)
+        return 1
+    con = _open_database(db_path)
+    if con is None:
+        return 1
+    with con:
+        return _transform(con)
 
 
 def _valid_range(args: argparse.Namespace) -> bool:
@@ -126,10 +158,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--refresh", action="store_true", help="download again and replace cached files"
     )
     fetch.set_defaults(func=cmd_fetch)
-    load = sub.add_parser("load", help="load cached files into the database")
+    load = sub.add_parser("load", help="load cached files, then run transform")
     load.add_argument("--source", choices=LOADERS, help="load one source (default: all)")
     load.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
     load.set_defaults(func=cmd_load)
+    sub.add_parser(
+        "transform", help="rebuild the staging and analytics tables from the raw tables"
+    ).set_defaults(func=cmd_transform)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

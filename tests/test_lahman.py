@@ -140,4 +140,6 @@ def test_cli_load(con, tmp_path, monkeypatch, capsys):
     (tmp_path / "raw").mkdir()
     write_files(con, tmp_path / "raw")
     assert cli.main(["load", "--source", "lahman", "--season", "2025"]) == 0
-    assert "raw.lahman_teams  1 rows" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "raw.lahman_teams  1 rows" in out
+    assert "analytics.fct_team_season  1 rows" in out  # load runs the transforms

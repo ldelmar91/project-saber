@@ -1,0 +1,189 @@
+"""Tests for the staging and analytics models, using tiny hand-made raw rows."""
+
+import duckdb
+import pytest
+
+from saber import cli
+from saber.db import connect, create_raw_tables
+from saber.transform import run_transforms
+
+LINE = {"season": 2025, "gid": "AAA202505010", "team": "AAA", "stattype": "value"}
+LINE |= {"gametype": "regular", "date": "2025-05-01", "vishome": "h"}
+BATTER = LINE | {"id": "testa001"}
+PITCHER = LINE | {"id": "testp001"}
+GAME = {"season": 2025, "gid": "AAA202505010", "visteam": "BBB", "hometeam": "AAA"}
+GAME |= {"gametype": "regular", "date": "2025-05-01"}
+SEASON_LINE = {"season": 2025, "playerID": "testa01", "stint": 1, "teamID": "AAL", "lgID": "AL"}
+TEAM = {"season": 2025, "teamID": "AAL", "teamIDretro": "AAA", "lgID": "AL", "divID": "E"}
+TEAM |= {"franchID": "AAA", "name": "Testers"}
+
+
+@pytest.fixture
+def con():
+    with connect(":memory:") as connection:
+        create_raw_tables(connection)
+        yield connection
+
+
+def insert(con, table, *rows):
+    for row in rows:
+        names = ", ".join(f'"{name}"' for name in row)
+        marks = ", ".join("?" for _ in row)
+        con.execute(f"insert into raw.{table} ({names}) values ({marks})", list(row.values()))
+
+
+def add_person(con, player_id, retro_id, **facts):
+    number = con.execute("select count(*) from raw.lahman_people").fetchone()[0]
+    insert(con, "lahman_people", {"ID": number, "playerID": player_id, "retroID": retro_id} | facts)
+
+
+def fetch(con, query):
+    return con.execute(query).fetchall()
+
+
+def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
+    counts = run_transforms(con)
+    assert len([t for t in counts if t.startswith("staging.")]) == 10
+    assert set(counts.values()) == {0}
+    assert run_transforms(con) == counts
+
+
+@pytest.mark.parametrize(
+    ("raw", "row", "model"),
+    [
+        ("retrosheet_batting", BATTER, "retrosheet_batting"),
+        ("retrosheet_pitching", PITCHER, "retrosheet_pitching"),
+        ("retrosheet_teamstats", LINE, "retrosheet_team_games"),
+    ],
+)
+def test_staging_keeps_one_version_of_regular_season_lines(con, raw, row, model):
+    insert(
+        con,
+        raw,
+        row,
+        row | {"stattype": "official"},
+        row | {"gid": "AAA202510010", "gametype": "wildcard"},
+        row | {"gid": "AAA202509290", "gametype": "playoff"},  # a tiebreaker game counts
+    )
+    run_transforms(con)
+    games = fetch(con, f"select game_id from staging.{model} order by 1")
+    assert games == [("AAA202505010",), ("AAA202509290",)]
+
+
+def test_staging_games_keep_doubleheaders_and_drop_the_postseason(con):
+    insert(
+        con,
+        "retrosheet_gameinfo",
+        GAME | {"gid": "AAA202505011", "number": 1},
+        GAME | {"gid": "AAA202505012", "number": 2},
+        GAME | {"gid": "AAA202510010", "gametype": "worldseries"},
+    )
+    run_transforms(con)
+    games = fetch(con, "select game_id, game_number from staging.retrosheet_games order by 1")
+    assert games == [("AAA202505011", 1), ("AAA202505012", 2)]
+
+
+def test_blank_stats_stay_null_but_blank_flags_are_zero(con):
+    insert(con, "retrosheet_pitching", PITCHER | {"wp": 1, "p_w": 2, "p_wp": 3})
+    insert(con, "retrosheet_batting", BATTER | {"ph": 1})
+    run_transforms(con)
+    pitching = fetch(
+        con,
+        "select wins, losses, saves, games_started, games_finished, complete_games, "
+        "walks_allowed, wild_pitches, earned_runs from staging.retrosheet_pitching",
+    )
+    assert pitching == [(1, 0, 0, 0, 0, 0, 2, 3, None)]
+    batting = fetch(
+        con,
+        "select pinch_hit, pinch_ran, played_designated_hitter, hits, lineup_position "
+        "from staging.retrosheet_batting",
+    )
+    assert batting == [(1, 0, 0, None, None)]
+
+
+def test_players_are_keyed_on_the_retrosheet_id_and_limited_to_loaded_seasons(con):
+    add_person(con, "testa01", "testa001", nameFirst="Sam", nameLast="Testa", birthYear=1999)
+    add_person(con, "testa02", "testa002", nameFirst="Sam", nameLast="Testa")  # same name
+    add_person(con, "oldie01", "testa001")  # shares an ID, but is in no loaded season
+    person = {"key_person": "a", "key_uuid": "a", "key_retro": "testa001"}
+    insert(con, "chadwick_people", person | {"key_mlbam": 12, "key_fangraphs": "sa34"})
+    insert(con, "chadwick_people", {"key_person": "b", "key_uuid": "b"})  # no Retrosheet ID
+    insert(con, "lahman_batting", SEASON_LINE)
+    insert(con, "lahman_pitching", SEASON_LINE)  # also pitched: still one player
+    insert(con, "lahman_fielding", SEASON_LINE | {"playerID": "testa02", "POS": "SS"})
+    run_transforms(con)
+    players = fetch(
+        con,
+        "select player_id, lahman_player_id, mlb_id, fangraphs_id, player_name, birth_date "
+        "from analytics.dim_players order by 1",
+    )
+    assert players == [
+        ("testa001", "testa01", 12, "sa34", "Sam Testa", None),
+        ("testa002", "testa02", None, None, "Sam Testa", None),
+    ]
+    assert fetch(con, "select count(*) from staging.chadwick_people") == [(1,)]
+
+
+def test_season_lines_use_the_shared_player_and_team_ids(con):
+    """Lahman's IDs are translated, stints stay apart, and each season finds its own team row."""
+    add_person(con, "testa01", "testa001")
+    insert(con, "lahman_teams", TEAM, TEAM | {"season": 2024, "teamIDretro": "OLD"})
+    insert(con, "lahman_teams", TEAM | {"teamID": "BBB", "teamIDretro": "BBB"})
+    both = [SEASON_LINE, SEASON_LINE | {"stint": 2, "teamID": "BBB"}]
+    insert(con, "lahman_batting", *both, SEASON_LINE | {"season": 2024})
+    insert(con, "lahman_pitching", *both)
+    insert(con, "lahman_fielding", *(row | {"POS": "P"} for row in both))
+    run_transforms(con)
+    keys = "select season, player_id, stint, team_id from analytics.fct_{}_season order by all"
+    expected = [(2025, "testa001", 1, "AAA"), (2025, "testa001", 2, "BBB")]
+    assert fetch(con, keys.format("batting")) == [(2024, "testa001", 1, "OLD"), *expected]
+    assert fetch(con, keys.format("pitching")) == expected
+    assert fetch(con, keys.format("fielding")) == expected
+
+
+def test_season_plate_appearances_add_five_stats_and_stay_null_when_one_is_blank(con):
+    stats = {"AB": 100, "BB": 20, "HBP": 3, "SH": 2, "SF": 1}
+    insert(con, "lahman_batting", SEASON_LINE | stats)
+    insert(con, "lahman_batting", SEASON_LINE | stats | {"stint": 2, "SF": None})
+    run_transforms(con)
+    query = "select plate_appearances from analytics.fct_batting_season order by stint"
+    assert fetch(con, query) == [(126,), (None,)]
+
+
+def test_team_names_codes_and_results(con):
+    insert(con, "lahman_teams", TEAM | {"DivWin": "Y", "WSWin": "N", "W": 90, "ER": 600})
+    run_transforms(con)
+    team = fetch(
+        con, "select team_id, lahman_team_id, team_name, division from analytics.dim_teams"
+    )
+    assert team == [("AAA", "AAL", "Testers", "East")]
+    season = fetch(
+        con,
+        "select team_id, won_division, won_world_series, won_league, wins, pitcher_earned_runs "
+        "from analytics.fct_team_season",
+    )
+    assert season == [("AAA", True, False, None, 90, 600)]
+
+
+def test_a_failed_run_keeps_the_old_tables(con):
+    insert(con, "lahman_batting", SEASON_LINE)
+    run_transforms(con)
+    insert(con, "lahman_batting", SEASON_LINE | {"stint": 2})
+    con.execute("drop table raw.chadwick_people")  # fails after staging.lahman_batting is rebuilt
+    with pytest.raises(duckdb.CatalogException):
+        run_transforms(con)
+    assert fetch(con, "select count(*) from staging.lahman_batting") == [(1,)]
+
+
+def test_cli_transform(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "saber.duckdb"
+    monkeypatch.setenv("SABER_DB_PATH", str(path))
+    assert cli.main(["transform"]) == 1
+    assert "Run `saber load` first" in capsys.readouterr().err
+    assert not path.exists()
+
+    with connect(path) as con:
+        create_raw_tables(con)
+        insert(con, "lahman_teams", TEAM)
+    assert cli.main(["transform"]) == 0
+    assert "analytics.dim_teams  1 rows" in capsys.readouterr().out

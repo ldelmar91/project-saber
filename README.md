@@ -16,6 +16,7 @@ cp .env.example .env    # add keys later (needed from M4)
 uv run saber status     # check settings
 uv run saber fetch      # download Retrosheet 2025 and the Chadwick Register (about 80 MB)
 uv run saber load       # load cached files into DuckDB (download Lahman by hand first)
+uv run saber transform  # rebuild staging and analytics tables (load also does this)
 uv run pytest           # run tests
 ```
 

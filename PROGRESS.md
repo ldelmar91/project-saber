@@ -7,12 +7,49 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: Retrosheet 2025 files profiled Dec 14, 2026; no loads built yet |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: raw tables, staging, dimensions and season tables built Dec 14, 2026; game tables next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: build the staging, dimension and season tables
+**Done**
+- Added `saber transform`, which rebuilds every staging and analytics table from `sql/` in one transaction. `saber load` runs it at the end.
+- Built all 10 staging tables, `dim_players`, `dim_teams` and the season tables for batting, pitching, fielding and teams. Every row count matches the design doc.
+- Added data tests: every key is unique, every player and team has a dimension row, and season plate appearances match Retrosheet for every player once times reached on interference are removed.
+- A transform takes about 2 seconds and a full load with it about 13. The database is still about 154 MB.
+
+**Decisions made**
+- The owner approved the six proposed decisions in design doc §7.
+- New: Retrosheet's yes-or-blank flags (win, loss, save, games started and so on) become 0 in staging, because a blank there means "no". All other blanks stay null (design doc §5).
+- `staging.chadwick_people` keeps only people with a Retrosheet ID (25,849 of 528,405), because players are keyed on it.
+
+**Next (M2)**
+1. Second PR: `fct_games`, `fct_team_game`, `fct_batting_game`, `fct_pitching_game` and `source_coverage`. Move the comparison tests to the analytics tables, then finish checks 1–3 (design doc §10).
+2. Step 5 of the replan entry below: `docs/DOWNLOADS.md`, then plays and FanGraphs, then Savant, then the size report.
+
+**Notes**
+- If one source fails in `saber load`, the transform is skipped, so analytics keeps the old data until a load succeeds or you run `saber transform`.
+- Lahman leaves `finalGame` blank for 2025 players, so `dim_players` has no last-game date.
+
+### 2026-12-14: propose the staging and analytics tables
+**Done**
+- The raw tables for M2 step 1 are finished and merged (PRs #15 to #19).
+- Drafted the staging and analytics table designs, with expected row counts taken from the loaded data (design doc §7). No SQL is written yet.
+
+**Waiting for the owner**
+- The six proposed decisions in design doc §7 are not approved yet. Confirm or change them before building.
+
+**Next (M2)**
+1. On this branch (`m2a-models`), first PR: the `saber transform` command, all staging tables, `dim_players`, `dim_teams` and the four season tables.
+2. Second PR: the four game tables and `source_coverage`. Move the comparison tests to the analytics tables, then finish checks 1–3 (design doc §10).
+3. Step 5 of the replan entry below: `docs/DOWNLOADS.md`, then plays and FanGraphs, then Savant, then the size report.
+
+**Notes**
+- 2025 has two Max Muncys, two Luis Castillos and three Luis Garcias, which makes a good test that nothing joins on names.
+- `uv` warns that the `uv_build` pin (below 0.12) is older than the installed `uv` (0.13.15). Builds still work.
 
 ### 2026-12-14: load the Chadwick Register
 **Done**

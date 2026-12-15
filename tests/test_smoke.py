@@ -32,7 +32,3 @@ def test_cli_status(capsys, monkeypatch, tmp_path):
     monkeypatch.setenv("SABER_DATA_DIR", str(tmp_path))
     assert main(["status"]) == 0
     assert "not created yet" in capsys.readouterr().out
-
-
-def test_cli_stub_returns_nonzero():
-    assert main(["advance"]) == 2

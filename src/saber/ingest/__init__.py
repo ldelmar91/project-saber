@@ -1,1 +1,1 @@
-"""Fetch raw data from the MLB Stats API into the local cache (data/raw/)."""
+"""Fetch MLB Stats API data into the local cache (data/raw/). Unused until live data."""

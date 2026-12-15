@@ -1,7 +1,9 @@
-"""Load one day of cached JSON (data/raw/) into the raw.* tables.
+"""Load one day of cached MLB Stats API games into raw tables. Unused until live data.
+
+The tables are defined in sql/raw_mlb/ and are not part of the warehouse.
 
 Idempotent: loading a day deletes that day's rows and reinserts them in one transaction.
-Days are keyed on completed_date, the day a game finished, so no result appears early.
+Days are keyed on completed_date, the day a game finished.
 """
 
 from __future__ import annotations
@@ -45,9 +47,9 @@ def completed_games(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]
     """Return the schedule entries of games that finished on `day`.
 
     A suspended game is listed as final ("F") on both its start date and its resume date.
-    Only the start-date listing has resumeGameDate, so skipping that one keeps the result
-    hidden until the day it happened. (Contrast ingest.backfill.final_games, which counts
-    the game on its officialDate: fine for the cache, but a leak here.)
+    Only the start-date listing has resumeGameDate, so skipping that one counts the
+    game once, on the day it finished. (Contrast ingest.backfill.final_games, which counts
+    the game on its officialDate.)
     """
     return [
         game
@@ -61,9 +63,9 @@ def completed_games(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]
 def load_day(con: duckdb.DuckDBPyConnection, raw_dir: Path, completed_date: date) -> LoadResult:
     """Replace every raw row for completed_date with what the cache holds for that day.
 
-    The caller enforces the sim clock: this function loads whichever day it is given.
-    Needs the tables from db.create_raw_tables. Raises FileNotFoundError when a file is not
-    cached and KeyError when an expected field is missing; the database is then unchanged.
+    Needs the tables from db.create_raw_tables(con, "raw_mlb"). Raises
+    FileNotFoundError when a file is not cached and KeyError when an expected field is missing;
+    the database is then unchanged.
     """
     schedule = _read_json(raw_dir / "schedule" / f"{completed_date.isoformat()}.json")
     tables: dict[str, list[Row]] = {

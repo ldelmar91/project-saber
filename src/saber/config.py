@@ -1,6 +1,6 @@
 """Settings, read from environment variables (and a local .env file if present).
 
-Nothing here knows what "today" is: dates always come from the sim clock in the database.
+Nothing here knows what "today" is: "this season" means the latest loaded season.
 """
 
 from __future__ import annotations

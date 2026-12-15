@@ -1,7 +1,7 @@
 [project]
 name = "saber"
 version = "0.1.0"
-description = "Replay the 2025 MLB season day by day and answer questions with tested metrics and an AI agent."
+description = "A local baseball data warehouse you can explore by chatting with an AI agent, backed by tested metrics."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

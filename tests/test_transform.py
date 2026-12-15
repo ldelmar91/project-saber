@@ -165,6 +165,43 @@ def test_team_names_codes_and_results(con):
     assert season == [("AAA", True, False, None, 90, 600)]
 
 
+def test_traded_player_keeps_both_lines_in_one_game(con):
+    insert(con, "retrosheet_batting", BATTER, BATTER | {"team": "BBB", "vishome": "v"})
+    run_transforms(con)
+    rows = fetch(con, "select team_id, is_home from analytics.fct_batting_game order by 1")
+    assert rows == [("AAA", True), ("BBB", False)]
+
+
+def test_game_scores_go_to_the_right_team(con):
+    score = {"hruns": 5, "vruns": 2, "wteam": "AAA", "lteam": "BBB", "suspend": "2025-06-07"}
+    insert(con, "retrosheet_gameinfo", GAME | score)
+    run_transforms(con)
+    rows = fetch(
+        con,
+        "select home_team_id, home_score, away_team_id, away_score, winning_team_id, "
+        "game_date::varchar, completed_date::varchar from analytics.fct_games",
+    )
+    assert rows == [("AAA", 5, "BBB", 2, "AAA", "2025-05-01", "2025-06-07")]
+
+
+def test_coverage_counts_unmatched_players_and_missing_records(con):
+    add_person(con, "testa01", "testa001")
+    add_person(con, "noretro01", None)
+    insert(con, "lahman_batting", SEASON_LINE, SEASON_LINE | {"playerID": "noretro01"})
+    insert(con, "lahman_fielding", SEASON_LINE | {"POS": "SS"})
+    insert(con, "retrosheet_batting", BATTER)
+    insert(con, "retrosheet_pitching", PITCHER)  # testp001 is not in Lahman
+    insert(con, "retrosheet_gameinfo", GAME | {"box": "y", "pbp": "y"})
+    insert(con, "retrosheet_gameinfo", GAME | {"gid": "AAA202505020"})  # blanks count as gaps
+    insert(con, "retrosheet_gameinfo", GAME | {"gid": "AAA202405010", "season": 2024})
+    run_transforms(con)
+    assert fetch(con, "select * from analytics.source_coverage order by season, source") == [
+        (2024, "retrosheet", 0, 0, 0, 1, 1, 1),
+        (2025, "lahman", 3, 2, 1, None, None, None),
+        (2025, "retrosheet", 2, 2, 1, 2, 1, 1),
+    ]
+
+
 def test_a_failed_run_keeps_the_old_tables(con):
     insert(con, "lahman_batting", SEASON_LINE)
     run_transforms(con)

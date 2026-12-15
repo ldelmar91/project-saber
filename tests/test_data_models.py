@@ -25,17 +25,22 @@ KEYS = {
     "analytics.fct_pitching_season": "season, player_id, stint",
     "analytics.fct_fielding_season": "season, player_id, stint, position",
     "analytics.fct_team_season": "season, team_id",
+    "analytics.fct_games": "game_id",
+    "analytics.fct_team_game": "game_id, team_id",
+    "analytics.fct_batting_game": "game_id, team_id, player_id",
+    "analytics.fct_pitching_game": "game_id, team_id, player_id",
+    "analytics.source_coverage": "season, source",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
-    "staging.retrosheet_games": 2430,
-    "staging.retrosheet_team_games": 4860,
-    "staging.retrosheet_batting": 71550,
-    "staging.retrosheet_pitching": 20868,
     "analytics.dim_teams": 30,
     "analytics.fct_batting_season": 1692,
     "analytics.fct_pitching_season": 1015,
     "analytics.fct_fielding_season": 2244,
     "analytics.fct_team_season": 30,
+    "analytics.fct_games": 2430,
+    "analytics.fct_team_game": 4860,
+    "analytics.fct_batting_game": 71550,
+    "analytics.fct_pitching_game": 20868,
 }
 
 
@@ -85,8 +90,8 @@ def test_every_player_has_a_name_and_a_unique_id_in_each_source(con):
         "analytics.fct_batting_season",
         "analytics.fct_pitching_season",
         "analytics.fct_fielding_season",
-        "staging.retrosheet_batting",
-        "staging.retrosheet_pitching",
+        "analytics.fct_batting_game",
+        "analytics.fct_pitching_game",
     ],
 )
 def test_every_player_and_team_has_a_dimension_row(con, table):
@@ -100,6 +105,55 @@ def test_every_player_and_team_has_a_dimension_row(con, table):
     assert con.execute(query).fetchall() == []
 
 
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [
+        ("fct_team_season", "team_id"),
+        ("fct_team_game", "team_id"),
+        ("fct_team_game", "opponent_team_id"),
+        ("fct_games", "home_team_id"),
+        ("fct_games", "away_team_id"),
+        ("fct_games", "winning_team_id"),
+        ("fct_games", "losing_team_id"),
+    ],
+)
+def test_every_team_code_has_a_dimension_row(con, table, column):
+    query = f"""
+        select f.{column}
+        from analytics.{table} as f
+        left join analytics.dim_teams as t on t.season = f.season and t.team_id = f.{column}
+        where t.team_id is null
+    """
+    assert con.execute(query).fetchall() == []
+
+
+def test_pitchers_of_record_match_their_game_lines(con):
+    query = """
+        with from_games as (
+            select game_id, winning_pitcher_id as winner, losing_pitcher_id as loser,
+                save_pitcher_id as saver
+            from analytics.fct_games
+        ),
+        from_lines as (
+            select game_id, max(player_id) filter (where wins = 1) as winner,
+                max(player_id) filter (where losses = 1) as loser,
+                max(player_id) filter (where saves = 1) as saver
+            from analytics.fct_pitching_game group by game_id
+        )
+        select * from from_games except select * from from_lines
+    """
+    assert con.execute(query).fetchall() == []
+
+
+def test_2025_has_no_known_gaps(con):
+    query = """
+        select source, unmatched_players, games_without_box_score, games_without_play_by_play
+        from analytics.source_coverage where season = ? order by source
+    """
+    rows = con.execute(query, [SEASON]).fetchall()
+    assert rows == [("lahman", 0, None, None), ("retrosheet", 0, 0, 0)]
+
+
 def test_plate_appearances_differ_from_retrosheet_only_by_interference(con):
     """The season formula misses times reached on interference, and nothing else."""
     query = """
@@ -109,7 +163,7 @@ def test_plate_appearances_differ_from_retrosheet_only_by_interference(con):
         ),
         games as (
             select player_id, team_id, sum(plate_appearances - reached_on_interference) as pa
-            from staging.retrosheet_batting where season = $1 group by all
+            from analytics.fct_batting_game where season = $1 group by all
         )
         select * from season_lines as s full join games as g using (player_id, team_id)
         where s.pa is distinct from g.pa

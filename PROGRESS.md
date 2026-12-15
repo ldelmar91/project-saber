@@ -7,12 +7,27 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: raw tables, staging, dimensions and season tables built Dec 14, 2026; game tables next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: step (a) built Dec 14, 2026, and checks 1–3 pass; plays and FanGraphs next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: build the game tables and finish checks 1–3
+**Done**
+- Built `fct_games`, `fct_team_game`, `fct_batting_game`, `fct_pitching_game` and `source_coverage`. Row counts match the design doc, and 2025 has no known gaps.
+- Moved the Lahman and Retrosheet comparison tests to the analytics tables. Validation checks 1–3 (design doc §10) pass with no differences.
+- Added checks inside each game: player lines add up to the team line, team lines match the final score, and pitchers of record match their own lines.
+
+**Decisions made**
+- Runs by each side in a game are `home_score` and `away_score`. The first staging name, `home_runs_scored`, read like home runs.
+- `source_coverage` gets an unmatched games column when Savant is added, because no source needs game matching before then.
+
+**Next (M2)**
+1. Merge PR #20, then the game tables PR, which is built on top of it.
+2. Write `docs/DOWNLOADS.md`, profile `plays.csv`, then load plays and FanGraphs and finish check 4. This needs an answer on the FanGraphs membership (design doc §12.13).
+3. Savant, then the size report.
 
 ### 2026-12-14: build the staging, dimension and season tables
 **Done**

@@ -7,12 +7,37 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 Retrosheet warehouse: 2025 trial, models, season stats, validation, history load | 🚧 In progress: replanned Dec 14, 2026; Retrosheet load not started |
+| M2 Retrosheet warehouse: 2025 trial, 1961 check, models, season tables, validation, history load | 🚧 In progress: 2025 source files profiled Dec 14, 2026; Retrosheet load not started |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: plan the warehouse tables and test the source
+**Done**
+- Used `/replan` to design the warehouse tables. Updated the brief, design doc and `CLAUDE.md`; no code changed.
+- Profiled Retrosheet's 2025 season zip and biographical zip outside the repo.
+- Compared 2025 with the cached MLB Stats API games in memory: all 30 win-loss records and every team total compared match. Player totals match for the 823 batting and 1,001 pitching lines whose names matched; the rest are spelled differently, and only their plate appearances or batters faced were compared. These checks still need to become tests.
+- Reviewed public Retrosheet SQL projects (design doc §7).
+
+**Decisions made**
+- Add season tables for batting, pitching and teams, built from the game tables. Reason: simpler, safer SQL for the agent.
+- Write our own SQL and use public projects as references only, because of their licenses and different source files.
+- Add a hand-made `reference/team_seasons.csv` for names, leagues and divisions. Hard rule 1 now allows this one exception; stats still come only from Retrosheet.
+- Check the 1961 file before settling the staging rules.
+- Rejected: game tables only (the agent re-adds game rows for every season question); adopting baseball.computer (new tools, restrictive license, less learning).
+
+**Next (M2)**
+1. Build `saber fetch` and `saber load` for one season, and record size, time and row counts.
+2. Fetch 1961 and answer design doc §12.11, then settle the staging rules.
+3. Do the cleanup in step 3 of the entry below (move the MLB Stats API tables, remove `advance`).
+4. Write `reference/team_seasons.csv`, starting with 2025.
+5. Build the staging, game and season tables, then turn 2025 checks 1–3 and check 6 into tests.
+6. Choose the history range with the owner, load it, then run the checks for every season.
+
+**Open questions**
+- How far back to load, whether the 2026 file is complete, how to group relocated franchises, and how messy older seasons are (design doc §12.7, §12.8, §12.10, §12.11).
 
 ### 2026-12-14: replan around a Retrosheet warehouse and chat
 **Done**

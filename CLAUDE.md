@@ -19,13 +19,14 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 
 ## Layout
 - `src/saber/` Python package; `cli.py` is the `saber` entry point; `config.py` holds settings.
-- `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries take `:start_date` and `:end_date` parameters.
+- `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries take `:start_date` and `:end_date`, or `:first_season` and `:last_season` when they read the season tables.
+- `reference/` small hand-made CSVs of facts Retrosheet lacks (team names, leagues, divisions). Never stats.
 - `context/` agent context library (markdown). Changes need human approval.
 - `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5).
 - `data/` gitignored raw cache and `saber.duckdb`.
 
 ## Hard rules
-1. **Retrosheet is the only source in the warehouse.** Totals are added up from its game lines. MLB Stats API data is used only to check 2025, in a temporary database. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
+1. **Retrosheet is the only source of stats in the warehouse.** Totals are added up from its game lines. The one exception to Retrosheet data is `reference/team_seasons.csv`: team names, leagues and divisions, never stats. MLB Stats API data is used only to check 2025, in a temporary database. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
 2. **Never commit or paste raw data.** Nothing from `data/` goes into git, and don't read raw JSON or the DB file into context. Inspect data with small `LIMIT`ed queries or `jq` on one file.
 3. **Never commit secrets.** Keys live in `.env` (gitignored); document new vars in `.env.example`.
 4. **Idempotent loads.** Loading a season twice gives the same result: delete that season's rows, then insert, in one transaction.

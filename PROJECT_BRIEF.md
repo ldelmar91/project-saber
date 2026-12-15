@@ -1,6 +1,6 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 3, Dec 14, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 4, Dec 14, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
 A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The goal is learning, not polish. Budget: about 40 hours over the 2026 holidays for the MVP, then an ongoing project.
@@ -27,7 +27,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 
 ## Architecture
 Retrosheet season files → fetch script caches them locally (gitignored) → DuckDB raw tables → SQL staging and analytics layers → Tier 1 metrics → Streamlit app (chat + small dashboard).
-- **One source, one grain:** every season and career total is added up from Retrosheet game lines, so there are no competing versions of a number in the database.
+- **One source of stats:** every season and career total is added up from Retrosheet game lines. Season tables store those sums so the agent's SQL stays simple, and a test proves they equal the game lines. Team names, leagues and divisions come from a small hand-made table, because Retrosheet's files don't include leagues or divisions.
 - **Known limits are visible:** some games have no box score, and careers that began before the first loaded season are incomplete. The warehouse records both, and the agent says so when an answer is affected.
 - **Agent, two tiers:** Tier 1 tools run tested metric SQL (standings, leaderboards, player stats). Tier 2 writes read-only SQL against the analytics layer only, guided by the context library. SQL is always shown; assumptions are stated; it asks when a term is undefined.
 - **Context library (markdown in the repo):** schema docs, glossary and business rules ("slump," "qualified"), metric definitions, worked question-to-SQL examples, agent instructions. Good logic from chats gets promoted into the library with human approval.
@@ -44,6 +44,8 @@ Retrosheet season files → fetch script caches them locally (gitignored) → Du
 | Source of truth | Retrosheet game CSVs | Game-level data from 1961 through 2026 in one format, free for any use with attribution. The MLB Stats API costs about 2,400 requests per season and its terms say "non-bulk". Lahman has season totals only, so it would mostly repeat Retrosheet. |
 | History | 1961 to 2026, regular season; start with 2025 only | 1961 starts the expansion era and the 162-game schedule. Measure one season's size and load time, then decide how far back to go. |
 | Transforms | Plain SQL files run by Python | dbt is on the roadmap (Later) as its own milestone. |
+| Season totals | Season tables for batting, pitching and teams, built from the game tables | Simpler, safer SQL for the agent. Game tables alone would mean re-adding game rows for every season question. |
+| Transformation SQL | Write our own, using public Retrosheet projects as references | The best matches have restrictive or no licenses, or start from play-by-play files. |
 | Scheduling | CLI commands run by hand | Cron or GitHub Actions arrive with live 2027 data. |
 | Stat validation | 2025 against cached MLB Stats API games; every season against internal checks; a fixed list of hand lookups on Baseball Reference | Baseball Reference restricts automated access, so never script it. Checking every player season against Lahman would catch more, but adds a second source to maintain. |
 
@@ -53,10 +55,10 @@ Retrosheet season files → fetch script caches them locally (gitignored) → Du
 - **Baseball Reference:** restricts automated access. Look up spot checks by hand only.
 
 ## Risks
-Retrosheet gaps or differences from official stats (internal checks, spot checks, visible limits) · the 2026 file being incomplete (check its game count; plan B: ask the owner whether to leave 2026 out or allow the MLB Stats API for that season, which changes hard rule 1) · full history too big or slow (measure 2025 first, then choose the range) · more data giving the agent more ways to be wrong (one source, few tables, golden set) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games, tiebreakers and trades (tests) · validation taking over the schedule (fixed list of checks in the design doc; stop when they pass) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
+Retrosheet gaps or differences from official stats (internal checks, spot checks, visible limits) · the 2026 file being incomplete (check its game count; plan B: ask the owner whether to leave 2026 out or allow the MLB Stats API for that season, which changes hard rule 1) · full history too big or slow (measure 2025 first, then choose the range) · older seasons being messier than 2025 (check 1961 before finalizing the staging rules) · more data giving the agent more ways to be wrong (one source, few tables, golden set) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games, tiebreakers and trades (tests) · validation taking over the schedule (fixed list of checks in the design doc; stop when they pass) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
 
 ## Milestones (MVP)
-M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache · M2 Retrosheet warehouse: 2025 trial, staging/analytics models, season stats, validation, size decision, then the history load · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library · M5 golden-set eval and README.
+M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache · M2 Retrosheet warehouse: 2025 trial, 1961 check, staging/analytics models, season tables, validation, size decision, then the history load · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library · M5 golden-set eval and README.
 
 ## Roadmap
 **Next:** play-by-play and situational stats (runners in scoring position, platoon splits) · live 2027 season from the MLB Stats API, with player and game ID matching · Statcast and expected stats (xwOBA, barrel rate, "luck gap") · leading indicators, such as whether better contact quality comes before a hot streak · CI · token cost tracking.

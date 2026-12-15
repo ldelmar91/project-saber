@@ -1,6 +1,6 @@
 # project-saber
 
-A local baseball data warehouse you can explore by chatting with an AI agent, backed by tested metrics. It is being built on Retrosheet game data, starting with 2025 and extending back toward 1961. It's a personal project for learning to build with AI.
+A local baseball data warehouse you can explore by chatting with an AI agent, backed by tested metrics. It is being built on four public sources (Lahman, Retrosheet, Baseball Savant and FanGraphs), starting with the 2025 season and later extending back to 2015. It's a personal project for learning to build with AI.
 
 - **What and why:** [PROJECT_BRIEF.md](PROJECT_BRIEF.md)
 - **How it's designed:** [docs/DESIGN.md](docs/DESIGN.md)
@@ -22,4 +22,4 @@ Raw data is cached locally under `data/` and never committed.
 
 > The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
 
-MLB Stats API data is used only to check the 2025 totals, under MLBAM's individual, non-commercial, non-bulk terms.
+Season stats will come from the Lahman Baseball Database, published by SABR, and player ID matching from the Chadwick Baseball Bureau's register. Baseball Savant and FanGraphs data will be downloaded by hand for personal, non-commercial use and is not redistributed here.

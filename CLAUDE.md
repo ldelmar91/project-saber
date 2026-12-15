@@ -20,23 +20,23 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 ## Layout
 - `src/saber/` Python package; `cli.py` is the `saber` entry point; `config.py` holds settings.
 - `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries take `:start_date` and `:end_date`, or `:first_season` and `:last_season` when they read the season tables.
-- `reference/` small hand-made CSVs of facts Retrosheet lacks (team names, leagues, divisions). Never stats.
+- `reference/` small hand-made CSVs, such as ID matches that need a person. Never stats.
 - `context/` agent context library (markdown). Changes need human approval.
 - `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5).
 - `data/` gitignored raw cache and `saber.duckdb`.
 
 ## Hard rules
-1. **Retrosheet is the only source of stats in the warehouse.** Totals are added up from its game lines. The one exception to Retrosheet data is `reference/team_seasons.csv`: team names, leagues and divisions, never stats. MLB Stats API data is used only to check 2025, in a temporary database. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
-2. **Never commit or paste raw data.** Nothing from `data/` goes into git, and don't read raw JSON or the DB file into context. Inspect data with small `LIMIT`ed queries or `jq` on one file.
+1. **Every stat has one named source** (design doc §4): Lahman for season totals, Retrosheet for games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. Other sources only check it. The MLB Stats API is not used until live data is needed. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
+2. **Never commit or paste raw data.** This repo is public. Nothing from `data/`, including files downloaded by hand, goes into git, and don't read raw JSON or the DB file into context. Inspect data with small `LIMIT`ed queries or `jq` on one file.
 3. **Never commit secrets.** Keys live in `.env` (gitignored); document new vars in `.env.example`.
-4. **Idempotent loads.** Loading a season twice gives the same result: delete that season's rows, then insert, in one transaction.
-5. **Key games on Retrosheet's `gid`** (`game_pk` in MLB Stats API data), never on (date, teams), because doubleheaders exist.
-6. **Be polite to data sources:** cache-first, about 1 request per second, backoff on errors, generic User-Agent with no personal details. Never script Baseball Reference; it is for lookups by hand.
+4. **Idempotent loads.** Loading a source and season twice gives the same result: delete those rows, then insert, in one transaction.
+5. **Key games on Retrosheet's `gid`, and players on the Retrosheet ID in `dim_players`.** Never join on (date, teams) alone, because doubleheaders exist, or on player names. Savant's `game_pk` is matched to `gid` once, in staging.
+6. **Be polite to data sources:** cache-first, about 1 request per second, backoff on errors, generic User-Agent with no personal details. Never script Baseball Savant, FanGraphs or Baseball Reference; get those files and lookups by hand.
 7. Agent Tier 2 SQL is read-only, a single `SELECT`, and `analytics.*` only.
 
 ## Debugging
 - Find the root cause before fixing. For a wrong number, trace back one layer at a time (metrics, analytics, staging, raw, cached file), comparing row counts and one known `gid` at each step.
-- Usual suspects: `stattype` and `gametype` filters, blanks treated as zero, doubleheaders, join fan-out, games without a box score, and careers cut off by the first loaded season.
+- Usual suspects: `stattype` and `gametype` filters, blanks treated as zero, doubleheaders, join fan-out, unmatched IDs, traded players with several stints, and Savant files cut off at the row limit.
 
 ## Conventions
 - SQL: lowercase keywords, snake_case, one model per file named `NN_<model>.sql`, CTEs over nested subqueries, and a header comment with grain and keys.

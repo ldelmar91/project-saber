@@ -15,6 +15,7 @@ uv sync                 # create .venv and install dependencies from uv.lock
 cp .env.example .env    # add keys later (needed from M4)
 uv run saber status     # check settings
 uv run saber fetch      # download Retrosheet 2025 and the Chadwick Register (about 80 MB)
+uv run saber load       # load cached files into DuckDB (Lahman so far; download it by hand first)
 uv run pytest           # run tests
 ```
 

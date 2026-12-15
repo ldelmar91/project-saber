@@ -9,13 +9,16 @@ import argparse
 import sys
 from datetime import date
 
+import duckdb
+
 from saber import __version__
 from saber.config import SEASON, SEASON_END, SEASON_GAMES, SEASON_START, get_settings
+from saber.db import connect, create_raw_tables
 from saber.download import FetchError, PoliteClient, fetch_files
 from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
-from saber.sources import chadwick, retrosheet
+from saber.sources import chadwick, lahman, retrosheet
 
 MAX_PROBLEMS_SHOWN = 20
 
@@ -38,6 +41,20 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"error: {exc}\nCached files are kept; rerun to resume.", file=sys.stderr)
         return 1
     print(f"done: {r.downloaded} files downloaded, {r.cached} already cached")
+    return 0
+
+
+def cmd_load(args: argparse.Namespace) -> int:
+    s = get_settings()
+    try:
+        with connect(s.db_path) as con:
+            create_raw_tables(con)
+            counts = lahman.load(con, s.raw_dir, args.season)
+    except (lahman.LoadError, duckdb.Error) as exc:
+        print(f"error: {exc}\nNo rows were changed.", file=sys.stderr)
+        return 1
+    for table, rows in counts.items():
+        print(f"loaded  raw.{table}  {rows:,} rows")
     return 0
 
 
@@ -101,6 +118,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--refresh", action="store_true", help="download again and replace cached files"
     )
     fetch.set_defaults(func=cmd_fetch)
+    load = sub.add_parser("load", help="load cached files into the database (Lahman so far)")
+    load.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
+    load.set_defaults(func=cmd_load)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

@@ -14,6 +14,20 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-14: load Lahman into raw tables
+**Done**
+- Added `saber load`, which fills five raw tables from the Lahman files: batting, pitching, fielding, teams and people. All five load in one transaction, and loading twice gives the same result.
+- Loaded 2025 in under 2 seconds: 1,692 batting, 1,015 pitching, 2,244 fielding and 30 team rows, plus 24,270 people (all seasons). The database file is about 11 MB.
+- Added data checks: wins equal losses (2,430), player home runs add up to every team's total, and every 2025 player has a Retrosheet ID that nobody else shares.
+
+**Notes**
+- `retroID` repeats for 21 IDs in the people file. No 2025 player is affected, and in a sample of four the most recent last game was in 1993. Check again before building `dim_players` for more seasons.
+
+**Next (M2)**
+1. Load the Retrosheet 2025 games into raw tables.
+2. Build the staging and analytics tables, `dim_players` and `dim_teams`, then checks 1–3 (design doc §10).
+3. Step 5 of the replan entry below.
+
 ### 2026-12-14: clear out the MLB Stats API pieces
 **Done**
 - Moved the MLB Stats API table files to `sql/raw_mlb/`. `create_raw_tables` now creates only the tables in `sql/raw/` (none yet) unless it is given another folder, and a test checks that the MLB tables stay out of the warehouse.

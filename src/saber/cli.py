@@ -22,7 +22,7 @@ from saber.raw_load import LoadError
 from saber.sources import chadwick, lahman, retrosheet
 
 MAX_PROBLEMS_SHOWN = 20
-LOADERS = {"lahman": lahman.load, "retrosheet": retrosheet.load}
+LOADERS = {"lahman": lahman.load, "retrosheet": retrosheet.load, "chadwick": chadwick.load}
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -48,7 +48,12 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 def cmd_load(args: argparse.Namespace) -> int:
     s = get_settings()
-    with connect(s.db_path) as con:
+    try:
+        con = connect(s.db_path)
+    except duckdb.IOException as exc:  # usually open in another program
+        print(f"error: can't open the database. {exc}", file=sys.stderr)
+        return 1
+    with con:
         create_raw_tables(con)
         for source in [args.source] if args.source else LOADERS:
             try:

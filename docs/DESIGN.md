@@ -155,7 +155,7 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 
 The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
 
-**Table designs (approved Dec 14, 2026).** For M2 step 1. Staging, the two dimensions and the four season tables are built; the four game tables and `source_coverage` come next.
+**Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built.
 
 Staging has one table per raw table, 10 in total. It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics.
 
@@ -171,11 +171,13 @@ Staging has one table per raw table, 10 in total. It renames columns (`p_w` beco
 | `fct_team_game` | `game_id, team_id` | 4,860 |
 | `fct_batting_game` | `game_id, team_id, player_id` | 71,550 |
 | `fct_pitching_game` | `game_id, team_id, player_id` | 20,868 |
+| `source_coverage` | `season, source` | 2 |
 
 Main columns:
 - `dim_players`: Lahman, MLB, FanGraphs and Baseball Reference IDs, name, bats, throws, birth date, debut.
 - `dim_teams`: name, league, division, franchise, and each source's team code.
 - `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
+- `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are added with Savant, the first source whose games need matching.
 - Stat tables: counts only, with the same column names in the season and game versions.
 
 Decisions:

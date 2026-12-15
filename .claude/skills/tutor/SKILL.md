@@ -125,7 +125,7 @@ end without warning. One entry per concept:
   Explaining a topic is not evidence that it was learned.
 - Revisit shaky concepts after about 3 days. Revisit solid ones after about 2
   weeks, then about 2 months once they are recalled again. A miss goes back to
-  shaky. These are real calendar dates, not the sim clock.
+  shaky. These are real calendar dates.
 - Edit the existing entry instead of adding a duplicate, and keep the record
   short: it is not a session log. Fix or remove an entry if the owner disagrees.
 

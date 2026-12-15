@@ -6,7 +6,7 @@ Planned files:
 | File | Contents |
 |---|---|
 | `schema.md` | Every `analytics.*` table and column, with grain and keys |
-| `glossary.md` | Business terms and rules: "qualified", "slump", "last 10", "as of" |
+| `glossary.md` | Business terms and rules: "qualified", "slump", "last 10", "this season", "career" |
 | `metrics.md` | Tier 1 metric definitions and formulas |
 | `examples.md` | Worked question → SQL pairs |
 | `agent.md` | Agent instructions: show SQL, state assumptions, ask on undefined terms |

@@ -36,8 +36,7 @@ Read `PROGRESS.md` first and keep its existing format exactly:
 - Keep it short: one line per bullet, no more than about 6 bullets per section.
 
 For the date, use the date of the session given in the environment or by git
-(`git log -1 --format=%cs`). This is calendar time for the log, not the
-project's sim clock.
+(`git log -1 --format=%cs`).
 
 ## 3. Propose brief or design-doc edits
 

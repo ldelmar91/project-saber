@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from saber.download import write_cache_file
 from saber.ingest.client import StatsApiClient
 
 
@@ -84,9 +85,5 @@ def _fetch_to_cache(
         result.cached += 1
         return
     body = client.get(endpoint, params)
-    # Write to a temp name, then rename: a run killed mid-write never leaves a broken cache file.
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".partial")
-    partial.write_bytes(body)
-    partial.replace(path)
+    write_cache_file(path, body)
     result.downloaded += 1

@@ -64,7 +64,7 @@ Each stat has one named source. Where sources overlap, the others are checks.
 | FanGraphs | WAR, FIP, wOBA, wRC+ | player, season | member CSV export by hand |
 | Chadwick Register | matching player IDs, never stats | person | `saber fetch` |
 
-**Lahman.** Version 2025 was released Jan 2, 2026, covers 1871–2025 and comes as CSV. Load only the seasons in scope. A "stint" is one stretch with one team, so a traded player has several rows. Confirm on first load that the teams file has leagues, divisions, franchise codes and Retrosheet team codes, and read its license in the readme. The 2026 season arrives with the next yearly release.
+**Lahman.** Version 2025 was released Jan 2, 2026, covers 1871–2025 and comes as CSV. Load only the seasons in scope. A "stint" is one stretch with one team, so a traded player has several rows. Checked Dec 14, 2026: the download is a shared Box folder of 27 CSVs and a readme, about 42 MB. For 2025 it has 1,692 batting, 1,015 pitching, 2,244 fielding and 30 team rows. `Teams.csv` has leagues, divisions, franchise codes and Retrosheet team codes (`teamIDretro`), and all 1,470 players in the 2025 stats have a Retrosheet ID (`retroID` in `People.csv`). `Teams`, `People`, `Parks` and `Schools` start with a byte order mark, an invisible marker that must be stripped so it doesn't become part of the first column's name. License: CC BY-SA 3.0, with credit to SABR. The 2026 season arrives with the next yearly release.
 
 **Retrosheet.** Season zips at `https://www.retrosheet.org/downloads/YYYY/YYYYcsvs.zip`, listed through 2026. The 2025 zip was opened and profiled on Dec 14, 2026: 10 MB, 2,430 regular-season games, no duplicate keys, and no blanks in the stats checked.
 
@@ -113,7 +113,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Cut-off Savant files | A file at the row limit is incomplete. The load stops and says which date range to split. |
 | Overlapping Savant files | Keep one row per `game_pk`, `at_bat_number` and `pitch_number`. |
 | Trades | Player stats roll up by player across stints; team splits keep the team. FanGraphs may show one combined row, so compare at player level. |
-| Plate appearances | If Lahman has no PA column, use AB + BB + HBP + SH + SF. This misses rare events such as catcher's interference, so expect small differences. |
+| Plate appearances | Lahman's batting file has no PA column, so use AB + BB + HBP + SH + SF. This misses rare events such as catcher's interference, so expect small differences. |
 | Career questions | Not answered while only 2025 is loaded. The agent says so. |
 | Short seasons (2020, when added) | Qualifying rules use each team's actual games played, never 162. |
 
@@ -209,7 +209,7 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
 3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025. Changed Dec 14, 2026: Retrosheet is one of four sources and owns game and play data (see §4).
 4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` was dropped on Dec 14, 2026; `load` follows the same rule (see §6).
 5. Live data (post-MVP): recheck MLB's terms, which prohibit automated scripts, before using the MLB Stats API again. Player and game matching can reuse the Savant rules (§5). `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
-6. ~~Lahman 2025 files~~ Changed Dec 14, 2026: Lahman owns season stats (see §4). Still to check: its license, and which columns it has.
+6. ~~Lahman 2025 files~~ Changed Dec 14, 2026: Lahman owns season stats (see §4). Closed Dec 14, 2026: the license is CC BY-SA 3.0, and the 2025 files have the columns we need except PA, which is calculated (see §5).
 7. ~~How far back should the history go?~~ Decided Dec 14, 2026: 2025 first, then back to 2015. Set the timing after the size report.
 8. Is Retrosheet's 2026 file complete? This matters only once 2026 is added, after Lahman's next release.
 9. ~~Team names, leagues and divisions~~ Changed Dec 14, 2026: they come from Lahman, so `reference/team_seasons.csv` is not needed.

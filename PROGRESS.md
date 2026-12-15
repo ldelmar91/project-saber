@@ -14,6 +14,23 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-14: download and check Lahman 2025
+**Done**
+- Downloaded the 2025 Lahman CSVs and readme from SABR into `data/raw/lahman/` (28 files, about 42 MB). Every file size matches SABR's listing. Nothing is loaded into the database yet.
+- Read the license: CC BY-SA 3.0, with credit to SABR.
+- Checked the 2025 rows: all 1,470 players have a Retrosheet ID, all 30 teams have a Retrosheet code and a division, and wins equal losses (2,430 each).
+- Updated the brief and design doc §4, §5 and §12.6.
+
+**Notes for the loader**
+- Batting has no PA column, so calculate it (design doc §5).
+- `Teams`, `People`, `Parks` and `Schools` start with a byte order mark, which must be stripped.
+
+**Next (M2)**
+- Steps 3 to 5 of the entry below. Step 1 is done, and `saber fetch` (step 2) is committed on the `m2a-fetch` branch.
+
+**Open questions**
+- Unchanged from the entry below, except that Lahman's license is settled.
+
 ### 2026-12-14: replan around four sources, 2025 first
 **Done**
 - Used `/replan` to change the data sources. Updated the brief, design doc, `CLAUDE.md`, README and context README; no code changed.

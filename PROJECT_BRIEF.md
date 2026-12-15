@@ -53,7 +53,7 @@ Files from four sources (one scripted, three downloaded by hand) → local cache
 | Stat validation | Sources checked against each other, plus a few hand lookups on Baseball Reference | Overlapping sources already give useful checks. Baseball Reference restricts automated access, so never script it. |
 
 ## Data sources and terms (checked Dec 14, 2026)
-- **Lahman:** free yearly download from SABR covering 1871 to 2025 (released Jan 2, 2026). The download page states no license; check the readme that comes with it before loading.
+- **Lahman:** free yearly download from SABR covering 1871 to 2025 (released Jan 2, 2026). Its readme gives the license as Creative Commons Attribution-ShareAlike 3.0: any use is allowed with credit to SABR, and a published adaptation must carry the same license.
 - **Retrosheet:** free for any use, provided its attribution statement appears prominently. It makes no guarantee of accuracy. Season files are listed through 2026.
 - **Baseball Savant:** MLB's terms allow private, non-commercial use and prohibit automated scripts. Download by hand, and never commit or republish the data.
 - **FanGraphs:** the only supported export is the one-click export for members. Scraping and APIs are unsupported. Never commit or republish the data.

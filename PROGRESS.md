@@ -7,12 +7,37 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 Retrosheet warehouse: 2025 trial, 1961 check, models, season tables, validation, history load | 🚧 In progress: 2025 source files profiled Dec 14, 2026; Retrosheet load not started |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: Retrosheet 2025 files profiled Dec 14, 2026; no loads built yet |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-14: replan around four sources, 2025 first
+**Done**
+- Used `/replan` to change the data sources. Updated the brief, design doc, `CLAUDE.md`, README and context README; no code changed.
+- Reviewed the access terms for each source and public code to build on (design doc §4 and §7).
+
+**Decisions made**
+- Build on four sources: Lahman (seasons), Retrosheet (games and plays), Baseball Savant (tracking) and FanGraphs (advanced metrics). Reason: the owner wants pitch-level data and advanced metrics, which Retrosheet lacks.
+- Load only 2025 from every source first, then extend back to 2015. Reason: measure size and load time before adding years or considering a cloud database.
+- Hard rule 1 changed from "Retrosheet is the only source of stats" to "every stat has one named source".
+- Savant and FanGraphs files are downloaded by hand: MLB's terms prohibit scripts, and FanGraphs supports only its member export.
+- The MLB Stats API waits until live data is needed, so the planned 2025 check against its cached games is dropped. Lahman and Retrosheet check each other instead.
+- Lahman replaces the planned season tables and `reference/team_seasons.csv`.
+- The 1961 target and the 1961 file check are dropped.
+- Rejected: Retrosheet only (no tracking data or WAR); Savant and FanGraphs as the base (no game results); loading 2015 onward at once (size unknown, and at least 300 Savant files by hand).
+
+**Next (M2)**
+1. Download Lahman by hand, read its license, and confirm its columns for 2025.
+2. Build `saber fetch` for the Retrosheet 2025 zip and the Chadwick Register.
+3. Move the MLB Stats API table files to `sql/raw_mlb/`, so they are not created in the warehouse. Remove the `advance` stub and its test, and update the old wording in `__init__.py`, `config.py`, `load.py`, `cli.py`, `ingest/backfill.py` and `pyproject.toml`.
+4. Build `saber load` and the season, game, player and team tables, then checks 1–3 (design doc §10).
+5. Write `docs/DOWNLOADS.md`, then add plays and FanGraphs, then Savant, then the size report.
+
+**Open questions**
+- Lahman's license, Savant permission for the lookback, FanGraphs membership, full careers, and local or cloud (design doc §12.6 and §12.12 to §12.15).
 
 ### 2026-12-14: plan the warehouse tables and test the source
 **Done**

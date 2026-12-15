@@ -1,31 +1,29 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 4, Dec 14, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 5, Dec 14, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
-Build a DuckDB warehouse of Retrosheet regular-season game data, starting with 2025 and then extending toward 1961–2026. Serve standings, leaders and player stats for any loaded season or date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
+Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
 
 ## 2. System overview
 
 ```
-Retrosheet season zips ──► fetch (Python, one file per season)
-                             │
-                             ▼
-                        data/raw/retrosheet/  (gitignored cache)
-                             │  load: one season at a time
-                             ▼
+Retrosheet, Chadwick IDs ──► saber fetch ──────┐
+Lahman, FanGraphs, Savant ──► by hand ─────────┤
+                                               ▼
+                                  data/raw/<source>/  (gitignored cache)
+                                               │  load: one source and season at a time
+                                               ▼
    DuckDB  raw.*  ──►  staging.*  ──►  analytics.*  ──►  metrics (Tier 1 SQL)
                                             ▲                  │
                                             │                  ▼
                                Tier 2 agent SQL        Streamlit chat + dashboard
                                (read-only, guided by context/)
-
-MLB Stats API 2025 cache ──► temporary database ──► validation of 2025 only
 ```
 
 Two separate steps keep things testable:
-- **Fetch** (network → `data/raw/`): idempotent, safe to rerun, skips files already cached.
-- **Load** (`data/raw/` → DuckDB): reads only the cache and replaces one season at a time.
+- **Get the files** (→ `data/raw/`): a script for Retrosheet and the Chadwick Register, by hand for the rest. Scripts skip files already cached.
+- **Load** (`data/raw/` → DuckDB): reads only the cache and replaces one source and season at a time.
 
 ## 3. Repository layout
 
@@ -34,29 +32,41 @@ src/saber/           Python package (installed in editable mode by uv)
   cli.py             `saber` command: fetch, load, status, ...
   config.py          paths and settings from env / .env
   db.py              DuckDB connection helpers (M2)
-  retrosheet/        fetch season zips and load them into raw.* (M2)
-  load.py            loads cached MLB Stats API games, for validation only (M2)
-  ingest/            MLB Stats API client + raw cache (M1)
+  sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2)
+  load.py            loads cached MLB Stats API games; unused until live data
+  ingest/            MLB Stats API client + raw cache (M1); unused until live data
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
   app/               Streamlit pages (M3)
 sql/
-  raw/               DDL for Retrosheet raw tables
-  raw_mlb/           DDL for the MLB Stats API tables used in validation
+  raw/               DDL for raw tables, one file per source table
+  raw_mlb/           DDL for the MLB Stats API tables; not created in the warehouse
   staging/           one file per staging model, numbered for run order
   analytics/         facts and dimensions the agent may query
   metrics/           Tier 1 metric queries (parameterized by date or season range)
-reference/           small hand-made CSVs: team_seasons.csv (names, leagues, divisions)
+reference/           small hand-made CSVs, such as ID matches that need a person; never stats
 context/             context library: schema docs, glossary, metrics, examples, agent instructions
 tests/               pytest; fixtures are tiny hand-made files, never real bulk data
 evals/               golden question set + runner (M5)
 data/                gitignored: raw cache and saber.duckdb
-docs/                this doc and later design notes
+docs/                this doc, the download checklist (M2) and later design notes
 ```
 
 ## 4. Data sources
 
-**Retrosheet (source of truth).** Season zips at `https://www.retrosheet.org/downloads/YYYY/YYYYcsvs.zip`, listed through 2026. The 2025 zip was opened and profiled on Dec 14, 2026: 10 MB, 2,430 regular-season games, no duplicate keys, and no blanks in the stats checked.
+Each stat has one named source. Where sources overlap, the others are checks.
+
+| Source | Owns | Grain | How we get it |
+|---|---|---|---|
+| Lahman | season batting, pitching and fielding, final team records, names, leagues, divisions | player, season, stint | one yearly download by hand |
+| Retrosheet | game results, player game lines, plays, anything by date range | game; game and player; play | `saber fetch` |
+| Baseball Savant | pitch and batted-ball tracking, expected stats (xwOBA) | pitch | CSV downloads by hand |
+| FanGraphs | WAR, FIP, wOBA, wRC+ | player, season | member CSV export by hand |
+| Chadwick Register | matching player IDs, never stats | person | `saber fetch` |
+
+**Lahman.** Version 2025 was released Jan 2, 2026, covers 1871–2025 and comes as CSV. Load only the seasons in scope. A "stint" is one stretch with one team, so a traded player has several rows. Confirm on first load that the teams file has leagues, divisions, franchise codes and Retrosheet team codes, and read its license in the readme. The 2026 season arrives with the next yearly release.
+
+**Retrosheet.** Season zips at `https://www.retrosheet.org/downloads/YYYY/YYYYcsvs.zip`, listed through 2026. The 2025 zip was opened and profiled on Dec 14, 2026: 10 MB, 2,430 regular-season games, no duplicate keys, and no blanks in the stats checked.
 
 | File | Grain | Use |
 |---|---|---|
@@ -64,25 +74,28 @@ docs/                this doc and later design notes
 | `teamstats.csv` | one row per team per game per `stattype` | team lines, league totals, checks |
 | `batting.csv` | one row per player per game per `stattype` | batting stats |
 | `pitching.csv` | one row per pitcher per game per `stattype` | pitching stats, W, L, SV |
-| `allplayers.csv` | one row per player per team per season | names, bats and throws only; its game counts include the postseason |
-| `biodata.zip` (separate download) | people, places and teams | birth and debut dates (`biofile0.csv`), team cities and nicknames (`teams0.csv`); no leagues or divisions |
+| `plays.csv` | one row per play | play-by-play: situation, result, runners; not profiled yet |
 
-`fielding.csv` and `plays.csv` are not loaded in the MVP.
-
-**Team reference (hand-made).** `reference/team_seasons.csv` has one row per team code and span of seasons: `team_id`, `first_season`, `last_season`, `team_name`, `league`, `division`. It is needed because Retrosheet's files have no leagues or divisions, and some nicknames are out of date (Tampa Bay is still "Devil Rays"). Check 2025 against the MLB Stats API cache and spot-check older seasons by hand.
+`allplayers.csv`, `fielding.csv` and `biodata.zip` are not loaded, because Lahman covers names, fielding and biographical facts.
 
 Scope: regular season, including tiebreaker games (`gametype` `playoff`), which MLB counts as regular-season games.
 
-Etiquette: one file at a time with a pause between files, a generic User-Agent with no personal details, retry with backoff, and never download a cached file again. Retrosheet's attribution statement must appear in the README and the app.
+Etiquette for scripted downloads: one file at a time with a pause between files, a generic User-Agent with no personal details, retry with backoff, and never download a cached file again. Retrosheet's attribution statement must appear in the README and the app.
 
-Cache layout: `data/raw/retrosheet/2025csvs.zip`. The file path is the cache key.
+**Baseball Savant.** One row per pitch, with MLB player IDs and `game_pk`. MLB's terms prohibit automated scripts, so download from the search page by hand in short date ranges, regular season only. Results are cut off at about 25,000 rows, so 2025 needs roughly 30 files (estimate: about 700,000 pitches). Its documented columns have no RBI, earned runs, stolen bases or pitching decisions.
 
-**MLB Stats API (validation of 2025 only).** The M1 cache holds 195 schedules and 2,430 boxscores for 2025 in `data/raw/schedule/` and `data/raw/boxscore/`. Nothing new is fetched in the MVP. Known traps when reading it: filter on `codedGameState = 'F'`, because postponed games still report `abstractGameState` `Final`; suspended games are listed on two dates with one `gamePk`; never use `seasonStats`.
+**FanGraphs.** Season leaderboards for batting and pitching, exported by a member with no minimum playing time, so about two files per season. Include the FanGraphs player ID. Never script the site.
+
+**Chadwick Register.** Free CSVs that map Retrosheet, MLB, FanGraphs and Baseball Reference player IDs. Attribution required.
+
+**Cache layout:** `data/raw/<source>/`, with a season folder where files are split by season, such as `data/raw/savant/2025/2025-04-01_2025-04-07.csv`. `docs/DOWNLOADS.md` (M2) lists each hand download: the page, filters, file name and expected rows.
+
+**MLB Stats API.** Not used until live data is needed. The 2025 cache from M1 stays on disk.
 
 ## 5. Data rules and edge cases
-- **History range:** 2025 first. After the trial, record the download size, load time, row counts and database size, estimate the full range from them, and have the owner choose the first season. The target is 1961.
+- **History range:** 2025 only. At the end of M2, record download size, load time, row counts and database size for each source, and estimate 2015–2025. The owner then decides on the lookback and whether the database stays local.
 - **No hardcoded "today":** "this season" and "now" mean the latest loaded season. Nothing calls `date.today()` or `datetime.now()`.
-- **No silent gaps:** staging keeps Retrosheet's completeness flags, and a coverage table shows games with and without a box score by season. The agent mentions gaps that affect an answer.
+- **No silent gaps:** unmatched players and games, and games without a box score, are counted in a coverage table. The agent mentions gaps that affect an answer.
 
 | Case | Handling |
 |---|---|
@@ -90,75 +103,102 @@ Cache layout: `data/raw/retrosheet/2025csvs.zip`. The file path is the cache key
 | Game types | Staging keeps `gametype` `regular` and `playoff` (tiebreaker games). Never use the `tiebreaker` column for this: it is filled in for every 2025 regular-season game. |
 | Doubleheaders | Distinct `gid`; key on `gid`, never on (date, teams). |
 | Suspended games | Counted on the date they started, which is how Retrosheet dates them. `suspend` holds the date they finished. |
-| Missing values | A blank means unknown, not zero. Keep it null and never replace it with 0. Sum each column separately, because `sum(a + b)` drops the whole row when either is blank. Season tables count the games with a blank stat in `incomplete_games`. |
+| Missing values | A blank means unknown, not zero. Keep it null and never replace it with 0. Sum each column separately, because `sum(a + b)` drops the whole row when either is blank. |
 | Confusing pitching columns | `p_w` is walks, `p_wp` is wild pitches, and `wp`, `lp` and `save` mark the decision. Staging renames them. |
 | Innings | Store outs (`p_ipouts`). ERA is `27 * er / outs`; show innings as 6.1 only for display. |
 | Earned runs | Pitchers' earned runs can add up to more than the team's (23 team games in 2025) because of how errors are charged to relievers. This is not an error. |
-| Reused team names | `LAA` is the 1961–64 Angels and `ANA` is today's. Show names from `dim_teams`, not codes. |
-| Trades | Player stats roll up by player across teams; team splits keep the team per game. |
-| Careers that began before the first loaded season | Player totals say "since <first season>", and players who debuted earlier are flagged. |
-| Short seasons (1981, 1994, 1995, 2020) | Qualifying rules use each team's actual games played, never 162. |
-| Relocated teams | Keep Retrosheet's team code per season. Grouping codes into franchises is an open question (§12). |
+| Different team codes | Sources use different codes. Join through `dim_teams` and show names, not codes. |
+| Different player IDs | `dim_players` uses the Retrosheet ID as its key and holds the Lahman, MLB and FanGraphs IDs. Never join on names. |
+| Savant games | Match `game_pk` to `gid` on date, home team and final score, because doubleheaders share a date. Suspended games may be dated differently. List anything left over. |
+| Cut-off Savant files | A file at the row limit is incomplete. The load stops and says which date range to split. |
+| Overlapping Savant files | Keep one row per `game_pk`, `at_bat_number` and `pitch_number`. |
+| Trades | Player stats roll up by player across stints; team splits keep the team. FanGraphs may show one combined row, so compare at player level. |
+| Plate appearances | If Lahman has no PA column, use AB + BB + HBP + SH + SF. This misses rare events such as catcher's interference, so expect small differences. |
+| Career questions | Not answered while only 2025 is loaded. The agent says so. |
+| Short seasons (2020, when added) | Qualifying rules use each team's actual games played, never 162. |
 
 ## 6. Ingestion is idempotent
-"Idempotent" means running the same load twice leaves the same result as running it once. Loading a season deletes that season's rows in each raw table and reinserts them, inside one transaction. Corrected Retrosheet releases are handled the same way: fetch the season again with `--refresh`, then load it.
+"Idempotent" means running the same load twice leaves the same result as running it once. Loading a source and season deletes those rows in each raw table and reinserts them, inside one transaction. Corrected releases are handled the same way: replace the cached file (`--refresh` for scripted sources), then load again.
 
-- `saber fetch --season 2025` (or `--from 1961 --to 2026`) downloads what is missing from the cache.
-- `saber load --season 2025` (or a range) loads cached seasons, then runs the transforms. It never fetches: if a file is missing, it stops and says to run `saber fetch`.
+- `saber fetch --season 2025` downloads missing Retrosheet and Chadwick files.
+- `saber load --season 2025 [--source savant]` loads cached files, then runs the transforms. It never fetches: if a file is missing, it stops and names the command or checklist step.
 
-Raw tables keep the CSV columns close to the source (`raw.gameinfo`, `raw.teamstats`, `raw.batting`, `raw.pitching`, `raw.allplayers`), each with `season` and `_loaded_at`. The loader adds `season` from the file name where the file lacks it. `raw.biofile`, `raw.teams` and `raw.team_seasons` are not split by season, so each load replaces them whole.
+Raw tables keep the CSV columns close to the source and are named by source, such as `raw.retrosheet_batting`, `raw.lahman_batting`, `raw.savant_pitches` and `raw.fangraphs_batting`. Each has `season` and `_loaded_at`. Tables that are not split by season, such as Lahman's people file and the Chadwick Register, have no `season` and are replaced whole.
 
 ## 7. Modeling layers
 | Layer | Purpose | Examples |
 |---|---|---|
-| `raw` | Faithful copy of source fields, typed but not cleaned. | `raw.batting` |
-| `staging` | Rename to readable snake_case, keep regular-season `value` rows, one row per natural key. | `staging.games`, `staging.player_game_batting` |
+| `raw` | Faithful copy of source fields, typed but not cleaned. | `raw.retrosheet_batting` |
+| `staging` | Rename to readable snake_case, apply each source's filters, one row per natural key. | `staging.retrosheet_games`, `staging.savant_pitches` |
 | `analytics` | Business-ready facts and dimensions. The **only** schema Tier 2 agent SQL can read. | See the table below. |
 | metrics | Not a schema: parameterized SQL in `sql/metrics/` that takes `:start_date` and `:end_date`, or `:first_season` and `:last_season` when it reads the season tables. | standings, batting leaders, pitching leaders, player season line |
 
 | Analytics table | One row per | Built from |
 |---|---|---|
-| `fct_games` | game | `gameinfo` |
-| `fct_team_game` | game, team | `teamstats` |
-| `fct_batting_game` | game, team, player | `batting` |
-| `fct_pitching_game` | game, team, player | `pitching` |
-| `agg_batting_season` | season, team, player | `fct_batting_game` |
-| `agg_pitching_season` | season, team, player | `fct_pitching_game` |
-| `agg_team_season` | season, team | `fct_team_game` |
-| `dim_players` | player | `biofile`, `allplayers` |
-| `dim_teams` | season, team | `teams`, `team_seasons` |
-| `season_coverage` | season | `gameinfo`, plus blank counts from the fact tables |
+| `fct_games` | game | Retrosheet `gameinfo` |
+| `fct_team_game` | game, team | Retrosheet `teamstats` |
+| `fct_batting_game` | game, team, player | Retrosheet `batting` |
+| `fct_pitching_game` | game, team, player | Retrosheet `pitching` |
+| `fct_plays` | play | Retrosheet `plays` |
+| `fct_pitches` | pitch | Savant |
+| `fct_batting_season` | season, player, stint | Lahman |
+| `fct_pitching_season` | season, player, stint | Lahman |
+| `fct_fielding_season` | season, player, stint, position | Lahman |
+| `fct_team_season` | season, team | Lahman |
+| `fct_advanced_batting_season` | season, player | FanGraphs |
+| `fct_advanced_pitching_season` | season, player | FanGraphs |
+| `dim_players` | player | Lahman, Chadwick Register |
+| `dim_teams` | season, team | Lahman |
+| `source_coverage` | season, source | row counts, unmatched players and games |
 
-Season tables store counts only. Rates such as AVG and ERA are calculated when queried. Careers add up the season tables; date ranges use the game tables.
+The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
 
-**Reference SQL.** Learn from these projects, but write our own code: [mlb-forecasting-research](https://github.com/klassic12672/mlb-forecasting-research) (same CSVs in DuckDB), [baseball.computer](https://github.com/droher/baseball.computer) (standings, data checks), [retrosheet-dbt](https://github.com/sturosenberg/retrosheet-dbt) (leaderboards, qualifying rules) and [baseball-genius](https://github.com/tfhammond/baseball-genius) (reconciliation checks).
+**Reference code.** This repo is public, so copy or translate code only where the license allows it, and credit it in the SQL file. Read the rest for ideas.
 
-Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `load`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`. Rebuilding fully each time is the starting point; the trial checks that it stays fast enough for the full history.
+| Source | Start from | What it offers | License |
+|---|---|---|---|
+| Lahman | [cdalzell/Lahman](https://github.com/cdalzell/Lahman) (R) | batting formulas, worked examples | GPL: read only |
+| Retrosheet | [abdwr3edata](https://github.com/beanumber/abdwr3edata) (R) | base-out states, pitch counts | CC0: reuse freely |
+| Retrosheet | [retrosheet-sql-queries](https://github.com/mattdennewitz/retrosheet-sql-queries) (SQL) | run expectancy, win expectancy, wOBA; written for a different play file layout | MIT: reuse with credit |
+| Retrosheet | [baseball.computer](https://github.com/droher/baseball.computer) (DuckDB SQL) | park factors, standings, data checks | CC BY-NC-SA: read only |
+| Savant | [abdwr3edata](https://github.com/beanumber/abdwr3edata) and its [textbook](https://beanumber.github.io/abdwr3e/) (R) | framing and home run analysis | CC0 for the package; none found for the book |
+| Savant | [statcast-lab](https://github.com/jmaslek/statcast-lab) (Python) | pitch mix, batted-ball and framing calculations | none found: read only |
+| FanGraphs | [FIP](https://library.fangraphs.com/pitching/fip/) and [wOBA](https://library.fangraphs.com/offense/woba/) guides, [yearly constants](https://www.fangraphs.com/guts.aspx?type=cn) | published formulas; no calculation code worth adopting found | formulas only |
+
+Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `load`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`. Rebuilding fully each time is the starting point; the size report checks whether that stays fast enough for 2015–2025.
 
 ## 8. Tier 1 metrics
-Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, league and division, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season and career lines. Season and career lines read the season tables; date-range questions read the game tables. League leaders count only stats earned in that league, so queries keep team and league until the last step.
+Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, league and division, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season lines, imported WAR, FIP and wRC+, and average exit velocity, hard-hit rate and xwOBA. Season lines read the season tables; date-range questions read the game tables. League leaders count only stats earned in that league, so queries keep team and league until the last step.
 
-**Build order:** load 2025, check the 1961 file and settle the staging rules, build the game and season tables, validate 2025, make the size decision, then load the rest of the history and run the checks for every season. M2 builds basic standings (W, L, pct) and the player and team season lines, because validation needs them. Batting: G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS. Pitching: G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP. Rates are calculated from summed counts, never by averaging per-game rates. M3 adds the leaderboards and the remaining standings columns.
+**Build order (M2, 2025 only):**
+1. Lahman and Retrosheet games: season and game tables, `dim_players`, `dim_teams`, then checks 1–3.
+2. Retrosheet plays and FanGraphs: profile `plays.csv`, load both, then check 4.
+3. Savant: download, load and match games, then checks 5 and 6, then the size report.
+
+Each step runs end to end before the next starts. If time runs short, M3 can start before step 3 is finished.
+
+M2 builds basic standings (W, L, pct) and the player and team season lines, because validation needs them. Batting: G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS. Pitching: G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP. Rates are calculated from summed counts, never by averaging per-game rates. M3 adds the leaderboards, the remaining standings columns, and the FanGraphs and Savant metrics.
 
 ## 9. Agent (M4, outline)
 - Own loop on the Anthropic Python SDK tool runner. Default model `claude-sonnet-5-5`, compared against `claude-haiku-5-5` on the golden set.
 - **Tier 1 tools:** call tested metric functions; preferred whenever a question maps to one.
 - **Tier 2 tool:** `run_sql(query)` uses a read-only DuckDB connection, allows a single `SELECT` statement against `analytics.*` only, and enforces a row limit and timeout.
-- Every answer shows the SQL, states assumptions, mentions data gaps and career cut-offs that affect the result, and asks when a term is not in the glossary.
+- Every answer shows the SQL, names the source, states assumptions, mentions data gaps that affect the result, and asks when a term is not in the glossary.
 - The system prompt is assembled from `context/` files, so improving answers means editing markdown, not code.
 
 ## 10. Testing and evals
-- **Unit tests** on tiny hand-written CSV fixtures: parsing, idempotent reload, `stattype` and `gametype` filters, blanks kept as null, doubleheaders.
+- **Unit tests** on tiny hand-written CSV fixtures: parsing, idempotent reload, `stattype` and `gametype` filters, blanks kept as null, doubleheaders, cut-off and overlapping Savant files.
 - **Validation checks** (M2): a fixed list; M2 is done when they pass. They run only when a loaded database exists (marked `@pytest.mark.data`).
-  1. 2025 final standings W-L for all 30 teams match the official ones. The expected values are a 30-row CSV of facts (team, W, L) in `tests/fixtures/`.
-  2. 2025 team totals match the cached MLB Stats API games, loaded into a temporary database.
-  3. 2025 player totals match the same games. Match on name and team, with a short hand-made list for names spelled differently.
-  4. For every loaded season: the game count is plausible, league wins equal league losses, player runs and hits add up to team totals, and games without a box score are counted.
-  5. A fixed list of 10–15 team records and player seasons across the decades matches values looked up by hand on Baseball Reference and stored as a small CSV of facts. Never script these lookups.
-  6. For every loaded season: each season table equals the sum of its game table, and every team in `fct_team_game` has exactly one row in `dim_teams`.
+  1. Final win-loss records agree between Lahman and Retrosheet for all 30 teams, and total wins equal total losses.
+  2. Retrosheet game totals equal Lahman season totals for every team and player, for each shared stat.
+  3. Every player and team in a season or game table has exactly one row in `dim_players` or `dim_teams`.
+  4. FanGraphs home runs, walks and strikeouts match Lahman by player. Runs scored in `fct_plays` match the final scores.
+  5. Every Savant game matches one Retrosheet game, and home runs match by game.
+  6. Every Savant and FanGraphs player matches `dim_players` or is listed as unmatched.
+  7. Five team records and player seasons match values looked up by hand on Baseball Reference. Never script these lookups.
 
-  Any difference that remains is listed in the test with its reason. Checks 2 and 3 skip with a clear message if the API cache is missing.
-- **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one about a career that began before the first loaded season. Target: at least 80% correct.
+  Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
+- **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, and one career question the agent should decline while only 2025 is loaded. Target: at least 80% correct.
 
 ## 11. Configuration and secrets
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides `SABER_DATA_DIR` and `SABER_DB_PATH`. `.env.example` documents every variable with no real values.
@@ -166,12 +206,16 @@ Each metric is one SQL file plus a Python function with a docstring and a test. 
 ## 12. Open questions
 1. ~~Suspended games~~ Decided Dec 12, 2026: load them on the day they finished. Changed Dec 14, 2026: with no replay, count them on the date they started, as Retrosheet does (see §5).
 2. ~~Boxscore vs live feed~~ Decided in M1: boxscore is enough. In four sampled games, its W/L/SV matched the live feed and its player lines summed to the team totals.
-3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025. Changed Dec 14, 2026: Retrosheet is now the source of truth, because the project covers many seasons.
+3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025. Changed Dec 14, 2026: Retrosheet is one of four sources and owns game and play data (see §4).
 4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` was dropped on Dec 14, 2026; `load` follows the same rule (see §6).
-5. Live 2027 data (post-MVP): the MLB Stats API uses different player and game IDs. The Chadwick Register maps player IDs; games need a matching rule. `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
-6. ~~Lahman 2025 files~~ Closed Dec 14, 2026: Lahman is not used.
-7. How far back should the history go? Decide after the 2025 trial, from measured size and load time. The target is 1961.
-8. Is Retrosheet's 2026 file complete? Expect about 2,429 regular-season games, the number the MLB Stats API lists as final.
-9. ~~Team names, leagues and divisions~~ Decided Dec 14, 2026: a hand-made `reference/team_seasons.csv`, because Retrosheet's files have no leagues or divisions (see §4).
-10. Should franchise history be grouped when a team moves (for example, Montreal to Washington)? Decide before building career and franchise leaderboards in M3.
-11. How messy are older seasons? Check 1961 for blanks, missing box scores, extra `stattype` rows, and whether games without a box score have player rows.
+5. Live data (post-MVP): recheck MLB's terms, which prohibit automated scripts, before using the MLB Stats API again. Player and game matching can reuse the Savant rules (§5). `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
+6. ~~Lahman 2025 files~~ Changed Dec 14, 2026: Lahman owns season stats (see §4). Still to check: its license, and which columns it has.
+7. ~~How far back should the history go?~~ Decided Dec 14, 2026: 2025 first, then back to 2015. Set the timing after the size report.
+8. Is Retrosheet's 2026 file complete? This matters only once 2026 is added, after Lahman's next release.
+9. ~~Team names, leagues and divisions~~ Changed Dec 14, 2026: they come from Lahman, so `reference/team_seasons.csv` is not needed.
+10. ~~Franchise grouping~~ Closed Dec 14, 2026: not needed for one season. Use Lahman's franchise codes when history is added.
+11. ~~How messy are older seasons?~~ Closed Dec 14, 2026: seasons before 2015 are out of scope.
+12. Will MLB allow scripted Savant downloads for personal use? Ask before the lookback; 2015–2025 by hand would be at least 300 files.
+13. Does the owner have a FanGraphs membership, and does the export include the player ID? Needed for step 2 of M2.
+14. Should careers use Lahman's full history even though the other sources start in 2015? Decide with the lookback.
+15. Does the database stay local? Decide from the size report.

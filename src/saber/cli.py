@@ -20,6 +20,7 @@ from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
+from saber.size_report import format_report, measure
 from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet, savant
 from saber.transform import run_transforms, unmatched_games
 
@@ -130,6 +131,17 @@ def cmd_transform(_args: argparse.Namespace) -> int:
         return _transform(con)
 
 
+def cmd_size(args: argparse.Namespace) -> int:
+    print("Measuring in a temporary database; this takes about as long as a full load.\n")
+    try:
+        steps = measure(get_settings().raw_dir, args.season, LOADERS)
+    except (LoadError, duckdb.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(format_report(steps))
+    return 0
+
+
 def _valid_range(args: argparse.Namespace) -> bool:
     if SEASON_START <= args.start <= args.end <= SEASON_END:
         return True
@@ -200,6 +212,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "transform", help="rebuild the staging and analytics tables from the raw tables"
     ).set_defaults(func=cmd_transform)
+    size = sub.add_parser(
+        "size", help="measure each source's download size, load time, rows and database size"
+    )
+    size.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
+    size.set_defaults(func=cmd_size)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

@@ -17,6 +17,7 @@ uv run saber status     # check settings
 uv run saber fetch      # download Retrosheet, Chadwick, FanGraphs and Savant files for 2025 (about 550 MB, 20 minutes)
 uv run saber load       # load cached files into DuckDB (download Lahman by hand first)
 uv run saber transform  # rebuild staging and analytics tables (load also does this)
+uv run saber size       # measure each source's download size, load time and database size
 uv run pytest           # run tests
 ```
 

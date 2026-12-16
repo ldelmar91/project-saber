@@ -225,7 +225,7 @@ Decisions:
 | Savant | [statcast-lab](https://github.com/jmaslek/statcast-lab) (Python) | pitch mix, batted-ball and framing calculations | none found: read only |
 | FanGraphs | [FIP](https://library.fangraphs.com/pitching/fip/) and [wOBA](https://library.fangraphs.com/offense/woba/) guides, [yearly constants](https://www.fangraphs.com/guts.aspx?type=cn) | published formulas; no calculation code worth adopting found | formulas only |
 
-Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `load`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`. Rebuilding fully each time is the starting point; the size report checks whether that stays fast enough for 2015–2025.
+Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `load`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`. Rebuilding fully each time is the starting point; the [size report](SIZE_REPORT.md) puts it at 1.5–3.5 minutes for 2015–2025, against a few seconds now.
 
 ## 8. Tier 1 metrics
 Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, league and division, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season lines, imported WAR, FIP and wRC+, and average exit velocity, hard-hit rate and xwOBA. Season lines read the season tables; date-range questions read the game tables. League leaders count only stats earned in that league, so queries keep team and league until the last step.
@@ -255,7 +255,7 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
   4. FanGraphs home runs, walks and strikeouts match Lahman by player, and its FIP matches the published formula applied to Lahman's counts. Runs scored in `fct_plays` match the final scores, and its batting and pitching totals match the game tables for every player.
   5. Every Savant game matches one Retrosheet game, and home runs match by game.
   6. Every Savant and FanGraphs player matches `dim_players` or is listed as unmatched.
-  7. Five team records and player seasons match values looked up on Baseball Reference. Five lookups are simplest by hand; a script must follow the rules in §4.
+  7. Five team records and player seasons match values looked up on Baseball Reference. Looked up Dec 15, 2026 by a one-time script that followed `robots.txt` (a 3-second crawl delay); all five match.
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
 - **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, and one career question the agent should decline while only 2025 is loaded. Target: at least 80% correct.
@@ -270,7 +270,7 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
 4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` was dropped on Dec 14, 2026; `load` follows the same rule (see §6).
 5. Live data (post-MVP): recheck MLB's terms, which prohibit automated scripts, before using the MLB Stats API again. Player and game matching can reuse the Savant rules (§5). `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
 6. ~~Lahman 2025 files~~ Changed Dec 14, 2026: Lahman owns season stats (see §4). Closed Dec 14, 2026: the license is CC BY-SA 3.0, and the 2025 files have the columns we need except PA, which is calculated (see §5).
-7. ~~How far back should the history go?~~ Decided Dec 14, 2026: 2025 first, then back to 2015. Set the timing after the size report.
+7. ~~How far back should the history go?~~ Decided Dec 14, 2026: 2025 first, then back to 2015. The [size report](SIZE_REPORT.md) is done and sees no size problem; the timing is still to be set.
 8. Is Retrosheet's 2026 file complete? This matters only once 2026 is added, after Lahman's next release.
 9. ~~Team names, leagues and divisions~~ Changed Dec 14, 2026: they come from Lahman, so `reference/team_seasons.csv` is not needed.
 10. ~~Franchise grouping~~ Closed Dec 14, 2026: not needed for one season. Use Lahman's franchise codes when history is added.
@@ -278,5 +278,5 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
 12. ~~Will MLB allow scripted Savant downloads for personal use?~~ Decided Dec 14, 2026: the owner chose to script them for private use without asking first, accepting the terms risk (see §4).
 13. ~~Does the owner have a FanGraphs membership, and does the export include the player ID?~~ Closed Dec 14, 2026: not needed while `saber fetch` works, and its files include the FanGraphs and MLB IDs (see §4).
 14. Should careers use Lahman's full history even though the other sources start in 2015? Decide with the lookback.
-15. Does the database stay local? Decide from the size report. Cloud options and costs are researched in [CLOUD_OPTIONS.md](CLOUD_OPTIONS.md); revisit after the MVP.
+15. Does the database stay local? The [size report](SIZE_REPORT.md) recommends it: about 10 GB in all for 2015–2025. The owner decides. Cloud options and costs are researched in [CLOUD_OPTIONS.md](CLOUD_OPTIONS.md); revisit after the MVP.
 16. Should there be a public version after the MVP? Hosting the app is a separate question from where the database lives: options are the repo with a demo video, a hosted app reading a small read-only file of analytics tables (no raw tables) from object storage, or MotherDuck. Before anything goes public, check: whether each source's terms allow showing its data publicly (Retrosheet and Lahman allow it with credit, and Lahman's CC BY-SA also requires share-alike; MLB's terms for Savant and FanGraphs' terms are stricter than the private use approved in §4), how to cap the Anthropic API cost of a public chat agent (login, rate limits or a spending cap), and the agent's read-only safety (an M4 open question in PROGRESS.md). Decide with question 15, using the size report.

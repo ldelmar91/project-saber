@@ -17,15 +17,15 @@ _Research from Dec 15, 2026. **Nothing here is decided.** Come back to it after 
 **The files are the project; the warehouse is disposable.** Keep the original downloads plus compressed Parquet copies in R2, with a second copy on an external drive. Keep all SQL in git. Any warehouse can then be deleted and rebuilt from the files, in that service or in local DuckDB for free. Keep the originals because a site may not allow a second download.
 
 ## Estimated size
-Scaled up from 85 of the 2025 season's 195 days of Savant data. Replace these with the M2 size report.
+From the [M2 size report](SIZE_REPORT.md), except Parquet, which is still scaled up from 85 of the 2025 season's 195 days.
 
 | | 2025 | 2015–2025 |
 |---|---|---|
 | Savant as CSV | ~0.5 GB | ~5 GB |
 | Savant as Parquet | ~0.1 GB | ~1.2 GB |
-| DuckDB database | ~0.7–1 GB | ~4–9 GB |
+| DuckDB database | 0.3 GB | ~3–4 GB |
 
-The database range depends on whether pitches are stored once or copied into raw, staging and analytics.
+The database range depends on how much free space the file holds after a rebuild.
 
 ## Options
 
@@ -56,7 +56,7 @@ The database range depends on whether pitches are stored once or copied into raw
 - During the MVP, keep paths and connections in `config.py` and `db.py`, and avoid extra copies of the pitch data.
 
 ## Questions to answer after the MVP
-1. What does the M2 size report say? Is local still enough?
+1. Is local still enough? The [M2 size report](SIZE_REPORT.md) says yes on size; the owner decides.
 2. Does MotherDuck support our DuckDB version (2.0.1 when checked)?
 3. Is 20 minutes of compute a day enough for a load and normal use?
 4. Can an app on Databricks Free Edition reach the Claude API? It only allows a limited set of sites.

@@ -7,12 +7,28 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; step (c): Savant is loaded and checks 5–6 pass; check 7 and the size report next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; step (c): Savant is loaded and checks 5–6 pass, check 7 passes and the size report is written; the owner's decisions on it and `docs/DOWNLOADS.md` are next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-15: check 7 and the size report
+**Done**
+- Check 7 passes, so all seven validation checks do. Two team records (Athletics, Rays) and three player seasons (Rafael Devers, the Athletics' Max Muncy, Jhoan Duran) match Baseball Reference on every value compared. They are now a test.
+- The owner asked for the lookups to be scripted. A one-time script fetched five pages, 4 seconds apart, after checking `robots.txt`. It isn't in the repo.
+- Added `saber size`, which measures each source in a temporary database, and wrote `docs/SIZE_REPORT.md`. 2025 is 620 MB of downloads and 320 MB of database.
+- Simulated 2015–2025 by copying 2025 into ten made-up seasons: a 3–4 GB database file, and 1.5–3.5 minutes to rebuild the tables.
+
+**Open questions** (for the owner)
+- Does the database stay local, and when do we go back to 2015? The report recommends staying local and adding the history after the MVP.
+
+**Next**
+1. Decide the two questions above.
+2. `docs/DOWNLOADS.md`, which finishes M2.
+3. M3: turn the Savant formulas into metric files.
+4. Before adding seasons: let `saber load` take several seasons and rebuild once at the end.
 
 ### 2026-12-15: load Savant and finish checks 5 and 6
 **Done**

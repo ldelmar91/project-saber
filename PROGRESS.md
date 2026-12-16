@@ -27,7 +27,7 @@ _Updated at the end of every session. Newest session first._
 - The 12 contradictory pitches need no special case. Eleven are catcher's interference, which isn't a ball in play, and the other has no exit velocity.
 
 **Notes**
-- A branch that isn't pushed, `m2c-savant-fetch`, holds one commit from another session: cloud hosting notes in `docs/CLOUD_OPTIONS.md`.
+- Notes on cloud options and a possible public version (design doc §12.15 and §12.16) are in their own PR, #26. Nothing in them is decided.
 
 **Next (M2)**
 1. Check 7: five hand lookups on Baseball Reference.

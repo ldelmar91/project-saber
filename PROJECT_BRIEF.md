@@ -1,6 +1,6 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 5, Dec 14, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 6, Dec 15, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
 A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The goal is learning, not polish. Budget: about 40 hours over the 2026 holidays for the MVP, then an ongoing project.
@@ -43,7 +43,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 | Replay | None in the MVP | Exploring past seasons doesn't need it. It returns with the scout, where hiding the future matters. |
 | Agent | Own loop with the Anthropic Python SDK tool runner | Learn how agents work; Sonnet 5.5 default, compare Haiku 5.5 on the golden set. |
 | Sources | Lahman, Retrosheet, Baseball Savant and FanGraphs, each owning different stats | Together they cover seasons, games, pitches and advanced metrics. Retrosheet alone is simpler but has no tracking data or WAR. Savant and FanGraphs alone have no game results. |
-| History | 2025 only, then back to 2015 | 2015 is the first Statcast season. Loading one season from every source shows the real size and load time before adding more. |
+| History | 2025 only, then back to 2015 once cloud hosting has been explored | 2015 is the first Statcast season. The size report shows 11 seasons would fit locally (about 10 GB), but the owner wants to explore hosting before pulling more data into local storage. |
 | Savant and FanGraphs access | Script, with a hand download as the fallback | Changed Dec 14, 2026: the owner chose to script private, low-volume pulls, because Savant for 2015 to 2025 would be at least 300 files by hand. MLB's terms prohibit automated scripts and FanGraphs supports only its member export, so the owner accepts the risk of losing access. Scripts never work around a block. |
 | WAR | Import from FanGraphs | Its fielding inputs are hard to reproduce. FIP and wOBA have published formulas, so we can calculate them later and check them against the import. |
 | Transforms | Plain SQL files run by Python | dbt is on the roadmap (Later) as its own milestone. |
@@ -68,8 +68,8 @@ Players or games that don't match across sources (match through shared IDs, list
 M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; unused until live data) · M2 the 2025 warehouse, in three steps: (a) Lahman and Retrosheet games, (b) Retrosheet plays and FanGraphs, (c) Savant and the size report · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library · M5 golden-set eval and README.
 
 ## Roadmap
-**Next:** extend the history from 2025 back to 2015, with career questions, once the size report is reviewed and Savant access is settled · our own FIP, wOBA and run expectancy, checked against FanGraphs · platoon splits and runners in scoring position · leading indicators, such as whether better contact quality comes before a hot streak · live season from the MLB Stats API · CI · token cost tracking.
-**Later:** season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · seasons before 2015 · postseason · deploy (chat local or password-protected) · dbt · Mariners daily briefing · orchestrator · cloud warehouse (Databricks, Snowflake or hosted DuckDB) if size or access calls for it · retrieval over articles.
+**Next:** explore cloud hosting, with an eventual public version in mind ([options](docs/CLOUD_OPTIONS.md)) · extend the history from 2025 back to 2015, with career questions, once cloud hosting has been explored · our own FIP, wOBA and run expectancy, checked against FanGraphs · platoon splits and runners in scoring position · leading indicators, such as whether better contact quality comes before a hot streak · live season from the MLB Stats API · CI · token cost tracking.
+**Later:** season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · seasons before 2015 · postseason · deploy (chat local or password-protected) · dbt · Mariners daily briefing · orchestrator · retrieval over articles.
 
 ## Tooling plan
 - **Context lives in files, not chat:** CLAUDE.md (how to work in the repo), this brief (what and why), PROGRESS.md (done, next, open questions; updated and committed at the end of every session), plus `.claude/` and `.mcp.json`.

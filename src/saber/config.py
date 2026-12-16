@@ -12,8 +12,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# The repo's sql/ folder. Works because uv installs the package in editable mode.
-SQL_DIR = Path(__file__).resolve().parents[2] / "sql"
+# Folders in the repo. They work because uv installs the package in editable mode.
+REPO_DIR = Path(__file__).resolve().parents[2]
+SQL_DIR = REPO_DIR / "sql"
+REFERENCE_DIR = REPO_DIR / "reference"
 
 SEASON = 2025
 # 2025 regular season window (Tokyo Series opener through final day).

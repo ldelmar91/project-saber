@@ -26,11 +26,11 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 - `data/` gitignored raw cache and `saber.duckdb`.
 
 ## Hard rules
-1. **Every stat has one named source** (design doc §4): Lahman for season totals, Retrosheet for games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. Other sources only check it. The MLB Stats API is not used until live data is needed. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
+1. **Every stat has one named source** (design doc §4): Lahman for season totals, Retrosheet for games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. Other sources only check it. The MLB Stats API is not used until live data is needed, with one exception: its cached schedule matches game IDs, and never supplies a stat. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)
 2. **Never commit or paste raw data.** This repo is public. Nothing from `data/`, including files downloaded by hand, goes into git, and don't read raw JSON or the DB file into context. Inspect data with small `LIMIT`ed queries or `jq` on one file.
 3. **Never commit secrets.** Keys live in `.env` (gitignored); document new vars in `.env.example`.
 4. **Idempotent loads.** Loading a source and season twice gives the same result: delete those rows, then insert, in one transaction.
-5. **Key games on Retrosheet's `gid`, and players on the Retrosheet ID in `dim_players`.** Never join on (date, teams) alone, because doubleheaders exist, or on player names. Savant's `game_pk` is matched to `gid` once, in staging.
+5. **Key games on Retrosheet's `gid`, and players on the Retrosheet ID in `dim_players`.** Never join on (date, teams) alone, because doubleheaders exist, or on player names. Savant's `game_pk` is matched to `gid` once, in `staging.game_crosswalk`.
 6. **Be polite to data sources:** cache-first, about 1 request per second, backoff on errors, generic User-Agent with no personal details. Scripts may fetch from Baseball Savant, FanGraphs and Baseball Reference, one request at a time, for private use only. Follow each site's `robots.txt`, including its crawl delay. If a site blocks the script (a 403, a CAPTCHA or a rate limit that persists), stop and get the file by hand; never disguise the script as a browser or work around the block.
 7. Agent Tier 2 SQL is read-only, a single `SELECT`, and `analytics.*` only.
 

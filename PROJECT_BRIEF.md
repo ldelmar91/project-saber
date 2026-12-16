@@ -33,7 +33,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Agent, two tiers:** Tier 1 tools run tested metric SQL (standings, leaderboards, player stats). Tier 2 writes read-only SQL against the analytics layer only, guided by the context library. SQL is always shown; assumptions are stated; it asks when a term is undefined.
 - **Context library (markdown in the repo):** schema docs, glossary and business rules ("slump," "qualified"), metric definitions, worked question-to-SQL examples, agent instructions. Good logic from chats gets promoted into the library with human approval.
 - **Built to grow:** nothing hardcodes "today" or 2025; "this season" means the latest loaded season. Adding a season means adding its files and running the same load.
-- **MLB Stats API:** not used until the foundation is built and live data is needed. The M1 code and cache stay in place, unused.
+- **MLB Stats API:** not used until the foundation is built and live data is needed, except that the cached schedule matches Savant's game IDs to Retrosheet's. It never supplies a stat. The rest of the M1 code and cache stays in place, unused.
 
 ## Key decisions
 | Decision | Choice | Why / alternative |
@@ -58,7 +58,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Baseball Savant:** MLB's terms allow private, non-commercial use and prohibit automated scripts. The owner chose to script it anyway for private use (see Key decisions). Never commit or republish the data.
 - **FanGraphs:** the only supported export is the one-click export for members. Scraping and APIs are unsupported, and users of public scraping tools report being blocked since April 2026. Our script worked on Dec 14, 2026; use the member export if it is blocked. Never commit or republish the data.
 - **Chadwick Register (player ID matching):** open license that requires attribution.
-- **MLB Stats API:** MLBAM notice allows individual, non-commercial, non-bulk use. Not used in the MVP; recheck the terms before any live work.
+- **MLB Stats API:** MLBAM notice allows individual, non-commercial, non-bulk use. In the MVP, only the 2025 schedule cached in M1 is used, to match game IDs. Recheck the terms before any new download.
 - **Baseball Reference:** restricts automated access, and its `robots.txt` sets a 3-second crawl delay and closes some pages. A few spot checks are simplest by hand.
 
 ## Risks

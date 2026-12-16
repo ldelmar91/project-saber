@@ -20,8 +20,8 @@ from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
-from saber.sources import chadwick, fangraphs, lahman, retrosheet
-from saber.transform import run_transforms
+from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet
+from saber.transform import run_transforms, unmatched_games
 
 MAX_PROBLEMS_SHOWN = 20
 LOADERS = {
@@ -29,6 +29,7 @@ LOADERS = {
     "retrosheet": retrosheet.load,
     "chadwick": chadwick.load,
     "fangraphs": fangraphs.load,
+    "mlb_schedule": mlb_schedule.load,  # game IDs only
 }
 # FanGraphs is last, so a block there doesn't stop the other downloads.
 FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs")
@@ -86,6 +87,8 @@ def _transform(con: duckdb.DuckDBPyConnection) -> int:
         return 1
     for table, rows in counts.items():
         print(f"built   {table}  {rows:,} rows")
+    for season, status, rows in unmatched_games(con):
+        print(f"warning: {season} games left out of the crosswalk: {rows:,} {status}")
     return 0
 
 
@@ -97,6 +100,11 @@ def cmd_load(args: argparse.Namespace) -> int:
     with con:
         create_raw_tables(con)
         for source in [args.source] if args.source else LOADERS:
+            if not args.source and source == "mlb_schedule":
+                # Only Savant needs it and `fetch` doesn't download it, so carry on without it.
+                if not mlb_schedule.cached_days(s.raw_dir, args.season):
+                    print("warning: no cached MLB schedule, so game_pk can't be matched")
+                    continue
             try:
                 counts = LOADERS[source](con, s.raw_dir, args.season)
             except (LoadError, duckdb.Error) as exc:

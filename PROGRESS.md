@@ -7,12 +7,30 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; Savant and the size report next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; the game ID crosswalk is built, Savant and the size report next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-15: match Savant's game IDs to Retrosheet's
+**Done**
+- `saber load` now reads the MLB schedule cached in M1 and builds `staging.game_crosswalk`, which pairs each Retrosheet `gid` with MLB's `game_pk`. All 2,430 games in 2025 match one to one, and every away team and final score agrees. Nothing was downloaded.
+- Games that don't match are left out of the crosswalk, listed with a reason in `staging.game_matches`, and reported as a warning by `saber load` and `saber transform`.
+- Added `reference/mlb_teams.csv`, which gives MLB's team ID for each Lahman franchise. Team names can't be used, because the Angels' differs.
+
+**Decisions made**
+- The owner approved one exception to hard rule 1: the MLB schedule is used to match game IDs, never for stats.
+- Savant metrics: the owner asked to go with the recommended definitions. xwOBA uses Savant's expected value for batted balls and actual results for walks, strikeouts and hit by pitch, divided by `woba_denom`. Average exit velocity and hard-hit rate (95 mph or more) count only balls in play (`type = 'X'`), and hard-hit rate divides by those with a recorded speed. Compare a few players with Savant's own leaderboards before trusting them.
+
+**Open questions**
+- Adding 2015–2024 needs those seasons' schedules. `saber backfill` also downloads box scores, so it would need a schedule-only option, and MLB's terms need rechecking first (design doc §4).
+- The agent safety, FIP and wOBA, evals and later questions in the entry below are still open.
+
+**Next (M2)**
+1. Savant: extend `saber fetch`, starting with a small sample to check whether fouls have a `launch_speed`. Then load, join through the crosswalk, and finish checks 5 and 6.
+2. Steps 3 and 4 of the entry below: check 7, the size report and `docs/DOWNLOADS.md`.
 
 ### 2026-12-14: load the plays
 **Done**

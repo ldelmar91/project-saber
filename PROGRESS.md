@@ -7,7 +7,7 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; step (c): Savant is loaded and checks 5–6 pass, check 7 passes and the size report is written; the owner's decisions on it and `docs/DOWNLOADS.md` are next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
@@ -21,14 +21,17 @@ _Updated at the end of every session. Newest session first._
 - Added `saber size`, which measures each source in a temporary database, and wrote `docs/SIZE_REPORT.md`. 2025 is 620 MB of downloads and 320 MB of database.
 - Simulated 2015–2025 by copying 2025 into ten made-up seasons: a 3–4 GB database file, and 1.5–3.5 minutes to rebuild the tables.
 
-**Open questions** (for the owner)
-- Does the database stay local, and when do we go back to 2015? The report recommends staying local and adding the history after the MVP.
+- Wrote `docs/DOWNLOADS.md`, the download checklist, which finishes M2.
+
+**Decisions made**
+- The database stays local for the MVP. The owner wants to explore cloud hosting before pulling any history into local storage, and wants a public version eventually (design doc §12.7, §12.15 and §12.16; brief version 6).
+
+**Open questions**
+- What can a public version show? MLB's and FanGraphs' terms are stricter than private use, so Savant and FanGraphs data may have to be left out. Settle this as part of the cloud exploration.
 
 **Next**
-1. Decide the two questions above.
-2. `docs/DOWNLOADS.md`, which finishes M2.
-3. M3: turn the Savant formulas into metric files.
-4. Before adding seasons: let `saber load` take several seasons and rebuild once at the end.
+1. M3: metric files first (leaderboards, full standings, FanGraphs and Savant metrics), then the small dashboard.
+2. After the MVP: explore cloud hosting, then add history. Before adding seasons, let `saber load` take several seasons and rebuild once at the end.
 
 ### 2026-12-15: load Savant and finish checks 5 and 6
 **Done**

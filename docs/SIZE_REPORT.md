@@ -1,6 +1,6 @@
 # M2 size report
 
-_Measured Dec 15, 2026, on the owner's laptop (8 GB of memory, 12 logical processors, 132 GB of free disk). MB means 1,000,000 bytes. The lookback and where the database lives are the owner's decisions and are still open (design doc §12.7, §12.14 and §12.15)._
+_Measured Dec 15, 2026, on the owner's laptop (8 GB of memory, 12 logical processors, 132 GB of free disk). MB means 1,000,000 bytes. **Decided the same day:** the database stays local for the MVP, and cloud hosting is explored before any history is added (design doc §12.7 and §12.15)._
 
 ## Summary
 A local database looks big enough for 2015–2025: about 6 GB of downloads and a 3–4 GB database file. Queries stay fast. The slow part is rebuilding every table after each load, which grows from about 3–7 seconds to 1.5–3.5 minutes.
@@ -45,6 +45,8 @@ Run `uv run saber size` to repeat this. It loads everything into a new temporary
 - Older files may have problems that 2025's don't. This says nothing about data quality.
 
 ## Recommendation
+_Written before the decision above, which differs on point 2: the history waits for the cloud exploration._
+
 1. **Keep the database local.** Downloads and database together come to about 10 GB, well within the free disk space. Size gives no reason to move to a cloud service.
 2. **Go back to 2015 as planned, after the MVP.** Nothing here calls for a shorter lookback.
 3. **Before adding seasons, let `saber load` take several seasons and rebuild once at the end.** It currently rebuilds after every season, so loading 11 one at a time would repeat the slowest step 11 times.

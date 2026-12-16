@@ -1,6 +1,6 @@
 # Cloud storage and compute options
 
-_Research from Dec 15, 2026. **Nothing here is decided.** Come back to it after the 2025 MVP. Recheck every price and limit first._
+_Research from Dec 15, 2026. **No service is chosen.** Decided Dec 15, 2026: the database stays local for the MVP, then these options are explored before any history is added. Recheck every price and limit first._
 
 ## Goal and constraints
 - Don't keep many GB of baseball data on the owner's computer.
@@ -56,7 +56,7 @@ The database range depends on how much free space the file holds after a rebuild
 - During the MVP, keep paths and connections in `config.py` and `db.py`, and avoid extra copies of the pitch data.
 
 ## Questions to answer after the MVP
-1. Is local still enough? The [M2 size report](SIZE_REPORT.md) says yes on size; the owner decides.
+1. Which option suits both the history and an eventual public version? Size alone doesn't force a move ([size report](SIZE_REPORT.md)). Savant and FanGraphs data can't simply be shown publicly (design doc §12.16).
 2. Does MotherDuck support our DuckDB version (2.0.1 when checked)?
 3. Is 20 minutes of compute a day enough for a load and normal use?
 4. Can an app on Databricks Free Edition reach the Claude API? It only allows a limited set of sites.

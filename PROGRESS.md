@@ -7,12 +7,32 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; the game ID crosswalk is built and Savant is downloaded; loading it and the size report next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; step (c): Savant is loaded and checks 5–6 pass; check 7 and the size report next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-15: load Savant and finish checks 5 and 6
+**Done**
+- `saber load` now fills `raw.savant_pitches` (46 columns) and builds `analytics.fct_pitches`: 712,528 pitches. Savant is in `source_coverage`, with a new `unmatched_games` column. A full load takes about 32 seconds, and the database is about 340 MB.
+- Checks 5 and 6 pass: every game and player matches. Plate appearances, home runs, strikeouts and walks match Retrosheet for every batter and pitcher in every game, once the scoring rules for replaced players are applied (design doc §5).
+- Compared our formulas with Savant's leaderboards for every 2025 batter and pitcher. xwOBA matches for all of them, average exit velocity matches to rounding, and hard-hit rate matches for all but 29 of 1,537. Two batters are now a test.
+- `staging.plate_appearance_crosswalk` links the last pitch of every plate appearance to its Retrosheet play. Added because average exit velocity needs Retrosheet's bunt flag.
+
+**Decisions made**
+- The owner approved loading 46 of Savant's 119 columns (design doc §7, decision 11).
+- The leaderboard comparison changed the metric definitions in the crosswalk entry below: xwOBA leaves out catcher's interference, average exit velocity leaves out bunts, and hard-hit rate divides by all balls in play, not only tracked ones.
+- The 12 contradictory pitches need no special case. Eleven are catcher's interference, which isn't a ball in play, and the other has no exit velocity.
+
+**Notes**
+- A branch that isn't pushed, `m2c-savant-fetch`, holds one commit from another session: cloud hosting notes in `docs/CLOUD_OPTIONS.md`.
+
+**Next (M2)**
+1. Check 7: five hand lookups on Baseball Reference.
+2. The size report, then `docs/DOWNLOADS.md`.
+3. M3: turn the Savant formulas into metric files.
 
 ### 2026-12-15: fetch Savant pitches
 **Done**

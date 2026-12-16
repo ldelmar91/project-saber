@@ -119,6 +119,10 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Savant games | Join through `staging.game_crosswalk`. It matches the MLB schedule to Retrosheet on date, home team and game number, then checks the away team and final score. All 2,430 games in 2025 match. Both sources date a suspended game by the day it started. `staging.game_matches` lists anything left over, and `saber load` warns about it. |
 | Cut-off Savant files | A file at the row limit is incomplete. The load stops and says which date range to split. |
 | Foul balls in Savant | Fouls have a `launch_speed` too: 111,259 in 2025, averaging 76.7 mph against 88.8 for balls in play. Exit velocity and hard-hit rate count only balls in play. |
+| Savant metric formulas | Compared with Savant's leaderboards for every 2025 batter and pitcher on Dec 15, 2026. **xwOBA** leaves out catcher's interference and matches for all of them. **Average exit velocity** leaves out bunts and matches to rounding. **Hard-hit rate** divides by all balls in play, tracked or not, and matches for all but 29 of 1,537; those are at most 1.4 points off for players with 100 or more balls in play, apparently because Savant drops some untracked balls. |
+| Bunts in Savant | Savant has no bunt column, and its text misses 38 of 2025's 1,268 bunts in play. Use Retrosheet's flag, linked by plate appearance. |
+| Linking pitches to plays | `staging.plate_appearance_crosswalk` pairs the first plate appearance of a game in one source with the first in the other, and so on. It works for all 182,926 in 2025. A game where the counts differ is left out. |
+| Players replaced during a plate appearance | Savant credits whoever finished it. Scoring rules charge a strikeout to the batter who left with two strikes, and a walk to the pitcher who left behind in the count. This explains every difference in 2025: 3 batters and 15 pitchers. |
 | Savant plate appearances | Count rows with an `events` value, leaving out `truncated_pa` (a plate appearance cut short, such as by a runner making the last out). That gives Retrosheet's count in every 2025 game. |
 | Overlapping Savant files | Keep one row per `game_pk`, `at_bat_number` and `pitch_number`. |
 | Trades | Player stats roll up by player across stints; team splits keep the team. FanGraphs may show one combined row, so compare at player level. |
@@ -164,7 +168,7 @@ The Lahman season tables store counts only; rates such as AVG and ERA are calcul
 
 **Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built. The FanGraphs and plays tables were added for step 2.
 
-Staging has one table per raw table, 15 in total, plus two that match game IDs: `game_matches` (every attempt, with a status) and `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
+Staging has one table per raw table, 16 in total, plus three that match sources: `game_matches` (every attempt, with a status), `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows) and `plate_appearance_crosswalk` (182,926 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
 
 | Analytics table | Key | 2025 rows |
 |---|---|---|
@@ -181,15 +185,17 @@ Staging has one table per raw table, 15 in total, plus two that match game IDs: 
 | `fct_advanced_batting_season` | `season, player_id` | 1,470 |
 | `fct_advanced_pitching_season` | `season, player_id` | 873 |
 | `fct_plays` | `game_id, play_number` | 189,311 |
-| `source_coverage` | `season, source` | 3 |
+| `fct_pitches` | `game_id, at_bat_number, pitch_number` | 712,528 |
+| `source_coverage` | `season, source` | 4 |
 
 Main columns:
 - `dim_players`: Lahman, MLB, FanGraphs and Baseball Reference IDs, name, bats, throws, birth date, debut.
 - `dim_teams`: name, league, division, franchise, and each source's team code.
 - `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
-- `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are added with Savant, the first source whose games need matching.
+- `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are counted for Savant, the only source whose games need matching.
 - `fct_advanced_batting_season`: `fwar`, `woba`, `wrc_plus`. `fct_advanced_pitching_season`: `fwar`, `fip`. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
 - `fct_plays`: inning, batter, pitcher and their sides, score, outs and bases before the play, count, pitch sequence, batted-ball type, runs, and the batter's result as 0-or-1 columns named as in the batting tables.
+- `fct_pitches`: situation before the pitch, pitch type, speed, spin, movement and location, result, contact and expected stats, swing, and change in expected runs. The last pitch of a plate appearance has the `play_number` that ended it.
 - Stat tables: counts only, with the same column names in the season and game versions.
 
 Decisions:
@@ -203,6 +209,7 @@ Decisions:
 8. **FanGraphs columns:** raw loads only the IDs, name, WAR, wOBA, wRC+ and FIP, plus the counts needed for checks. The cached files keep everything else, so adding a column later needs no new download.
 9. **Players who never batted:** FanGraphs gives them a wOBA of 0 (797 players in 2025). Staging makes it null, so they don't rank as the worst hitters.
 10. **Plays:** raw keeps every column. Runners' steals, errors, fielders, earned runs and who is charged with each run stay in raw, because they describe someone other than the batter and would be easy to sum wrongly. Add them when a question needs them.
+11. **Pitches** (approved Dec 15, 2026): raw loads 46 of Savant's 119 columns. Left out are eight empty ones, scores and fielders that Retrosheet has, and detail such as flight path, ages, rest days and win probability. Contact stats in `fct_pitches` are null for fouls, so they can't enter an average by accident; staging keeps them.
 
 `create table as select` can't declare a primary key, so tests check that each key is unique and that every player and team has a dimension row.
 

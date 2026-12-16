@@ -271,4 +271,4 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
 12. ~~Will MLB allow scripted Savant downloads for personal use?~~ Decided Dec 14, 2026: the owner chose to script them for private use without asking first, accepting the terms risk (see §4).
 13. ~~Does the owner have a FanGraphs membership, and does the export include the player ID?~~ Closed Dec 14, 2026: not needed while `saber fetch` works, and its files include the FanGraphs and MLB IDs (see §4).
 14. Should careers use Lahman's full history even though the other sources start in 2015? Decide with the lookback.
-15. Does the database stay local? Decide from the size report.
+15. Does the database stay local? Decide from the size report. Cloud options and costs are researched in [CLOUD_OPTIONS.md](CLOUD_OPTIONS.md); revisit after the MVP.

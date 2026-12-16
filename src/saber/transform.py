@@ -25,3 +25,18 @@ def run_transforms(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
                 table = f"{layer}.{path.stem.split('_', 1)[1]}"
                 counts[table] = con.execute(f"select count(*) from {table}").fetchone()[0]
     return counts
+
+
+def unmatched_games(con: duckdb.DuckDBPyConnection) -> list[tuple[int, str, int]]:
+    """Return (season, reason, rows) for games left out of staging.game_crosswalk.
+
+    Covers only seasons whose MLB schedule is loaded. Run it after run_transforms.
+    """
+    return con.execute("""
+        select season, match_status, count(*)
+        from staging.game_matches
+        where match_status <> 'matched'
+            and season in (select season from raw.mlb_schedule_games)
+        group by season, match_status
+        order by season, match_status
+    """).fetchall()

@@ -46,7 +46,7 @@ def fetch(con, query):
 
 def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
     counts = run_transforms(con)
-    assert len([t for t in counts if t.startswith("staging.")]) == 13
+    assert len([t for t in counts if t.startswith("staging.")]) == 17
     assert set(counts.values()) == {0}
     assert run_transforms(con) == counts
 

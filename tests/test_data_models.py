@@ -22,6 +22,10 @@ KEYS = {
     "staging.retrosheet_plays": "game_id, play_number",
     "staging.fangraphs_batting": "season, fangraphs_id",
     "staging.fangraphs_pitching": "season, fangraphs_id",
+    "staging.mlb_teams": "season, mlb_team_id",
+    "staging.mlb_schedule_games": "game_pk",
+    "staging.game_matches": "game_id, game_pk",
+    "staging.game_crosswalk": "game_id",
     "analytics.dim_players": "player_id",
     "analytics.dim_teams": "season, team_id",
     "analytics.fct_batting_season": "season, player_id, stint",
@@ -38,6 +42,8 @@ KEYS = {
     "analytics.source_coverage": "season, source",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
+    "staging.mlb_teams": 30,
+    "staging.game_crosswalk": 2430,
     "analytics.dim_teams": 30,
     "analytics.fct_batting_season": 1692,
     "analytics.fct_pitching_season": 1015,

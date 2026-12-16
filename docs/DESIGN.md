@@ -32,10 +32,10 @@ src/saber/           Python package (installed in editable mode by uv)
   cli.py             `saber` command: fetch, load, status, ...
   config.py          paths and settings from env / .env
   db.py              DuckDB connection helpers (M2)
-  sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2)
+  sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2), ...
   raw_load.py        loads one CSV file into its raw table; shared by the sources
   load.py            loads cached MLB Stats API games; unused until live data
-  ingest/            MLB Stats API client + raw cache (M1); unused until live data
+  ingest/            MLB Stats API client + raw cache (M1); only its schedule is used, for game IDs
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
   app/               Streamlit pages (M3)
@@ -91,7 +91,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 
 **Cache layout:** `data/raw/<source>/`, with a season folder where files are split by season, such as `data/raw/savant/2025/2025-04-01_2025-04-07.csv`. `docs/DOWNLOADS.md` (M2) lists each hand download: the page, filters, file name and expected rows.
 
-**MLB Stats API.** Not used until live data is needed. The 2025 cache from M1 stays on disk.
+**MLB Stats API.** Not used until live data is needed, with one exception approved Dec 15, 2026: the cached 2025 schedule matches Savant's `game_pk` to Retrosheet's `gid`. It supplies IDs, and scores only to check each match, never a stat. Adding 2015–2024 needs those seasons' schedules (not box scores), so recheck MLB's terms first (§12.5). The fallback is matching Savant's own date, home team and final score.
 
 ## 5. Data rules and edge cases
 - **History range:** 2025 only. At the end of M2, record download size, load time, row counts and database size for each source, and estimate 2015–2025. The owner then decides on the lookback and whether the database stays local.
@@ -116,7 +116,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Earned runs | Pitchers' earned runs can add up to more than the team's (23 team games in 2025) because of how errors are charged to relievers. This is not an error. Lahman's team earned runs are the pitchers' sum, so they are higher than Retrosheet's team figure for 14 teams in 2025. |
 | Different team codes | Sources use different codes. Join through `dim_teams` and show names, not codes. |
 | Different player IDs | `dim_players` uses the Retrosheet ID as its key and holds the Lahman, MLB and FanGraphs IDs. Never join on names. |
-| Savant games | Match `game_pk` to `gid` on date, home team and final score, because doubleheaders share a date. Suspended games may be dated differently. List anything left over. |
+| Savant games | Join through `staging.game_crosswalk`. It matches the MLB schedule to Retrosheet on date, home team and game number, then checks the away team and final score. All 2,430 games in 2025 match. Both sources date a suspended game by the day it started. `staging.game_matches` lists anything left over, and `saber load` warns about it. |
 | Cut-off Savant files | A file at the row limit is incomplete. The load stops and says which date range to split. |
 | Overlapping Savant files | Keep one row per `game_pk`, `at_bat_number` and `pitch_number`. |
 | Trades | Player stats roll up by player across stints; team splits keep the team. FanGraphs may show one combined row, so compare at player level. |
@@ -162,7 +162,7 @@ The Lahman season tables store counts only; rates such as AVG and ERA are calcul
 
 **Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built. The FanGraphs and plays tables were added for step 2.
 
-Staging has one table per raw table, 13 in total. It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics.
+Staging has one table per raw table, 15 in total, plus two that match game IDs: `game_matches` (every attempt, with a status) and `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
 
 | Analytics table | Key | 2025 rows |
 |---|---|---|

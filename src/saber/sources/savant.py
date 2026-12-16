@@ -8,8 +8,12 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
+import duckdb
+
 from saber.config import SEASON, SEASON_END, SEASON_START
+from saber.db import transaction
 from saber.download import FetchError, FetchResult, PoliteClient, write_cache_file
+from saber.raw_load import CSV_OPTIONS, LoadError, load_csv
 
 URL = "https://baseballsavant.mlb.com/statcast_search/csv"
 # Savant cuts a result off at 25,000 rows without saying so. A full day of games is about 4,800
@@ -75,6 +79,34 @@ def fetch(
         result.downloaded += 1
         log(f"downloaded  {path}  ({pitches:,} pitches)")
     return result
+
+
+def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str, int]:
+    """Replace one season of pitches, and return the rows loaded.
+
+    Needs the tables from db.create_raw_tables. Raises LoadError when a date range or column is
+    missing or a file may be cut off, and duckdb.Error when a value doesn't fit its column or a
+    pitch appears twice.
+    """
+    if season != SEASON:
+        raise LoadError(f"Savant is set up for {SEASON} only, not {season}")
+    paths = [range_file(raw_dir, season, *days) for days in date_ranges(SEASON_START, SEASON_END)]
+    missing = [path.name for path in paths if not path.exists()]
+    if missing:
+        raise LoadError(
+            f"{paths[0].parent} is missing {len(missing)} files, starting with {missing[0]}. "
+            "Run `saber fetch --source savant` first"
+        )
+    # `fetch` checks this too, but a file may have been downloaded by hand.
+    cut_off = con.execute(
+        f"select filename from read_csv(?, {CSV_OPTIONS}, filename = true) "
+        "group by filename having count(*) >= ? order by filename",
+        [[str(path) for path in paths], ROW_LIMIT],
+    ).fetchall()
+    if cut_off:
+        raise LoadError(f"{cut_off[0][0]} reaches Savant's row limit, so split its date range")
+    with transaction(con):
+        return {"savant_pitches": load_csv(con, paths, "savant_pitches", season=season)}
 
 
 def count_pitches(body: bytes, start: date, end: date) -> int:

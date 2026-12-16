@@ -46,7 +46,7 @@ def fetch(con, query):
 
 def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
     counts = run_transforms(con)
-    assert len([t for t in counts if t.startswith("staging.")]) == 17
+    assert len([t for t in counts if t.startswith("staging.")]) == 19
     assert set(counts.values()) == {0}
     assert run_transforms(con) == counts
 
@@ -271,10 +271,10 @@ def test_coverage_counts_unmatched_players_and_missing_records(con):
     insert(con, "retrosheet_gameinfo", GAME | {"gid": "AAA202405010", "season": 2024})
     run_transforms(con)
     assert fetch(con, "select * from analytics.source_coverage order by season, source") == [
-        (2024, "retrosheet", 0, 0, 0, 1, 1, 1),
-        (2025, "fangraphs", 1, 1, 1, None, None, None),
-        (2025, "lahman", 3, 2, 1, None, None, None),
-        (2025, "retrosheet", 2, 2, 1, 2, 1, 1),
+        (2024, "retrosheet", 0, 0, 0, 1, 1, 1, None),
+        (2025, "fangraphs", 1, 1, 1, None, None, None, None),
+        (2025, "lahman", 3, 2, 1, None, None, None, None),
+        (2025, "retrosheet", 2, 2, 1, 2, 1, 1, None),
     ]
 
 

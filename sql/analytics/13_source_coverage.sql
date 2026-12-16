@@ -2,9 +2,11 @@
 -- Grain: one row per season per source of stats. Key: (season, source). A season and source
 -- with no row is not loaded. Check it before answering, and mention gaps that affect an answer.
 -- stat_lines counts player lines: season lines for Lahman and
--- FanGraphs, game lines for Retrosheet.
+-- FanGraphs, game lines for Retrosheet and Savant (a batter or pitcher who saw a pitch).
 -- unmatched_players have stats but no row in dim_players, so joining to it drops them.
--- The game columns are null for Lahman and FanGraphs, which have no games.
+-- unmatched_games are Savant games with no Retrosheet game, so their pitches have no game_id.
+-- The game columns are null where they don't apply: Lahman and FanGraphs have no games, only
+-- Retrosheet says which records exist, and only Savant's games need matching.
 create or replace table analytics.source_coverage as
 with player_lines as (
     select season, 'lahman' as source, lahman_player_id as source_player_id
@@ -21,6 +23,16 @@ with player_lines as (
     select season, 'fangraphs', fangraphs_id from staging.fangraphs_batting
     union all
     select season, 'fangraphs', fangraphs_id from staging.fangraphs_pitching
+    union all
+    (
+        select distinct on (game_pk, batter_mlb_id) season, 'savant', batter_mlb_id::varchar
+        from staging.savant_pitches
+    )
+    union all
+    (
+        select distinct on (game_pk, pitcher_mlb_id) season, 'savant', pitcher_mlb_id::varchar
+        from staging.savant_pitches
+    )
 ),
 known_players as (
     select 'lahman' as source, lahman_player_id as source_player_id
@@ -30,6 +42,8 @@ known_players as (
     select 'retrosheet', player_id from analytics.dim_players where player_id is not null
     union all
     select 'fangraphs', fangraphs_id from analytics.dim_players where fangraphs_id is not null
+    union all
+    select 'savant', mlb_id::varchar from analytics.dim_players where mlb_id is not null
 ),
 players as (
     select
@@ -50,8 +64,19 @@ games as (
         'retrosheet' as source,
         count(*) as games,
         count(*) filter (where has_box_score is not true) as games_without_box_score,
-        count(*) filter (where has_play_by_play is not true) as games_without_play_by_play
+        count(*) filter (where has_play_by_play is not true) as games_without_play_by_play,
+        null as unmatched_games
     from staging.retrosheet_games
+    group by season
+    union all
+    select
+        season,
+        'savant',
+        count(distinct game_pk),
+        null,
+        null,
+        count(distinct game_pk) filter (where game_id is null)
+    from staging.savant_pitches
     group by season
 )
 -- A full join, so games without a single player line still show up.
@@ -63,6 +88,7 @@ select
     coalesce(p.unmatched_players, 0) as unmatched_players,
     g.games,
     g.games_without_box_score,
-    g.games_without_play_by_play
+    g.games_without_play_by_play,
+    g.unmatched_games
 from players as p
 full join games as g using (season, source);

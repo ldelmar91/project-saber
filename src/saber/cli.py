@@ -30,6 +30,7 @@ LOADERS = {
     "chadwick": chadwick.load,
     "fangraphs": fangraphs.load,
     "mlb_schedule": mlb_schedule.load,  # game IDs only
+    "savant": savant.load,
 }
 # The two sites that might block scripts are last, so a block doesn't stop the other downloads.
 FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs", "savant")

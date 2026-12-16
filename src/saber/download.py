@@ -44,7 +44,7 @@ class PoliteClient:
         self._http = httpx.Client(
             base_url=base_url,
             headers={"User-Agent": USER_AGENT},
-            timeout=30.0,
+            timeout=120.0,  # Savant takes a while to prepare several days of pitches
             transport=transport,
         )
         self._min_interval = min_interval

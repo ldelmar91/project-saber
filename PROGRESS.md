@@ -7,12 +7,28 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; the game ID crosswalk is built, Savant and the size report next |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | 🚧 In progress: steps (a) and (b) built Dec 14, 2026, and checks 1–4 pass; the game ID crosswalk is built and Savant is downloaded; loading it and the size report next |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-15: fetch Savant pitches
+**Done**
+- `saber fetch` now also downloads Savant's pitches, five days per file. All of 2025 is cached: 712,528 pitches in 39 files, 466 MB, about 15 minutes. Nothing is loaded into the database yet.
+- Checked the files against the database: all 2,430 games match the crosswalk, every batter and pitcher is in `dim_players`, and home runs (5,650) and plate appearances (182,926) match Retrosheet in every game. This was a one-time check; checks 5 and 6 make it a test once the pitches are loaded.
+
+**Notes**
+- Fouls do have a `launch_speed`, so the exit velocity metrics must leave them out (design doc §5).
+- Savant fills in its expected wOBA column for walks, strikeouts and hit by pitch with the actual value. Intentional walks have no `woba_denom`, and sacrifice bunts have 0. Seen in one day's file; confirm on the season.
+- 11 pitches are described as `hit_into_play` but have `type = 'S'`, and one `swinging_strike` has `type = 'X'`. 446 balls in play have no `launch_speed`. Decide how to treat the 12 when loading.
+- The fetch knows only 2025's dates (`config.py`), so it refuses other seasons.
+
+**Next (M2)**
+1. Load Savant: choose the columns for `raw.savant_pitches`, build `fct_pitches`, add Savant to `source_coverage`, and finish checks 5 and 6.
+2. Compare xwOBA, exit velocity and hard-hit rate for a few players with Savant's leaderboards.
+3. Check 7, the size report and `docs/DOWNLOADS.md`.
 
 ### 2026-12-15: match Savant's game IDs to Retrosheet's
 **Done**

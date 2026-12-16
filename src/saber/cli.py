@@ -20,7 +20,7 @@ from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
-from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet
+from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet, savant
 from saber.transform import run_transforms, unmatched_games
 
 MAX_PROBLEMS_SHOWN = 20
@@ -31,8 +31,8 @@ LOADERS = {
     "fangraphs": fangraphs.load,
     "mlb_schedule": mlb_schedule.load,  # game IDs only
 }
-# FanGraphs is last, so a block there doesn't stop the other downloads.
-FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs")
+# The two sites that might block scripts are last, so a block doesn't stop the other downloads.
+FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs", "savant")
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -48,6 +48,8 @@ def _fetch_source(
 ) -> FetchResult:
     if source == "fangraphs":
         return fangraphs.fetch(client, raw_dir, args.season, refresh=args.refresh)
+    if source == "savant":
+        return savant.fetch(client, raw_dir, args.season, refresh=args.refresh)
     if source == "retrosheet":
         files = [retrosheet.season_zip(raw_dir, args.season)]
     else:
@@ -181,7 +183,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="show settings and paths").set_defaults(func=cmd_status)
-    fetch = sub.add_parser("fetch", help="download Retrosheet, Chadwick and FanGraphs files")
+    fetch = sub.add_parser(
+        "fetch", help="download Retrosheet, Chadwick, FanGraphs and Savant files"
+    )
     fetch.add_argument("--source", choices=FETCH_SOURCES, help="fetch one source (default: all)")
     fetch.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
     fetch.add_argument(

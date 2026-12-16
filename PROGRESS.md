@@ -7,7 +7,7 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Data done (Dec 15, 2026): all seven validation checks pass. Basic standings and season lines, planned for M2 (design doc §8), have no metric files yet; they are the first step of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
@@ -21,7 +21,7 @@ _Updated at the end of every session. Newest session first._
 - Added `saber size`, which measures each source in a temporary database, and wrote `docs/SIZE_REPORT.md`. 2025 is 620 MB of downloads and 320 MB of database.
 - Simulated 2015–2025 by copying 2025 into ten made-up seasons: a 3–4 GB database file, and 1.5–3.5 minutes to rebuild the tables.
 
-- Wrote `docs/DOWNLOADS.md`, the download checklist, which finishes M2.
+- Wrote `docs/DOWNLOADS.md`, the download checklist.
 
 **Decisions made**
 - The database stays local for the MVP. The owner wants to explore cloud hosting before pulling any history into local storage, and wants a public version eventually (design doc §12.7, §12.15 and §12.16; brief version 6).
@@ -30,7 +30,12 @@ _Updated at the end of every session. Newest session first._
 - What can a public version show? MLB's and FanGraphs' terms are stricter than private use, so Savant and FanGraphs data may have to be left out. Settle this as part of the cloud exploration.
 
 **Next**
-1. M3: metric files first (leaderboards, full standings, FanGraphs and Savant metrics), then the small dashboard.
+1. M3, in this order:
+   1. Definitions in `context/metrics.md` (formulas and qualifying rules), for the owner to approve.
+   2. Season lines and full standings. The basic versions were planned for M2 but `sql/metrics/` is still empty.
+   3. Batting and pitching leaderboards, for the season and for date ranges.
+   4. WAR, FIP, wRC+, xwOBA, average exit velocity and hard-hit rate.
+   5. The small dashboard. Adding Streamlit needs the owner's approval.
 2. After the MVP: explore cloud hosting, then add history. Before adding seasons, let `saber load` take several seasons and rebuild once at the end.
 
 ### 2026-12-15: load Savant and finish checks 5 and 6

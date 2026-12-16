@@ -26,6 +26,8 @@ KEYS = {
     "staging.mlb_schedule_games": "game_pk",
     "staging.game_matches": "game_id, game_pk",
     "staging.game_crosswalk": "game_id",
+    "staging.savant_pitches": "game_pk, at_bat_number, pitch_number",
+    "staging.plate_appearance_crosswalk": "game_id, at_bat_number",
     "analytics.dim_players": "player_id",
     "analytics.dim_teams": "season, team_id",
     "analytics.fct_batting_season": "season, player_id, stint",
@@ -39,6 +41,7 @@ KEYS = {
     "analytics.fct_advanced_batting_season": "season, player_id",
     "analytics.fct_advanced_pitching_season": "season, player_id",
     "analytics.fct_plays": "game_id, play_number",
+    "analytics.fct_pitches": "game_id, at_bat_number, pitch_number",
     "analytics.source_coverage": "season, source",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
@@ -56,6 +59,7 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.fct_advanced_batting_season": 1470,
     "analytics.fct_advanced_pitching_season": 873,
     "analytics.fct_plays": 189311,
+    "analytics.fct_pitches": 712528,
 }
 
 
@@ -164,14 +168,16 @@ def test_pitchers_of_record_match_their_game_lines(con):
 
 def test_2025_has_no_known_gaps(con):
     query = """
-        select source, unmatched_players, games_without_box_score, games_without_play_by_play
+        select source, unmatched_players, games_without_box_score, games_without_play_by_play,
+            unmatched_games
         from analytics.source_coverage where season = ? order by source
     """
     rows = con.execute(query, [SEASON]).fetchall()
     assert rows == [
-        ("fangraphs", 0, None, None),
-        ("lahman", 0, None, None),
-        ("retrosheet", 0, 0, 0),
+        ("fangraphs", 0, None, None, None),
+        ("lahman", 0, None, None, None),
+        ("retrosheet", 0, 0, 0, None),
+        ("savant", 0, None, None, 0),
     ]
 
 

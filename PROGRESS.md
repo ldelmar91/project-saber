@@ -15,7 +15,7 @@ _Updated at the end of every session. Newest session first._
 ## Session log
 
 ### 2026-12-27: dashboard round 3 (before M4)
-Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and layout), `dashboard-glossary` (on top of it) and `dashboard-metrics` (on top of that). The fix for stale servers is on its own branch, `claude/fix-dashboard-typeerrors-912c33`, waiting for the owner's OK to merge.
+Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and layout), `dashboard-glossary` (on top of it) and `dashboard-metrics` (on top of that). The fix for stale servers came from a separate session and is merged into `dashboard-round-3` (owner approved), so all three carry it.
 
 **Inputs:** two read-only review sessions, a fan's review (9 bugs, 12 suggestions) and a UX and stats-learning review, plus the owner's points: PA on every tab, column order, a glossary and tooltips, and keeping the glossary tied to the agent's context. The owner approved the combined list as recommended.
 
@@ -49,7 +49,7 @@ Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and lay
 **Notes**
 - Typing a whole date into Streamlit's date box in one go still doesn't take; picking from the calendar or typing month, day and year in turn works, and the box says so.
 - Team codes are Baseball-Reference's (KCR, SDP, TBR, WSN), not MLB's (KC, SD, TB, WSH). Standings keep full names.
-- Until the stale-server fix is merged, restart `saber dashboard` after any change to `metrics.py`, the SQL or `glossary.md`: cached results don't notice code changes.
+- Stale servers (the type errors the owner saw): a server started before PR #33 kept the old `saber.metrics`. `saber.app.reload` now drops the saber modules and cached results whenever a `.py` file, a metric query or `glossary.md` changes. Restart a running server once after pulling this; after that, code changes need no restart.
 
 **Decisions made (owner)**
 - `context/glossary.md` is the single source for the dashboard and the agent, and CLAUDE.md says so.
@@ -58,7 +58,7 @@ Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and lay
 - Three PRs for this round. Two-way cards still open on pitching.
 
 **Next**
-1. Owner OK to merge the stale-server fix branch, then open the three PRs in order.
+1. Review and merge the three PRs in order: bugs and layout, then glossary, then metrics.
 2. M4: the agent reads `context/glossary.md` word for word as part of its instructions, so the dashboard and the agent share one set of definitions (owner's requirement). Add any new term the agent needs to the glossary first, with approval.
 3. Later: K% and BB%, league averages and percentiles, bookmarkable URLs.
 

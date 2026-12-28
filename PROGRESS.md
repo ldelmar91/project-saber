@@ -8,14 +8,14 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33 |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
 
 ### 2026-12-27: dashboard round 3 (before M4)
-Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and layout), `dashboard-glossary` (on top of it) and `dashboard-metrics` (on top of that). The fix for stale servers came from a separate session and is merged into `dashboard-round-3` (owner approved), so all three carry it.
+Merged as three stacked PRs: #36 (bugs, layout and the stale-server fix), #37 (glossary) and #38 (metrics). #36 was squash-merged, so `main` was merged into the other two branches to clear the conflict that left; a merge commit avoids that for stacked PRs. The stale-server fix came from a separate session (owner approved).
 
 **Inputs:** two read-only review sessions, a fan's review (9 bugs, 12 suggestions) and a UX and stats-learning review, plus the owner's points: PA on every tab, column order, a glossary and tooltips, and keeping the glossary tied to the agent's context. The owner approved the combined list as recommended.
 
@@ -58,9 +58,8 @@ Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and lay
 - Three PRs for this round. Two-way cards still open on pitching.
 
 **Next**
-1. Merge #37 (glossary), then #38 (metrics). #36 is merged; it was squashed, so main was merged into both branches to clear the conflict.
-2. M4: the agent reads `context/glossary.md` word for word as part of its instructions, so the dashboard and the agent share one set of definitions (owner's requirement). Add any new term the agent needs to the glossary first, with approval.
-3. Later: K% and BB%, league averages and percentiles, bookmarkable URLs.
+1. M4: the agent reads `context/glossary.md` word for word as part of its instructions, so the dashboard and the agent share one set of definitions (owner's requirement). Add any new term the agent needs to the glossary first, with approval.
+2. Later: K% and BB%, league averages and percentiles, bookmarkable URLs.
 
 ### 2026-12-27: UX review panel skill
 **Done**

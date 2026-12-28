@@ -6,11 +6,17 @@ Expected values are the Baseball Reference lookups from check 7 (Dec 15, 2026).
 import pytest
 
 from saber import metrics
-from saber.config import SEASON, SEASON_GAMES, get_settings
+from saber.config import SEASON, SEASON_GAMES, SQL_DIR, get_settings
 from saber.db import connect
 
 pytestmark = pytest.mark.data
 
+SEASON_TABLES = (
+    "16_season_sources",
+    "17_fct_batting_season_totals",
+    "18_fct_pitching_season_totals",
+    "19_fct_team_season_totals",
+)
 COUNTING = ("games", "hits", "home_runs", "walks", "strikeouts")
 
 
@@ -27,6 +33,13 @@ def find(rows, name, team_id=None):
     found = [r for r in rows if r["player_name"] == name and r["team_id"] == team_id]
     assert len(found) == 1, found
     return found[0]
+
+
+def test_lahman_is_complete_for_2025(con):
+    row = con.execute(
+        "select * exclude (season) from analytics.season_sources where season = ?", [SEASON]
+    ).fetchone()
+    assert row == (True, "lahman", 30, 30, 4860, 4860)
 
 
 def test_2025_season_lines_come_from_lahman(con):
@@ -99,3 +112,78 @@ def test_season_standings(con):
     records = {r["team_name"]: (r["wins"], r["losses"]) for r in rows}
     assert records["Athletics"] == (76, 86)
     assert records["Tampa Bay Rays"] == (77, 85)
+
+
+@pytest.fixture(scope="module")
+def retrosheet_totals():
+    """The season totals tables rebuilt from Retrosheet, as if Lahman weren't complete for 2025."""
+    with connect(":memory:") as memory:
+        memory.execute(f"attach '{get_settings().db_path}' as src (read_only)")
+        memory.execute("create schema analytics")
+        for table in (
+            "fct_team_season", "fct_batting_season", "fct_pitching_season", "fct_team_game",
+            "fct_batting_game", "fct_pitching_game", "dim_teams",
+        ):  # fmt: skip
+            memory.execute(f"create table analytics.{table} as from src.analytics.{table}")
+        for name in SEASON_TABLES:
+            memory.execute((SQL_DIR / "analytics" / f"{name}.sql").read_text(encoding="utf-8"))
+            if name == "16_season_sources":
+                memory.execute(
+                    "update analytics.season_sources set season_totals_source = 'retrosheet'"
+                )
+        yield memory
+
+
+@pytest.mark.parametrize(
+    ("table", "key"),
+    [
+        ("fct_batting_season_totals", "season, player_id, team_id"),
+        ("fct_pitching_season_totals", "season, player_id, team_id"),
+        ("fct_team_season_totals", "season, team_id"),
+    ],
+)
+def test_retrosheet_fallback_gives_lahmans_totals(retrosheet_totals, table, key):
+    """Every row and stat agrees, apart from the source and the 88 interference PA."""
+    differ = "exclude (source, plate_appearances)" if "batting" in table else "exclude (source)"
+    ours, lahmans = f"select * {differ} from analytics.{table}", f"src.analytics.{table}"
+    theirs = f"select * {differ} from {lahmans}"
+    query = f"({ours} except {theirs}) union all ({theirs} except {ours})"
+    assert retrosheet_totals.execute(query).fetchall() == []
+    sources = f"select distinct source from analytics.{table}"
+    assert retrosheet_totals.execute(sources).fetchall() == [("retrosheet",)]
+
+
+def test_team_season_lines(con):
+    lines = {line["team_name"]: line for line in metrics.team_season_lines(con, SEASON, SEASON)}
+    assert len(lines) == 30
+    athletics = lines["Athletics"]
+    assert (athletics["wins"], athletics["losses"], athletics["runs"]) == (76, 86, 733)
+    assert athletics["runs_allowed"] == 817
+
+
+def test_known_2025_leaders(con):
+    [raleigh] = metrics.batting_leaders(con, SEASON, "home_runs", league="AL", limit=1)
+    assert (raleigh["player_name"], raleigh["value"]) == ("Cal Raleigh", 60)
+    [skenes] = metrics.pitching_leaders(con, SEASON, "earned_run_average", limit=1)
+    assert (skenes["player_name"], skenes["value"]) == ("Paul Skenes", 1.97)
+
+
+@pytest.mark.parametrize("league", ["MLB", "AL", "NL"])
+def test_season_and_whole_season_date_leaders_agree(con, league):
+    start, end = metrics.season_dates(con, SEASON)
+    pairs = [
+        (metrics.batting_leaders, metrics.batting_leaders_by_dates, metrics.BATTING_LEADER_STATS),
+        (
+            metrics.pitching_leaders,
+            metrics.pitching_leaders_by_dates,
+            metrics.PITCHING_LEADER_STATS,
+        ),
+    ]
+    for by_season, by_dates, stats in pairs:
+        for stat in stats:
+            season = by_season(con, SEASON, stat, league=league)
+            dates = by_dates(con, start, end, stat, league=league)
+            pick = ("rank", "player_id", "value")
+            assert [tuple(r[c] for c in pick) for r in season] == [
+                tuple(r[c] for c in pick) for r in dates
+            ], (stat, league)

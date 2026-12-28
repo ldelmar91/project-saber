@@ -93,3 +93,85 @@ def standings(con: duckdb.DuckDBPyConnection, start_date: date, end_date: date) 
     if start_date.year != end_date.year:
         raise ValueError("standings cover one season: both dates must be in the same year")
     return run_metric(con, "standings", {"start_date": start_date, "end_date": end_date})
+
+
+def team_season_lines(con: duckdb.DuckDBPyConnection, first_season: int, last_season: int) -> Rows:
+    """Each team's record, batting and pitching for whole seasons (source per season_sources)."""
+    params = {"first_season": first_season, "last_season": last_season}
+    return run_metric(con, "team_season_line", params)
+
+
+BATTING_LEADER_STATS = (
+    "batting_average",
+    "on_base_percentage",
+    "slugging_percentage",
+    "on_base_plus_slugging",
+    "home_runs",
+    "runs_batted_in",
+    "stolen_bases",
+)
+PITCHING_LEADER_STATS = (
+    "earned_run_average",
+    "whip",
+    "pitcher_strikeouts",
+    "wins",
+    "saves",
+    "innings_pitched",
+)
+LEAGUES = ("MLB", "AL", "NL")
+
+
+def _leader_params(stat: str, stats: tuple[str, ...], league: str, limit: int) -> dict[str, Any]:
+    if stat not in stats:
+        raise ValueError(f"unknown stat {stat!r}; choose from {', '.join(stats)}")
+    if league not in LEAGUES:
+        raise ValueError(f"unknown league {league!r}; choose from {', '.join(LEAGUES)}")
+    if limit < 1:
+        raise ValueError("limit must be at least 1")
+    return {"stat": stat, "league": league, "limit": limit}
+
+
+def batting_leaders(
+    con: duckdb.DuckDBPyConnection, season: int, stat: str, *, league: str = "MLB", limit: int = 10
+) -> Rows:
+    """The top batters in a season for one stat, ties included; rate stats need qualifying."""
+    params = _leader_params(stat, BATTING_LEADER_STATS, league, limit) | {"season": season}
+    return run_metric(con, "batting_leaders", params)
+
+
+def batting_leaders_by_dates(
+    con: duckdb.DuckDBPyConnection,
+    start_date: date,
+    end_date: date,
+    stat: str,
+    *,
+    league: str = "MLB",
+    limit: int = 10,
+) -> Rows:
+    """The top batters between two dates, inclusive, from Retrosheet's game lines."""
+    params = _leader_params(stat, BATTING_LEADER_STATS, league, limit)
+    params |= {"start_date": start_date, "end_date": end_date}
+    return run_metric(con, "batting_leaders_by_dates", params)
+
+
+def pitching_leaders(
+    con: duckdb.DuckDBPyConnection, season: int, stat: str, *, league: str = "MLB", limit: int = 10
+) -> Rows:
+    """The top pitchers in a season for one stat, ties included; ERA and WHIP need qualifying."""
+    params = _leader_params(stat, PITCHING_LEADER_STATS, league, limit) | {"season": season}
+    return run_metric(con, "pitching_leaders", params)
+
+
+def pitching_leaders_by_dates(
+    con: duckdb.DuckDBPyConnection,
+    start_date: date,
+    end_date: date,
+    stat: str,
+    *,
+    league: str = "MLB",
+    limit: int = 10,
+) -> Rows:
+    """The top pitchers between two dates, inclusive, from Retrosheet's game lines."""
+    params = _leader_params(stat, PITCHING_LEADER_STATS, league, limit)
+    params |= {"start_date": start_date, "end_date": end_date}
+    return run_metric(con, "pitching_leaders_by_dates", params)

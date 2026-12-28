@@ -57,7 +57,7 @@ docs/                this doc, the download checklist (M2) and later design note
 
 Each stat has one named source in each answer. Where sources overlap, the others are checks.
 
-**Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover (all 30 teams, and checks 1–2 pass). The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
+**Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover. One flag decides it for each season: `analytics.season_sources` sets `lahman_complete` when Lahman has every team in Retrosheet's season with at least as many games, and three totals tables (`fct_batting_season_totals`, `fct_pitching_season_totals`, `fct_team_season_totals`) hold each season's rows from the source it names. Season metrics and the agent read those tables, so nothing else chooses a source. The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
 
 | Source | Owns | Grain | How we get it |
 |---|---|---|---|
@@ -165,6 +165,10 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `dim_players` | player | Lahman, Chadwick Register |
 | `dim_teams` | season, team | Lahman |
 | `source_coverage` | season, source | row counts, unmatched players and games |
+| `season_sources` | season | Lahman and Retrosheet team counts: which source answers the season's totals |
+| `fct_batting_season_totals` | season, player, team | Lahman or Retrosheet, as `season_sources` says |
+| `fct_pitching_season_totals` | season, player, team | Lahman or Retrosheet, as `season_sources` says |
+| `fct_team_season_totals` | season, team | Lahman or Retrosheet, as `season_sources` says |
 
 The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
 
@@ -189,11 +193,17 @@ Staging has one table per raw table, 16 in total, plus three that match sources:
 | `fct_plays` | `game_id, play_number` | 189,311 |
 | `fct_pitches` | `game_id, at_bat_number, pitch_number` | 712,528 |
 | `source_coverage` | `season, source` | 4 |
+| `season_sources` | `season` | 1 |
+| `fct_batting_season_totals` | `season, player_id, team_id` | 1,692 |
+| `fct_pitching_season_totals` | `season, player_id, team_id` | 1,015 |
+| `fct_team_season_totals` | `season, team_id` | 30 |
 
 Main columns:
 - `dim_players`: Lahman, MLB, FanGraphs and Baseball Reference IDs, name, bats, throws, birth date, debut.
 - `dim_teams`: name, league, division, franchise, and each source's team code.
 - `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
+- `season_sources`: `lahman_complete`, `season_totals_source` (`lahman` or `retrosheet`), and each source's teams and team games, which show why the flag is set.
+- Season totals tables: `league`, `team_order` (the order a player joined his teams), `source`, and only the counts check 2 shows both sources agree on. Lahman stints with the same team are added together, because Retrosheet can't tell them apart. Team earned runs are the pitchers' sum in both sources.
 - `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are counted for Savant, the only source whose games need matching.
 - `fct_advanced_batting_season`: `fwar`, `woba`, `wrc_plus`. `fct_advanced_pitching_season`: `fwar`, `fip`. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
 - `fct_plays`: inning, batter, pitcher and their sides, score, outs and bases before the play, count, pitch sequence, batted-ball type, runs, and the batter's result as 0-or-1 columns named as in the batting tables.
@@ -212,6 +222,8 @@ Decisions:
 9. **Players who never batted:** FanGraphs gives them a wOBA of 0 (797 players in 2025). Staging makes it null, so they don't rank as the worst hitters.
 10. **Plays:** raw keeps every column. Runners' steals, errors, fielders, earned runs and who is charged with each run stay in raw, because they describe someone other than the batter and would be easy to sum wrongly. Add them when a question needs them.
 11. **Pitches** (approved Dec 15, 2026): raw loads 46 of Savant's 119 columns. Left out are eight empty ones, scores and fielders that Retrosheet has, and detail such as flight path, ages, rest days and win probability. Contact stats in `fct_pitches` are null for fouls, so they can't enter an average by accident; staging keeps them.
+12. **Season sources** (approved Dec 27, 2026): one flag per season, `analytics.season_sources.lahman_complete`, decides whether Lahman or Retrosheet answers that season's totals. It is decided once, never per stat or per table.
+13. **Season totals tables** (approved Dec 27, 2026): `fct_batting_season_totals`, `fct_pitching_season_totals` and `fct_team_season_totals` apply the flag once, so season metrics and the agent never rebuild Retrosheet totals or choose a source. Lahman's own season tables stay, because the validation checks compare against them. A test rebuilds the totals from Retrosheet for 2025 and gets Lahman's numbers, apart from 88 interference PA.
 
 `create table as select` can't declare a primary key, so tests check that each key is unique and that every player and team has a dimension row.
 

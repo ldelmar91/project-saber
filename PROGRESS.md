@@ -8,11 +8,27 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: definitions approved, season lines and standings built (Dec 27, 2026) |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: definitions, season lines, standings, team lines and leaderboards done (Dec 27, 2026) |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-27: source flag, season totals tables and leaderboards
+**Done**
+- Added `analytics.season_sources`: one row per season with `lahman_complete` and `season_totals_source`. Lahman is complete when it has every team in Retrosheet's season, each with at least as many games, so a missing team or a partial release switches the season to Retrosheet. 2025: complete, 30 teams and 4,860 team games in both.
+- Added `fct_batting_season_totals`, `fct_pitching_season_totals` and `fct_team_season_totals`, which hold each season's totals from the source the flag names. Season lines now read them, so no metric chooses a source.
+- Added team season lines and four leaderboards: batting and pitching, each for a season and for a date range, by MLB, AL or NL, with qualifying, ties and league-only stats.
+- Tests: 29 fixture tests in `tests/test_metrics.py`. The data tests rebuild the totals tables from Retrosheet and match Lahman's on every row (apart from the 88 interference PA), check Raleigh's 60 AL home runs, Skenes's 1.97 ERA and the Athletics' line, and show season and whole-season date leaderboards agree for every stat and league.
+
+**Decisions made**
+- The owner asked for one flag per season, never per stat or per table (design doc §7, decision 12).
+- The owner approved the three season totals tables (decision 13).
+- Season leaderboards take one `$season`; leaders over several seasons are career questions, out of scope while only 2025 is loaded.
+
+**Next (M3)**
+1. WAR, FIP, wRC+, xwOBA, average exit velocity and hard-hit rate, with leaderboards that use the same qualifiers.
+2. The small dashboard. Adding Streamlit needs the owner's approval.
 
 ### 2026-12-27: season lines and standings
 **Done**

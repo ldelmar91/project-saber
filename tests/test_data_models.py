@@ -43,6 +43,10 @@ KEYS = {
     "analytics.fct_plays": "game_id, play_number",
     "analytics.fct_pitches": "game_id, at_bat_number, pitch_number",
     "analytics.source_coverage": "season, source",
+    "analytics.season_sources": "season",
+    "analytics.fct_batting_season_totals": "season, player_id, team_id",
+    "analytics.fct_pitching_season_totals": "season, player_id, team_id",
+    "analytics.fct_team_season_totals": "season, team_id",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
     "staging.mlb_teams": 30,
@@ -60,6 +64,9 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.fct_advanced_pitching_season": 873,
     "analytics.fct_plays": 189311,
     "analytics.fct_pitches": 712528,
+    "analytics.fct_batting_season_totals": 1692,
+    "analytics.fct_pitching_season_totals": 1015,
+    "analytics.fct_team_season_totals": 30,
 }
 
 

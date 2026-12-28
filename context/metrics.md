@@ -11,7 +11,8 @@ Status: **approved** (Dec 27, 2026), including the four decisions listed at the 
 - **Divide safely.** A rate with a zero denominator is null, not zero, and null rates never rank.
 - **Players roll up across stints.** A traded player has one line for MLB, built from all stints. Team splits keep the team.
 - **League leaders count only stats earned in that league** (design doc §8). An AL leaderboard sums only AL stints. 119 players batted for teams in both leagues in 2025.
-- **Ties share a rank** (`rank()`, so 1, 2, 2, 4). Leaderboards return the top N (default 10) plus anyone tied with the Nth.
+- **Ties share a rank** (`rank()`, so 1, 2, 2, 4), judged at the displayed precision. Leaderboards return the top N (default 10) plus anyone tied with the Nth.
+- **Season leaderboards cover one season** (`$season`); date-range leaderboards cover `$start_date` to `$end_date`. Leaders over several seasons are career questions, which aren't answered while only 2025 is loaded.
 - **Names, not codes.** Show `dim_players.player_name` and `dim_teams.team_name`.
 
 ## Qualifying
@@ -41,7 +42,7 @@ One row per team, grouped by league and division. Source: Retrosheet's `fct_team
 Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders sort correctly. The division leader has the best Pct; with equal Pct, both show `-`. Tiebreakers for playoff seeding are out of scope.
 
 ## Season lines
-One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`, or sum the game tables for a season Lahman doesn't cover yet (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
+One row per player, or per player and team when split by team. Full seasons read `fct_batting_season_totals` and `fct_pitching_season_totals`, which hold Lahman's or Retrosheet's totals as `analytics.season_sources` says (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
 
 **Batting:** G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS.
 **Pitching:** G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP.
@@ -70,6 +71,20 @@ Rate stats show three places without the leading zero (`.312`), OPS included (`.
 
 ERA and WHIP show two places. Ranking by IP uses outs, never the displayed `162.1`.
 
+## Leaderboards
+Season leaderboards read the season totals tables; date-range leaderboards read the Retrosheet game tables. Each takes a stat, a league (`MLB`, `AL` or `NL`) and a limit, and returns rank, player, teams, the stat's `value` and the counts behind it.
+
+| | Stats | Order |
+|---|---|---|
+| Batting | AVG, OBP, SLG, OPS (qualified); HR, RBI, SB | highest first |
+| Pitching | ERA, WHIP (qualified) | lowest first |
+| Pitching | K, W, SV, IP | highest first |
+
+For IP, `value` is outs pitched, so 162.1 innings rank as 487 outs; show the `innings_pitched` column.
+
+## Team season lines
+One row per season and team from `fct_team_season_totals`: W, L, Pct, runs, runs allowed and run differential, team batting (AVG, OBP, SLG, OPS, HR, SB) and pitching (IP, ERA, WHIP, K, SV), and errors. Team ERA uses the pitchers' earned runs (design doc §5).
+
 ## FanGraphs metrics
 Imported as published, season only. They can't answer a date-range question; the agent says so.
 
@@ -94,7 +109,7 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 ## Decisions for the owner
 1. **Source priority for season totals. Approved Dec 27, 2026** (design doc §4). Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. So:
    - **Standings always come from Retrosheet**, for full seasons too. Last 10, streak and "as of" dates need it anyway, and check 1 shows its records match Lahman's for all 30 teams in 2025.
-   - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. "Fully covers" means Lahman has all 30 teams for the season and checks 1–2 pass. Otherwise that season's totals are summed from the Retrosheet game tables.
+   - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. One flag per season decides it: `analytics.season_sources.lahman_complete` is true when Lahman has every team in Retrosheet's season, each with at least as many games. A missing team or a partial release makes it false, and that season's totals are then summed from the Retrosheet game tables. Three totals tables apply the flag once, and every season metric reads them instead of deciding for itself.
    - **The choice is made per season, never per player or per stat**, so one answer never mixes sources. The answer names the source it used.
    - **Not covered by the fallback:** fielding, and the team and player tables (`dim_teams`, `dim_players`), which come from Lahman today. A season with no Lahman release would need them built from Retrosheet and the Chadwick Register. That is a separate schema change, for when a 2026 season is loaded.
    - Retrosheet isn't live either: it publishes after the season ends. Stats during a season in progress would need the MLB Stats API, which stays out until live data is needed.

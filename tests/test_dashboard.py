@@ -772,3 +772,75 @@ def test_player_and_team_pickers_can_be_searched_by_code():
     assert views.players(lines) == [("adama001", "Ann Adams (AAA, BBB)")]
     standings = [{"team_id": "ANA", "team_name": "Los Angeles Angels", "team_code": "LAA"}]
     assert views.teams(standings) == [("ANA", "Los Angeles Angels (LAA)")]
+
+
+# ---- The Ask tab ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def fake_agent(monkeypatch):
+    """Replace the agent with one that answers from a script, so no API call is made."""
+    from saber.agent import loop
+
+    asked = []
+
+    def fake_init(self, db_path, **kwargs):
+        self.db_path = db_path
+
+    def fake_ask(self, question, history):
+        asked.append(question)
+        if question == "fail":
+            raise RuntimeError("network down")
+        history += [{"role": "user", "content": question}, {"role": "assistant", "content": []}]
+        step = loop.Step(
+            "run_sql",
+            {"query": "select 1"},
+            ok=True,
+            summary="1 row(s)",
+            sql="select count(*) from analytics.fct_games",
+        )
+        usage = loop.Usage(input_tokens=10, output_tokens=5, cache_read_tokens=100, requests=2)
+        return loop.Answer(text=f"Answer to: {question}", steps=[step], usage=usage)
+
+    monkeypatch.setattr(loop.Agent, "__init__", fake_init)
+    monkeypatch.setattr(loop.Agent, "ask", fake_ask)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    return asked
+
+
+def test_the_ask_tab_answers_and_shows_how(db_path, fake_agent):
+    app = page("Ask")
+    assert not app.exception
+    assert not app.warning
+    app.chat_input[0].set_value("How many games?").run()
+    assert fake_agent == ["How many games?"]
+    assert any(text.value == "Answer to: How many games?" for text in app.markdown)
+    assert [code.value for code in app.code] == ["select count(*) from analytics.fct_games"]
+    assert any("Ran its own SQL" in text.value for text in app.markdown)
+    assert any("from cache" in caption.value for caption in app.caption)
+
+
+def test_the_ask_tab_keeps_the_conversation_and_can_start_over(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("First?").run()
+    app.chat_input[0].set_value("Second?").run()
+    replies = [text.value for text in app.markdown if text.value.startswith("Answer to:")]
+    assert replies == ["Answer to: First?", "Answer to: Second?"]
+    assert len(app.session_state["ask_history"]) == 4
+    app.button(key="ask_reset").click().run()
+    assert not [text.value for text in app.markdown if text.value.startswith("Answer to:")]
+    assert app.session_state["ask_history"] == []
+
+
+def test_an_api_failure_shows_an_error_and_keeps_the_chat(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("fail").run()
+    assert any("network down" in error.value for error in app.error)
+    assert not app.exception
+
+
+def test_the_ask_tab_says_when_no_api_key_is_set(db_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    app = page("Ask")
+    assert any("ANTHROPIC_API_KEY" in warning.value for warning in app.warning)
+    assert not app.exception

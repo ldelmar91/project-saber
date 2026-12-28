@@ -8,11 +8,29 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: definitions, season lines, standings, team lines and leaderboards done (Dec 27, 2026) |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: every Tier 1 metric done, FanGraphs and Savant included (Dec 27, 2026); the dashboard is next |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-27: FanGraphs and Savant metrics
+**Done**
+- Six metric files, `11_` to `16_` in `sql/metrics/`, each with a function in `src/saber/metrics.py`:
+  - FanGraphs, season only: `advanced_season_lines` (batting, pitching and total fWAR, wOBA, wRC+, FIP) and `advanced_leaders` for fWAR (no qualifier), wOBA and wRC+ (qualified batters) and FIP (qualified pitchers, lowest first). MLB-wide only.
+  - Savant, for seasons and date ranges, for batters or for pitchers allowed (`role`): `savant_season_lines`, `savant_lines_by_dates`, `savant_leaders` and `savant_leaders_by_dates` for xwOBA, average exit velocity and hard-hit rate, by MLB, AL or NL.
+- Qualifying uses the same counts as the other rate stats (season totals tables, or Retrosheet game tables for dates), and leaderboards add `counts_source` beside `source`.
+- Tests: 11 more fixture tests (two-way fWAR, the qualifiers, FIP ties at two places, sums before dividing, bunts and untracked balls, pitchers allowed, league pitches, date qualifying, bad roles). Data tests check Ohtani (9.4 fWAR = 7.5 + 1.9, .418 wOBA, 172 wRC+, .425 xwOBA, 94.9 mph, 58.7%), Arraez, Judge's 10.0 fWAR, Skenes's 2.36 FIP, that every FanGraphs row has a name and teams, and that season and whole-season date leaderboards agree for every Savant stat, role and league.
+
+**Decisions made (for the owner to confirm)**
+- Savant pitcher leaderboards rank lowest allowed first, and Savant leaderboards take a league (counting only that league's pitches), since every pitch has a team. Written into `context/metrics.md`.
+- FanGraphs values are shown and tied at FanGraphs' own precision: fWAR one place, wOBA three, wRC+ whole, FIP two.
+
+**Notes**
+- Season and whole-season date Savant leaderboards differ by one batter: Addison Barger has 501 PA in Lahman and 502 in Retrosheet (catcher's interference), so he qualifies by dates only. Expected, and the data test allows exactly that case.
+
+**Next (M3)**
+1. The small dashboard. Adding Streamlit needs the owner's approval.
 
 ### 2026-12-27: source flag, season totals tables and leaderboards
 **Done**

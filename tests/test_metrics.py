@@ -21,6 +21,8 @@ def con():
             "dim_players",
             {"player_id": "batta001", "player_name": "Ann Batter"},
             {"player_id": "pitcp001", "player_name": "Pat Pitcher"},
+            {"player_id": "battb001", "player_name": "Bo Batter"},
+            {"player_id": "pitcq001", "player_name": "Quinn Pitcher"},
         )
         yield connection
 
@@ -32,13 +34,22 @@ def insert(con, table, *rows):
         con.execute(f"insert into analytics.{table} ({names}) values ({marks})", list(row.values()))
 
 
-def build_season_sources(con):
-    """Rebuild the per-season source flag from the rows a test inserted."""
-    con.execute((SQL_DIR / "analytics" / "16_season_sources.sql").read_text(encoding="utf-8"))
+SEASON_TABLES = (
+    "16_season_sources",
+    "17_fct_batting_season_totals",
+    "18_fct_pitching_season_totals",
+    "19_fct_team_season_totals",
+)
+
+
+def build_season_tables(con):
+    """Rebuild the source flag and the season totals tables from the rows a test inserted."""
+    for name in SEASON_TABLES:
+        con.execute((SQL_DIR / "analytics" / f"{name}.sql").read_text(encoding="utf-8"))
 
 
 def source_of(con, season):
-    build_season_sources(con)
+    build_season_tables(con)
     query = "select season_totals_source from analytics.season_sources where season = ?"
     return con.execute(query, [season]).fetchone()[0]
 
@@ -83,15 +94,20 @@ PITCHING = {"games_started": 1, "wins": 1, "losses": 0, "saves": 0, "outs_pitche
 PITCHING |= {"hits_allowed": 5, "earned_runs": 2, "walks_allowed": 1, "pitcher_strikeouts": 7}
 
 
-def lahman_batting(con, season, team_id, stint, **counts):
-    row = {"season": season, "player_id": "batta001", "team_id": team_id, "stint": stint}
+def lahman_batting(con, season, team_id, stint, player="batta001", **counts):
+    row = {"season": season, "player_id": player, "team_id": team_id, "stint": stint}
     insert(con, "fct_batting_season", row | {"games": 1} | BATTING | counts)
 
 
-def game_batting(con, game_id, game_date, team_id, **counts):
+def game_batting(con, game_id, game_date, team_id, player="batta001", **counts):
     row = {"season": game_date.year, "game_id": game_id, "team_id": team_id}
-    row |= {"player_id": "batta001", "game_date": game_date}
+    row |= {"player_id": player, "game_date": game_date}
     insert(con, "fct_batting_game", row | BATTING | counts)
+
+
+def lahman_pitching(con, season, team_id, stint, player="pitcp001", **counts):
+    row = {"season": season, "player_id": player, "team_id": team_id, "stint": stint}
+    insert(con, "fct_pitching_season", row | {"games": 1} | PITCHING | counts)
 
 
 def one(rows, **match):
@@ -111,7 +127,7 @@ def test_traded_batter_rolls_up_across_stints_in_stint_order(con):
     lahman_batting(con, 2025, "BBB", 1, at_bats=10, hits=5)  # .500
     lahman_batting(con, 2025, "AAA", 2, at_bats=30, hits=6)  # .200
 
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["teams"] == "Betas, Alphas"
     assert line["games"] == 2
@@ -140,7 +156,7 @@ def test_batting_rates_follow_the_definitions(con):
         hit_by_pitch=1,
         sacrifice_flies=1,
     )
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["on_base_percentage"] == round(7 / 14, 3)
     assert line["slugging_percentage"] == round(10 / 10, 3)  # TB = 4 + 1 + 2 + 3
@@ -150,7 +166,7 @@ def test_batting_rates_follow_the_definitions(con):
 def test_rates_with_a_zero_denominator_are_null_not_zero(con):
     add_team(con, 2025, "AAA", "Alphas")
     lahman_batting(con, 2025, "AAA", 1, plate_appearances=0, at_bats=0, hits=0, walks=0)
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["batting_average"] is None
     assert line["on_base_plus_slugging"] is None
@@ -176,7 +192,7 @@ def test_season_without_lahman_falls_back_to_retrosheet_game_lines(con):
         walks=0,
     )
 
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.batting_season_lines(con, 2026, 2026)
     assert line["source"] == "retrosheet"
     assert line["games"] == 2
@@ -191,7 +207,7 @@ def test_season_lahman_only_partly_covers_uses_retrosheet_for_everyone(con):
     lahman_batting(con, 2026, "AAA", 1, at_bats=99)
     game_batting(con, "AAA202604010", date(2026, 4, 1), "AAA")
 
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.batting_season_lines(con, 2026, 2026)
     assert (line["source"], line["at_bats"]) == ("retrosheet", 4)
 
@@ -204,7 +220,7 @@ def test_each_season_picks_its_own_source(con):
     add_game(con, "AAA202604010", date(2026, 4, 1), "AAA", "BBB", home_won=True)
     game_batting(con, "AAA202604010", date(2026, 4, 1), "AAA")
 
-    build_season_sources(con)
+    build_season_tables(con)
     lines = metrics.batting_season_lines(con, 2025, 2026)
     assert [(line["season"], line["source"]) for line in lines] == [
         (2025, "lahman"),
@@ -227,7 +243,7 @@ def test_pitching_lines_show_innings_and_rate_by_outs(con):
     row = {"season": 2025, "player_id": "pitcp001", "team_id": "AAA", "stint": 1, "games": 30}
     insert(con, "fct_pitching_season", row | PITCHING | {"outs_pitched": 487, "earned_runs": 50})
 
-    build_season_sources(con)
+    build_season_tables(con)
     [line] = metrics.pitching_season_lines(con, 2025, 2025)
     assert line["innings_pitched"] == "162.1"
     assert line["earned_run_average"] == round(27 * 50 / 487, 2)
@@ -320,3 +336,178 @@ def test_a_season_only_lahman_has_uses_lahman_and_one_only_retrosheet_has_does_n
     assert (source_of(con, 2024), source_of(con, 2026)) == ("lahman", "retrosheet")
     flags = con.execute("select season, lahman_complete from analytics.season_sources").fetchall()
     assert flags == [(2024, True), (2026, False)]
+
+
+def test_totals_add_up_lahman_stints_with_the_same_team(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas", league="NL")
+    lahman_batting(con, 2025, "AAA", 1, league="AL", hits=1)
+    lahman_batting(con, 2025, "BBB", 2, league="NL", hits=2)
+    lahman_batting(con, 2025, "AAA", 3, league="AL", hits=4)  # came back
+    build_season_tables(con)
+    rows = con.execute(
+        "select team_id, league, team_order, hits, source "
+        "from analytics.fct_batting_season_totals order by team_order"
+    ).fetchall()
+    assert rows == [("AAA", "AL", 1, 5, "lahman"), ("BBB", "NL", 2, 2, "lahman")]
+
+
+def test_team_totals_fall_back_to_game_lines_and_the_pitchers_earned_runs(con):
+    add_team(con, 2026, "AAA", "Alphas", lahman=False)
+    add_team(con, 2026, "BBB", "Betas", lahman=False)
+    add_game(con, "AAA202604010", date(2026, 4, 1), "AAA", "BBB", home_won=True)
+    con.execute(
+        "update analytics.fct_team_game set team_earned_runs = 1, runs = 3, outs_pitched = 36"
+    )
+    for player in ("pitcp001", "pitcq001"):
+        insert(
+            con,
+            "fct_pitching_game",
+            {"season": 2026, "game_id": "AAA202604010", "team_id": "AAA", "player_id": player}
+            | {"game_date": date(2026, 4, 1)}
+            | PITCHING,
+        )
+    build_season_tables(con)
+    alphas = one(metrics.team_season_lines(con, 2026, 2026), team_id="AAA")
+    assert (alphas["source"], alphas["games"], alphas["wins"], alphas["runs"]) == (
+        "retrosheet",
+        1,
+        1,
+        3,
+    )
+    assert alphas["earned_run_average"] == round(27 * 4 / 36, 2)  # 2 + 2 earned runs, 36 outs
+
+
+def add_leaders_season(con):
+    """Two AL teams and one NL team, all 162 games; 502 PA or 486 outs qualifies."""
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_team(con, 2025, "CCC", "Gammas", league="NL")
+
+
+def test_rate_leaders_need_qualifying_but_counting_leaders_do_not(con):
+    add_leaders_season(con)
+    lahman_batting(
+        con,
+        2025,
+        "AAA",
+        1,
+        "batta001",
+        league="AL",
+        plate_appearances=502,
+        at_bats=450,
+        hits=135,
+        home_runs=10,
+    )  # .300, qualified
+    lahman_batting(
+        con,
+        2025,
+        "BBB",
+        1,
+        "battb001",
+        league="AL",
+        plate_appearances=501,
+        at_bats=450,
+        hits=180,
+        home_runs=20,
+    )  # .400, one PA short
+    build_season_tables(con)
+    average = metrics.batting_leaders(con, 2025, "batting_average")
+    assert [(r["player_name"], r["value"]) for r in average] == [("Ann Batter", 0.3)]
+    assert average[0]["qualifying_plate_appearances"] == 502
+    homers = metrics.batting_leaders(con, 2025, "home_runs")
+    assert [(r["rank"], r["player_name"]) for r in homers] == [(1, "Bo Batter"), (2, "Ann Batter")]
+
+
+def test_league_leaders_count_only_that_leagues_stats(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", home_runs=10)
+    lahman_batting(con, 2025, "CCC", 2, "batta001", league="NL", home_runs=25)
+    lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", home_runs=20)
+    build_season_tables(con)
+    values = {
+        league: [
+            (r["player_name"], r["value"])
+            for r in metrics.batting_leaders(con, 2025, "home_runs", league=league)
+        ]
+        for league in ("MLB", "AL", "NL")
+    }
+    assert values["MLB"] == [("Ann Batter", 35), ("Bo Batter", 20)]
+    assert values["AL"] == [("Bo Batter", 20), ("Ann Batter", 10)]
+    assert values["NL"] == [("Ann Batter", 25)]
+
+
+def test_a_traded_player_qualifies_on_the_most_games_any_of_his_teams_played(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas", lahman_games=100)
+    lahman_batting(con, 2025, "AAA", 1, league="AL", plate_appearances=250)
+    lahman_batting(con, 2025, "BBB", 2, league="AL", plate_appearances=251)
+    build_season_tables(con)
+    assert metrics.batting_leaders(con, 2025, "batting_average") == []  # 501 < 502
+
+
+def test_leaders_keep_everyone_tied_with_the_last_place(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", stolen_bases=30)
+    lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", stolen_bases=30)
+    build_season_tables(con)
+    leaders = metrics.batting_leaders(con, 2025, "stolen_bases", limit=1)
+    assert [r["rank"] for r in leaders] == [1, 1]
+
+
+def test_era_leaders_rank_lowest_first_and_need_an_inning_per_team_game(con):
+    add_leaders_season(con)
+    lahman_pitching(
+        con, 2025, "AAA", 1, "pitcp001", league="AL", outs_pitched=486, earned_runs=54
+    )  # 3.00
+    lahman_pitching(
+        con, 2025, "BBB", 1, "pitcq001", league="AL", outs_pitched=600, earned_runs=50
+    )  # 2.25
+    lahman_pitching(con, 2025, "CCC", 1, "pitcp001", league="NL", outs_pitched=0, earned_runs=0)
+    build_season_tables(con)
+    era = metrics.pitching_leaders(con, 2025, "earned_run_average")
+    assert [(r["player_name"], r["value"]) for r in era] == [
+        ("Quinn Pitcher", 2.25),
+        ("Pat Pitcher", 3.0),
+    ]
+    innings = metrics.pitching_leaders(con, 2025, "innings_pitched", league="AL")
+    assert [(r["value"], r["innings_pitched"]) for r in innings] == [(600, "200.0"), (486, "162.0")]
+
+
+def test_date_leaders_qualify_on_team_games_between_the_dates(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    for day in (1, 2, 3):
+        add_game(con, f"AAA2025050{day}0", date(2025, 5, day), "AAA", "BBB", home_won=True)
+        game_batting(
+            con,
+            f"AAA2025050{day}0",
+            date(2025, 5, day),
+            "AAA",
+            plate_appearances=4 if day < 3 else 1,
+        )
+    # Alphas played 3 games, so 9 PA qualify (3.1 * 3 = 9.3); 9 PA from 4 + 4 + 1.
+    leaders = metrics.batting_leaders_by_dates(
+        con, date(2025, 5, 1), date(2025, 5, 3), "batting_average"
+    )
+    assert [(r["qualifying_plate_appearances"], r["plate_appearances"]) for r in leaders] == [
+        (9, 9)
+    ]
+    assert (
+        metrics.batting_leaders_by_dates(con, date(2025, 5, 2), date(2025, 5, 3), "batting_average")
+        == []
+    )  # 2 team games need 6 PA; he has 5
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"stat": "hits"}, "unknown stat"),
+        ({"stat": "home_runs", "league": "XL"}, "unknown league"),
+        ({"stat": "home_runs", "limit": 0}, "limit"),
+    ],
+)
+def test_leaders_refuse_unknown_choices(con, kwargs, message):
+    stat = kwargs.pop("stat")
+    with pytest.raises(ValueError, match=message):
+        metrics.batting_leaders(con, 2025, stat, **kwargs)

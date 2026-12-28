@@ -1,60 +1,23 @@
 -- metrics.pitching_season_line: each player's pitching line for whole seasons.
 -- Grain: one row per season and player, or per season, player and team when $by_team is true.
 -- Params: $first_season, $last_season, $by_team.
--- Source: whichever analytics.season_sources names for the season: Lahman's season tables
--- when Lahman is complete, otherwise the Retrosheet game tables (context/metrics.md,
--- decision 1). The source column names it.
+-- Source: analytics.fct_pitching_season_totals, which holds whichever source
+-- analytics.season_sources names for each season (context/metrics.md, decision 1). The source
+-- column names it.
 -- innings_pitched is for display only (487 outs show as 162.1); rank by outs_pitched.
 -- Rates come from summed counts, and are null when no outs were recorded.
-with season_sources as (
-    select season, season_totals_source as source
-    from analytics.season_sources
-    where season between $first_season and $last_season
-),
-
-lahman_stints as (
+with lines as (
     select
-        p.season, p.player_id, p.team_id, p.stint as team_order, s.source,
-        p.games, p.games_started, p.wins, p.losses, p.saves, p.outs_pitched, p.hits_allowed,
-        p.runs_allowed, p.earned_runs, p.home_runs_allowed, p.walks_allowed,
-        p.pitcher_strikeouts
-    from analytics.fct_pitching_season as p
-    inner join season_sources as s on s.season = p.season and s.source = 'lahman'
-),
-
-retrosheet_stints as (
-    select
-        p.season, p.player_id, p.team_id,
-        row_number() over (partition by p.season, p.player_id order by min(p.game_date), p.team_id)
-            as team_order,
-        s.source,
-        count(*) as games, sum(p.games_started) as games_started, sum(p.wins) as wins,
+        p.season, p.player_id, if($by_team, p.team_id, null) as team_id, p.source,
+        string_agg(coalesce(t.team_name, p.team_id), ', ' order by p.team_order) as teams,
+        sum(p.games) as games, sum(p.games_started) as games_started, sum(p.wins) as wins,
         sum(p.losses) as losses, sum(p.saves) as saves, sum(p.outs_pitched) as outs_pitched,
         sum(p.hits_allowed) as hits_allowed, sum(p.runs_allowed) as runs_allowed,
         sum(p.earned_runs) as earned_runs, sum(p.home_runs_allowed) as home_runs_allowed,
         sum(p.walks_allowed) as walks_allowed, sum(p.pitcher_strikeouts) as pitcher_strikeouts
-    from analytics.fct_pitching_game as p
-    inner join season_sources as s on s.season = p.season and s.source = 'retrosheet'
-    group by p.season, p.player_id, p.team_id, s.source
-),
-
-stints as (
-    select * from lahman_stints
-    union all by name
-    select * from retrosheet_stints
-),
-
-lines as (
-    select
-        st.season, st.player_id, if($by_team, st.team_id, null) as team_id, st.source,
-        string_agg(coalesce(t.team_name, st.team_id), ', ' order by st.team_order) as teams,
-        sum(st.games) as games, sum(st.games_started) as games_started, sum(st.wins) as wins,
-        sum(st.losses) as losses, sum(st.saves) as saves, sum(st.outs_pitched) as outs_pitched,
-        sum(st.hits_allowed) as hits_allowed, sum(st.runs_allowed) as runs_allowed,
-        sum(st.earned_runs) as earned_runs, sum(st.home_runs_allowed) as home_runs_allowed,
-        sum(st.walks_allowed) as walks_allowed, sum(st.pitcher_strikeouts) as pitcher_strikeouts
-    from stints as st
-    left join analytics.dim_teams as t on t.season = st.season and t.team_id = st.team_id
+    from analytics.fct_pitching_season_totals as p
+    left join analytics.dim_teams as t on t.season = p.season and t.team_id = p.team_id
+    where p.season between $first_season and $last_season
     group by all
 )
 

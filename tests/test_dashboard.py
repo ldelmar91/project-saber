@@ -840,6 +840,11 @@ def test_an_api_failure_shows_an_error_and_keeps_the_chat(db_path, fake_agent):
 
 
 def test_the_ask_tab_says_when_no_api_key_is_set(db_path, monkeypatch):
+    # Regression: get_settings() calls load_dotenv(), which put a developer's real key from
+    # .env back into the environment, so the warning never showed once .env had a key.
+    from saber import config
+
+    monkeypatch.setattr(config, "load_dotenv", lambda *args, **kwargs: False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     app = page("Ask")
     assert any("ANTHROPIC_API_KEY" in warning.value for warning in app.warning)

@@ -9,10 +9,25 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: all three PRs built (#40 context library, #41 guard and tools, PR 3 loop and Ask tab); not yet tried with a real API key; tuning comes after the owner uses it |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42) and checked with a real API key; a tuning pass follows the owner's hands-on use |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: M4 live check and dashboard launcher skill
+**Done**
+- #40, #41 and #42 merged. The owner added an API key to `.env` (with a Console spend limit).
+- Live check, 4 questions through the agent, all answered correctly, $0.13 in total, 2 to 6 seconds each. AL home run leader (`leaders`), Cal Raleigh in July (`find_player`, `player_lines` by dates), most one-run wins (its own `run_sql`) and a World Series prediction (declined, offered what it can look up). The first question paid about $0.08 to cache the system prompt (~33,000 tokens); later ones read it from the cache, about 1 to 2 cents each.
+- `/open-project-saber-dashboard` skill: starts the dashboard from `.claude/launch.json` (headless, so Streamlit's first-run email prompt never blocks it), or reuses one already on port 8501, and opens it in the Claude app's browser pane; optional tab name or `restart`.
+- Bug fix with regression test: the no-key Ask tab test failed once `.env` had a key, because `get_settings()` calls `load_dotenv()` and put the key back. The test now stops `.env` from loading.
+
+**Tuning list (for the pass after the owner uses it)**
+- `player_lines`: the agent first sent a season and dates together, which the tool refuses; it recovered on the next call. Say in the tool description to give dates without the season.
+
+**Next**
+1. Owner uses the Ask tab and notes what surprises them.
+2. Tuning pass on `context/agent.md`, `examples.md` and the tool descriptions from those notes and the list above; mark the drafts approved when the owner is happy.
+3. M5: the golden set, Sonnet against Haiku, and the README.
 
 ### 2026-12-27: M4 plan and context library (PR 1 of 3)
 **Decisions made (owner approved the plan as recommended)**

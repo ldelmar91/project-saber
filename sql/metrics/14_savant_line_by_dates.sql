@@ -1,0 +1,56 @@
+-- metrics.savant_line_by_dates: xwOBA, average exit velocity and hard-hit rate between two dates.
+-- Grain: one row per player. Key: player_id.
+-- Params: $start_date, $end_date (inclusive); $role ('batter' for a batter's own contact,
+-- 'pitcher' for what a pitcher allowed).
+-- Source: Baseball Savant (fct_pitches). Formulas, precision and teams as in savant_season_line.
+with pitches as (
+    select
+        season, game_date, pitch_result, exit_velocity, is_bunt, is_hard_hit,
+        expected_woba_value, expected_woba_denominator,
+        if($role = 'batter', batter_id, pitcher_id) as player_id,
+        if($role = 'batter', batting_team_id, fielding_team_id) as team_id
+    from analytics.fct_pitches
+    where game_date between $start_date and $end_date
+),
+
+stints as (
+    select
+        season, player_id, team_id,
+        min(game_date) as first_pitch,
+        count(*) as pitches,
+        count(*) filter (where pitch_result = 'in_play') as balls_in_play,
+        count(exit_velocity) filter (where not is_bunt) as measured_balls_in_play,
+        sum(exit_velocity) filter (where not is_bunt) as exit_velocity_sum,
+        sum(is_hard_hit) as hard_hit_balls,
+        sum(expected_woba_value) as expected_woba_value,
+        sum(expected_woba_denominator) as expected_woba_denominator
+    from pitches
+    group by season, player_id, team_id
+),
+
+players as (
+    select
+        s.player_id,
+        string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.first_pitch) as teams,
+        sum(s.pitches) as pitches, sum(s.balls_in_play) as balls_in_play,
+        sum(s.measured_balls_in_play) as measured_balls_in_play,
+        sum(s.exit_velocity_sum) as exit_velocity_sum,
+        sum(s.hard_hit_balls) as hard_hit_balls,
+        sum(s.expected_woba_value) as expected_woba_value,
+        sum(s.expected_woba_denominator) as expected_woba_denominator
+    from stints as s
+    left join analytics.dim_teams as t on t.season = s.season and t.team_id = s.team_id
+    group by s.player_id
+)
+
+select
+    r.player_id, p.player_name, r.teams, $role as role,
+    r.pitches, r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
+    r.expected_woba_denominator,
+    round(r.expected_woba_value / nullif(r.expected_woba_denominator, 0), 3) as xwoba,
+    round(r.exit_velocity_sum / nullif(r.measured_balls_in_play, 0), 1) as average_exit_velocity,
+    round(100 * r.hard_hit_balls / nullif(r.balls_in_play, 0), 1) as hard_hit_rate,
+    'savant' as source
+from players as r
+left join analytics.dim_players as p on p.player_id = r.player_id
+order by p.player_name, r.player_id

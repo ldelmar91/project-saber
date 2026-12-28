@@ -187,3 +187,80 @@ def test_season_and_whole_season_date_leaders_agree(con, league):
             assert [tuple(r[c] for c in pick) for r in season] == [
                 tuple(r[c] for c in pick) for r in dates
             ], (stat, league)
+
+
+def test_known_2025_fangraphs_values(con):
+    lines = {
+        line["player_name"]: line for line in metrics.advanced_season_lines(con, SEASON, SEASON)
+    }
+    ohtani = lines["Shohei Ohtani"]  # a two-way player: his WAR is batting plus pitching
+    assert (ohtani["batting_fwar"], ohtani["pitching_fwar"], ohtani["fwar"]) == (7.5, 1.9, 9.4)
+    assert (ohtani["woba"], ohtani["wrc_plus"]) == (0.418, 172)
+    [judge] = metrics.advanced_leaders(con, SEASON, "fwar", limit=1)
+    assert (judge["player_name"], judge["value"]) == ("Aaron Judge", 10.0)
+    [skenes] = metrics.advanced_leaders(con, SEASON, "fip", limit=1)
+    assert (skenes["player_name"], skenes["value"]) == ("Paul Skenes", 2.36)
+
+
+def test_every_fangraphs_row_names_a_player_and_their_teams(con):
+    lines = metrics.advanced_season_lines(con, SEASON, SEASON)
+    assert len(lines) == len({line["player_id"] for line in lines})
+    assert all(line["player_name"] and line["teams"] for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("name", "xwoba", "exit_velocity", "hard_hit"),
+    [
+        ("Shohei Ohtani", 0.425, 94.9, 58.7),  # from Savant's leaderboards, as in test_data_savant
+        ("Luis Arraez", 0.303, 86.1, 16.7),
+    ],
+)
+def test_savant_lines_match_savants_leaderboards(con, name, xwoba, exit_velocity, hard_hit):
+    start, end = metrics.season_dates(con, SEASON)
+    for lines in (
+        metrics.savant_season_lines(con, SEASON, SEASON),
+        metrics.savant_lines_by_dates(con, start, end),
+    ):
+        [line] = [r for r in lines if r["player_name"] == name]
+        assert (line["xwoba"], line["average_exit_velocity"]) == (xwoba, exit_velocity)
+        assert line["hard_hit_rate"] == hard_hit
+
+
+def test_ohtani_on_the_xwoba_leaderboard(con):
+    rows = metrics.savant_leaders(con, SEASON, "xwoba")
+    ohtani = next(r for r in rows if r["player_name"] == "Shohei Ohtani")
+    assert (ohtani["value"], ohtani["source"], ohtani["counts_source"]) == (
+        0.425,
+        "savant",
+        "lahman",
+    )
+
+
+@pytest.mark.parametrize("role", ["batter", "pitcher"])
+@pytest.mark.parametrize("league", ["MLB", "AL", "NL"])
+def test_savant_season_and_whole_season_date_leaders_agree(con, role, league):
+    """Every qualified player agrees, apart from batters who qualify only by dates.
+
+    Retrosheet's PA include catcher's interference and Lahman's don't, so a batter one PA short
+    for the season (Addison Barger, 501 of 502) can qualify by dates.
+    """
+    start, end = metrics.season_dates(con, SEASON)
+    season_pa = {
+        line["player_id"]: line["plate_appearances"]
+        for line in metrics.batting_season_lines(con, SEASON, SEASON)
+    }
+    everyone = 10_000
+    for stat in metrics.SAVANT_LEADER_STATS:
+        season = metrics.savant_leaders(con, SEASON, stat, role=role, league=league, limit=everyone)
+        dates = metrics.savant_leaders_by_dates(
+            con, start, end, stat, role=role, league=league, limit=everyone
+        )
+        in_season = {r["player_id"] for r in season}
+        only_by_dates = [r for r in dates if r["player_id"] not in in_season]
+        assert in_season <= {r["player_id"] for r in dates}
+        for r in only_by_dates:
+            assert role == "batter"
+            assert season_pa[r["player_id"]] < r["qualifying_plate_appearances"]
+            assert r["plate_appearances"] >= r["qualifying_plate_appearances"]
+        values = [(r["player_id"], r["value"]) for r in dates if r["player_id"] in in_season]
+        assert [(r["player_id"], r["value"]) for r in season] == values, (stat, league)

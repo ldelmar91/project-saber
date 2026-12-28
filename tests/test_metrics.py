@@ -511,3 +511,218 @@ def test_leaders_refuse_unknown_choices(con, kwargs, message):
     stat = kwargs.pop("stat")
     with pytest.raises(ValueError, match=message):
         metrics.batting_leaders(con, 2025, stat, **kwargs)
+
+
+def advanced(con, player, *, batting=None, pitching=None, season=2025):
+    """FanGraphs rows: batting=(fwar, woba, wrc_plus), pitching=(fwar, fip)."""
+    if batting:
+        fwar, woba, wrc_plus = batting
+        insert(
+            con,
+            "fct_advanced_batting_season",
+            {"season": season, "player_id": player, "fwar": fwar, "woba": woba}
+            | {"wrc_plus": wrc_plus},
+        )
+    if pitching:
+        fwar, fip = pitching
+        insert(
+            con,
+            "fct_advanced_pitching_season",
+            {"season": season, "player_id": player, "fwar": fwar, "fip": fip},
+        )
+
+
+def test_a_two_way_players_fwar_is_batting_plus_pitching(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=600)
+    lahman_pitching(con, 2025, "AAA", 1, "batta001", league="AL", outs_pitched=150)
+    lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", plate_appearances=600)
+    advanced(con, "batta001", batting=(4.04, 0.3812, 151.6), pitching=(1.98, 3.456))
+    advanced(con, "battb001", batting=(5.5, 0.35, 130.0))
+    advanced(con, "pitcp001", pitching=(-0.3, 5.0))  # pitched but no totals row: still listed
+    build_season_tables(con)
+
+    lines = {line["player_name"]: line for line in metrics.advanced_season_lines(con, 2025, 2025)}
+    ann = lines["Ann Batter"]
+    assert (ann["batting_fwar"], ann["pitching_fwar"], ann["fwar"]) == (4.0, 2.0, 6.0)
+    assert (ann["woba"], ann["wrc_plus"], ann["fip"]) == (0.381, 152, 3.46)
+    assert (ann["plate_appearances"], ann["outs_pitched"]) == (600, 150)
+    assert (ann["source"], ann["counts_source"]) == ("fangraphs", "lahman")
+    assert lines["Pat Pitcher"]["woba"] is None
+    assert lines["Pat Pitcher"]["fwar"] == -0.3
+
+    war = metrics.advanced_leaders(con, 2025, "fwar")  # no qualifier
+    assert [(r["player_name"], r["value"]) for r in war] == [
+        ("Ann Batter", 6.0),
+        ("Bo Batter", 5.5),
+        ("Pat Pitcher", -0.3),
+    ]
+    assert {r["source"] for r in war} == {"fangraphs"}
+
+
+def test_fangraphs_rate_leaders_use_the_same_qualifiers(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
+    lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", plate_appearances=501)
+    lahman_pitching(con, 2025, "AAA", 1, "pitcp001", league="AL", outs_pitched=486)
+    lahman_pitching(con, 2025, "BBB", 1, "pitcq001", league="AL", outs_pitched=485)
+    advanced(con, "batta001", batting=(3.0, 0.340, 120.4))
+    advanced(con, "battb001", batting=(4.0, 0.400, 160.0))  # one PA short
+    advanced(con, "pitcp001", pitching=(3.0, 3.50))
+    advanced(con, "pitcq001", pitching=(4.0, 2.00))  # one out short
+    build_season_tables(con)
+
+    for stat, value in (("woba", 0.34), ("wrc_plus", 120)):
+        rows = metrics.advanced_leaders(con, 2025, stat)
+        assert [(r["player_name"], r["value"]) for r in rows] == [("Ann Batter", value)]
+        assert rows[0]["qualifying_plate_appearances"] == 502
+    fip = metrics.advanced_leaders(con, 2025, "fip")
+    assert [(r["player_name"], r["value"], r["qualifying_outs"]) for r in fip] == [
+        ("Pat Pitcher", 3.5, 486)
+    ]
+
+
+def test_fip_leaders_rank_lowest_first_with_ties_at_two_places(con):
+    add_leaders_season(con)
+    for player, fip in (("pitcp001", 3.104), ("pitcq001", 3.096), ("batta001", 2.5)):
+        lahman_pitching(con, 2025, "AAA", 1, player, league="AL", outs_pitched=500)
+        advanced(con, player, pitching=(1.0, fip))
+    build_season_tables(con)
+    fip = metrics.advanced_leaders(con, 2025, "fip", limit=2)
+    assert [(r["rank"], r["value"]) for r in fip] == [(1, 2.5), (2, 3.1), (2, 3.1)]
+
+
+def test_advanced_leaders_refuse_an_unknown_stat(con):
+    with pytest.raises(ValueError, match="unknown stat"):
+        metrics.advanced_leaders(con, 2025, "xwoba")
+
+
+def pitch(con, game_date, *, batter="batta001", pitcher="pitcp001", teams=("AAA", "CCC"), **cols):
+    """One pitch; teams are (batting, fielding). A ball unless cols say otherwise."""
+    row = {"season": game_date.year, "game_id": f"G{game_date:%m%d}", "game_date": game_date}
+    row |= {"batter_id": batter, "pitcher_id": pitcher}
+    row |= {"batting_team_id": teams[0], "fielding_team_id": teams[1], "pitch_result": "ball"}
+    insert(con, "fct_pitches", row | cols)
+
+
+def ball_in_play(con, game_date, exit_velocity, xwoba, *, bunt=False, **kwargs):
+    """A ball in play; exit_velocity None means Statcast didn't track it."""
+    hard = None if exit_velocity is None else int(exit_velocity >= 95)
+    cols = {"pitch_result": "in_play", "exit_velocity": exit_velocity, "is_hard_hit": hard}
+    cols |= {"is_bunt": bunt, "expected_woba_value": xwoba, "expected_woba_denominator": 1}
+    pitch(con, game_date, **cols, **kwargs)
+
+
+def strikeout(con, game_date, **kwargs):
+    cols = {"pitch_result": "strike", "expected_woba_value": 0.0, "expected_woba_denominator": 1}
+    pitch(con, game_date, **cols, **kwargs)
+
+
+def test_savant_formulas_sum_before_dividing(con):
+    add_leaders_season(con)
+    day = date(2025, 5, 1)
+    ball_in_play(con, day, 100.0, 1.2)
+    ball_in_play(con, day, 90.0, 0.3)
+    ball_in_play(con, day, 60.0, 0.1, bunt=True)  # not in exit velocity
+    ball_in_play(con, day, None, 0.5)  # untracked: in hard-hit rate's denominator only
+    strikeout(con, day)
+    pitch(con, day)  # a ball: not a plate appearance's last pitch
+
+    [line] = metrics.savant_season_lines(con, 2025, 2025)
+    assert line["player_name"] == "Ann Batter"
+    assert line["teams"] == "Alphas"
+    assert (line["pitches"], line["balls_in_play"], line["measured_balls_in_play"]) == (6, 4, 2)
+    assert line["xwoba"] == round(2.1 / 5, 3)  # not the average of each pitch's value
+    assert line["average_exit_velocity"] == 95.0
+    assert line["hard_hit_rate"] == 25.0  # 1 of 4 balls in play
+    assert line["source"] == "savant"
+
+    [allowed] = metrics.savant_season_lines(con, 2025, 2025, role="pitcher")
+    assert (allowed["player_name"], allowed["teams"]) == ("Pat Pitcher", "Gammas")
+    assert allowed["xwoba"] == line["xwoba"]
+
+
+def test_savant_lines_by_dates_include_both_end_dates(con):
+    add_leaders_season(con)
+    for day in (1, 2, 3, 4):
+        ball_in_play(con, date(2025, 5, day), 90.0 + day, 0.4)
+    [line] = metrics.savant_lines_by_dates(con, date(2025, 5, 2), date(2025, 5, 3))
+    assert (line["balls_in_play"], line["average_exit_velocity"]) == (2, 92.5)
+
+
+def test_savant_leaders_qualify_on_the_season_totals(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
+    lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", plate_appearances=501)
+    day = date(2025, 5, 1)
+    ball_in_play(con, day, 100.0, 0.6)
+    ball_in_play(con, day, 110.0, 0.9, batter="battb001", teams=("BBB", "CCC"))  # not qualified
+    build_season_tables(con)
+    rows = metrics.savant_leaders(con, 2025, "average_exit_velocity")
+    assert [(r["player_name"], r["value"]) for r in rows] == [("Ann Batter", 100.0)]
+    row = rows[0]
+    assert (row["plate_appearances"], row["qualifying_plate_appearances"]) == (502, 502)
+    assert row["outs_pitched"] is None
+    assert (row["source"], row["counts_source"]) == ("savant", "lahman")
+
+
+def test_savant_pitcher_leaders_rank_lowest_allowed_first(con):
+    add_leaders_season(con)
+    lahman_pitching(con, 2025, "CCC", 1, "pitcp001", league="NL", outs_pitched=486)
+    lahman_pitching(con, 2025, "CCC", 2, "pitcq001", league="NL", outs_pitched=486)
+    day = date(2025, 5, 1)
+    ball_in_play(con, day, 100.0, 0.5)
+    ball_in_play(con, day, 90.0, 0.3, pitcher="pitcq001")
+    build_season_tables(con)
+    rows = metrics.savant_leaders(con, 2025, "xwoba", role="pitcher", league="NL")
+    assert [(r["player_name"], r["value"]) for r in rows] == [
+        ("Quinn Pitcher", 0.3),
+        ("Pat Pitcher", 0.5),
+    ]
+    assert rows[0]["qualifying_outs"] == 486
+    assert metrics.savant_leaders(con, 2025, "xwoba", role="pitcher", league="AL") == []
+
+
+def test_savant_league_leaders_count_only_that_leagues_pitches(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
+    lahman_batting(con, 2025, "CCC", 2, "batta001", league="NL", plate_appearances=502)
+    ball_in_play(con, date(2025, 5, 1), 100.0, 0.6)  # for the Alphas (AL)
+    ball_in_play(con, date(2025, 8, 1), 90.0, 0.4, teams=("CCC", "AAA"))  # for the Gammas (NL)
+    build_season_tables(con)
+    values = {
+        league: [r["value"] for r in metrics.savant_leaders(con, 2025, "xwoba", league=league)]
+        for league in ("MLB", "AL", "NL")
+    }
+    assert values == {"MLB": [0.5], "AL": [0.6], "NL": [0.4]}
+    [both] = metrics.savant_leaders(con, 2025, "xwoba")
+    assert both["teams"] == "Alphas, Gammas"
+
+
+def test_savant_date_leaders_qualify_on_team_games_between_the_dates(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    for day in (1, 2, 3):
+        game_date = date(2025, 5, day)
+        add_game(con, f"AAA2025050{day}0", game_date, "AAA", "BBB", home_won=True)
+        pa = 4 if day < 3 else 1
+        game_batting(con, f"AAA2025050{day}0", game_date, "AAA", plate_appearances=pa)
+        ball_in_play(con, game_date, 100.0, 0.5, teams=("AAA", "BBB"))
+    # 3 team games need 9 PA (3.1 * 3 = 9.3); he has 4 + 4 + 1.
+    [row] = metrics.savant_leaders_by_dates(
+        con, date(2025, 5, 1), date(2025, 5, 3), "hard_hit_rate"
+    )
+    assert (row["value"], row["qualifying_plate_appearances"], row["counts_source"]) == (
+        100.0,
+        9,
+        "retrosheet",
+    )
+    # 2 team games need 6 PA; he has 5.
+    assert metrics.savant_leaders_by_dates(con, date(2025, 5, 2), date(2025, 5, 3), "xwoba") == []
+
+
+def test_savant_metrics_refuse_an_unknown_role(con):
+    with pytest.raises(ValueError, match="unknown role"):
+        metrics.savant_leaders(con, 2025, "xwoba", role="catcher")
+    with pytest.raises(ValueError, match="unknown role"):
+        metrics.savant_season_lines(con, 2025, 2025, role="fielder")

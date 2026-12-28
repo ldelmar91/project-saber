@@ -82,6 +82,8 @@ Season leaderboards read the season totals tables; date-range leaderboards read 
 
 For IP, `value` is outs pitched, so 162.1 innings rank as 487 outs; show the `innings_pitched` column.
 
+The FanGraphs and Savant leaderboards follow the same rules; their sections below say how they differ.
+
 ## Team season lines
 One row per season and team from `fct_team_season_totals`: W, L, Pct, runs, runs allowed and run differential, team batting (AVG, OBP, SLG, OPS, HR, SB) and pitching (IP, ERA, WHIP, K, SV), and errors. Team ERA uses the pitchers' earned runs (design doc §5).
 
@@ -97,6 +99,10 @@ Imported as published, season only. They can't answer a date-range question; the
 
 FanGraphs gives one row per player for the season, so these leaderboards are MLB-wide only (decision 4, approved).
 
+Shown as FanGraphs shows them, and ranked at that precision: fWAR one place (`9.4`), wOBA three (`.418`), wRC+ a whole number (`172`), FIP two (`2.36`). WAR, wOBA and wRC+ rank highest first, FIP lowest first. wOBA and wRC+ qualify on plate appearances, FIP on outs pitched, both from the season totals tables. Rows have `source = 'fangraphs'` and a `counts_source` naming where the plate appearances and outs came from.
+
+Metrics: `advanced_season_line` (one row per season and player: batting, pitching and total fWAR, wOBA, wRC+, FIP) and `advanced_leaders` (`$season`, `$stat`, `$limit`).
+
 ## Savant metrics
 From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_id`). They work for seasons and date ranges, because every pitch has a date. Checked against Savant's leaderboards for every 2025 player (design doc §5).
 
@@ -105,6 +111,14 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 | xwOBA | `sum(expected_woba_value) / sum(expected_woba_denominator)` | Leaves out catcher's interference. Three places. |
 | Average exit velocity | `avg(exit_velocity) filter (where not is_bunt)` | Balls in play only, without bunts. One place, mph. |
 | Hard-hit rate | `sum(is_hard_hit) / count(*) filter (where pitch_result = 'in_play')` | 95 mph or more, over all balls in play, tracked or not. Percent, one place. |
+
+- **Role.** Every Savant metric takes `$role`: `batter` for a batter's own contact (credited to the batting team), `pitcher` for what a pitcher allowed (credited to the fielding team).
+- **Order.** Batters rank highest first; pitchers rank lowest first, because lower is better for what they allowed.
+- **Qualifying** uses the same counts as every other rate stat: plate appearances or outs pitched from the season totals tables for a season, and from the Retrosheet game tables for a date range, never Savant's own counts. A batter just short for the season by Lahman's PA can qualify for the same dates by Retrosheet's, which include catcher's interference (Addison Barger in 2025: 501 and 502).
+- **Leagues.** Savant leaderboards take `MLB`, `AL` or `NL`, like the batting and pitching ones, and count only pitches for that league's teams, because every pitch has a team.
+- Rows have `source = 'savant'`; leaderboards add `counts_source` for the qualifying counts.
+
+Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savant_line_by_dates` (`$start_date`, `$end_date`, `$role`), `savant_leaders` (`$season`) and `savant_leaders_by_dates` (`$start_date`, `$end_date`), each leaderboard with `$role`, `$stat`, `$league` and `$limit`.
 
 ## Decisions for the owner
 1. **Source priority for season totals. Approved Dec 27, 2026** (design doc §4). Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. So:

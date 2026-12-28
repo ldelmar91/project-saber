@@ -711,22 +711,98 @@ def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules
     assert not app.exception
 
 
-def test_clicking_a_row_picks_that_player_and_opens_the_players_tab():
+def test_ticking_a_row_opens_that_player_and_remembers_where_from():
     state = {"leaders_table": {"selection": {"rows": [1], "columns": []}}, "main_tab": "Leaders"}
-    views.open_player(state, "leaders_table", ["aaa", "bbb"])
+    assert views.picked_row(state, "leaders_table") == 1
+    views.show_player(state, "bbb", ("Leaders", "Leaders"))
     assert (state["player"], state["main_tab"]) == ("bbb", "Players")
-    state = {"leaders_table": {"selection": {"rows": [], "columns": []}}, "main_tab": "Leaders"}
-    views.open_player(state, "leaders_table", ["aaa"])  # a click that unselected the row
-    assert state == {
-        "leaders_table": {"selection": {"rows": [], "columns": []}},
-        "main_tab": "Leaders",
-    }
+    assert state["came_from"] == ("Leaders", "Leaders")
+    state["leaders_table"]["selection"]["rows"] = []  # a click that unticked the row
+    assert views.picked_row(state, "leaders_table") is None
 
 
-def test_leaderboards_and_team_tables_can_be_clicked(db_path):
+def test_back_returns_to_the_tab_the_card_was_opened_from():
+    state = {"main_tab": "Players", "came_from": ("Teams", "Chicago Cubs")}
+    views.go_back(state)
+    assert state == {"main_tab": "Teams"}
+    views.go_back(state)  # nothing to go back to
+    assert state == {"main_tab": "Teams"}
+
+
+def test_opening_a_card_or_team_clears_every_tick():
+    # Regression: after a card opened, the tick stayed on its row, and after the stat changed
+    # it sat on another player, because a tick follows the row position.
+    state: dict = {}
+    key = views.table_key(state, "leaders_table", "home_runs", MAY)
+    assert key != views.table_key(state, "leaders_table", "stolen_bases", MAY)
+    assert key != views.table_key(state, "leaders_table", "home_runs", Period(2025))
+    views.show_player(state, "aaa")
+    assert views.table_key(state, "leaders_table", "home_runs", MAY) != key
+    key = views.table_key(state, "standings", "AL", MAY)
+    views.show_team(state, "CHN")
+    assert (state["team"], state["main_tab"]) == ("CHN", "Teams")
+    assert views.table_key(state, "standings", "AL", MAY) != key
+
+
+def test_a_cards_team_buttons_list_its_teams_busiest_first():
+    team_lines = {
+        ("Batting", "Standard"): [
+            {"player_id": "adama001", "team_id": "AAA", "teams": "Alphas", "plate_appearances": 50},
+            {"player_id": "adama001", "team_id": "BBB", "teams": "Betas", "plate_appearances": 300},
+            {"player_id": "other001", "team_id": "CCC", "teams": "Gammas", "plate_appearances": 9},
+        ],
+        ("Pitching", "Standard"): [
+            {"player_id": "adama001", "team_id": "AAA", "teams": "Alphas", "outs_pitched": 3,
+             "games": 1},
+        ],
+    }  # fmt: skip
+    assert views.player_teams(team_lines, "adama001") == [
+        {"team_id": "BBB", "team_name": "Betas"},
+        {"team_id": "AAA", "team_name": "Alphas"},
+    ]
+    assert views.player_teams(team_lines, "nobody01") == []
+    standings = [{"team_id": "AAA", "team_name": "Alphas"}, {"team_id": "BBB", "team_name": None}]
+    assert [views.team_name(standings, t) for t in ("AAA", "BBB", "ZZZ")] == [
+        "Alphas", "BBB", "ZZZ"
+    ]  # fmt: skip
+
+
+def test_tables_say_truthfully_how_to_open_a_player_or_team(db_path):
     app = page("Leaders")
-    assert {"leaders_table", "team_table"} <= {frame.key for frame in app.dataframe}
-    assert any("Click a row" in caption.value for caption in app.caption)
+    keys = {frame.key.split("|")[0] for frame in app.dataframe}
+    assert {"leaders_table", "standings"} <= keys
+    assert any("Tick the box at the left of a row to open that player's card" in c.value
+               for c in app.caption)  # fmt: skip
+    assert any("open that team on the Teams tab" in c.value for c in app.caption)
+    assert not any("Click a row" in c.value for c in app.caption)
+    assert not app.exception
+
+
+def test_the_picker_under_a_table_opens_the_card_and_back_returns(db_path):
+    app = page("Leaders")
+    picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
+    assert picker.label == "Open a player's card"
+    picker.select("batta001").run()
+    assert app.session_state["main_tab"] == "Players"
+    assert app.selectbox(key="player").value == "batta001"
+    assert any("Ann Batter" in text.value for text in app.markdown)
+    picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
+    assert picker.value is None  # emptied for next time
+    app.button(key="card_back").click().run()
+    assert app.session_state["main_tab"] == "Leaders"
+    assert not app.exception
+
+
+def test_teams_waits_for_a_pick_and_a_cards_team_button_opens_it(db_path):
+    app = page("Teams")
+    assert app.selectbox(key="team").value is None  # not the first team alphabetically
+    assert not app.exception
+    app = page("Players")
+    app.selectbox(key="player").select("batta001").run()
+    assert not [b for b in app.button if b.key == "card_back"]  # not opened from a table
+    app.button(key="card_team|AAA").click().run()
+    assert app.session_state["main_tab"] == "Teams"
+    assert app.selectbox(key="team").value == "AAA"
     assert not app.exception
 
 

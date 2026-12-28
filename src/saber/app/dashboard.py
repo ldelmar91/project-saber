@@ -78,10 +78,13 @@ def show_table(
         height="content",
         placeholder="",
     )
-    st.caption(" ".join(part for part in (views.caption(rows), note) if part))
+    st.caption(views.join_caption(views.caption(rows), note))
 
 
 # ---- The period bar -----------------------------------------------------------------------
+
+
+DATE_HELP = "Pick from the calendar, or type the month, day and year in turn."
 
 
 def _sync_dates(source: str) -> None:
@@ -149,6 +152,7 @@ def choose_period() -> Period:
             "Through",
             **limits,
             format="MM/DD/YYYY",
+            help=DATE_HELP,
             key="as_of_box",
             persist_state="page",
             on_change=_sync_dates,
@@ -169,6 +173,7 @@ def choose_period() -> Period:
             "From",
             **limits,
             format="MM/DD/YYYY",
+            help=DATE_HELP,
             key="start_box",
             persist_state="page",
             on_change=_sync_dates,
@@ -178,6 +183,7 @@ def choose_period() -> Period:
             "To",
             **limits,
             format="MM/DD/YYYY",
+            help=DATE_HELP,
             key="end_box",
             persist_state="page",
             on_change=_sync_dates,
@@ -192,10 +198,15 @@ def choose_period() -> Period:
 # ---- Tabs ---------------------------------------------------------------------------------
 
 
+NO_GAMES = "No games were played in this period."
+
+
 def standings_tab(period: Period) -> None:
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
     with division:
         rows = views.add_standings_columns(run("standings", period=period, group_by="division"))
+        if not rows:
+            st.info(NO_GAMES)
         for league_name in ("AL", "NL"):
             for division_name in ("East", "Central", "West"):
                 group = [
@@ -208,6 +219,8 @@ def standings_tab(period: Period) -> None:
                     )
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
+        if not rows:
+            st.info(NO_GAMES)
         for league_name in ("AL", "NL"):
             group = [r for r in rows if r["league"] == league_name]
             if group:
@@ -219,6 +232,9 @@ def standings_tab(period: Period) -> None:
                 )
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
+        if not rows:
+            st.info(NO_GAMES)
+            return
         show_table(rows, hide=("division", "status", "wild_card_games_behind"))
 
 
@@ -270,8 +286,8 @@ def leaders_tab(period: Period) -> None:
         disabled=category == "Advanced",
         help="FanGraphs values are MLB-wide only." if category == "Advanced" else None,
     )
-    limit = top_column.number_input(
-        "Top", min_value=1, max_value=100, value=10, key="leaders_top", persist_state="page"
+    limit = top_column.selectbox(
+        "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
     st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(

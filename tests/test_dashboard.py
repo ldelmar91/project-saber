@@ -47,7 +47,6 @@ def test_each_period_choice_makes_its_period_and_describes_itself():
         "2025 season through Sep 1",
         "May 1 to May 31, 2025",
     ]
-    assert views.clamp(date(2024, 9, 1), FIRST, LAST) == FIRST
 
 
 # ---- Which metric each view calls ---------------------------------------------------------
@@ -281,15 +280,53 @@ def test_standings_rows_get_a_status_and_a_last_10_column():
 
 def test_the_caption_names_every_source_and_who_qualified():
     rows = [
-        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
-        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
-    ]
+        {"stat": "xwoba", "role": "pitcher", "source": "savant", "counts_source": "lahman",
+         "qualifying_plate_appearances": None, "qualifying_outs": 486},
+    ] * 2  # fmt: skip
     assert views.caption(rows) == (
-        "Source: Statcast, via Baseball Savant; PA and outs from Lahman. "
-        "Qualified: 486 outs or more"
+        "Source: Statcast, via Baseball Savant; innings from Lahman. Qualified: 162 IP or more."
     )
-    by_dates = [{"source": "retrosheet", "qualifying_plate_appearances": n} for n in (90, 93)]
-    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game"
+    by_dates = [
+        {"stat": "batting_average", "source": "retrosheet", "qualifying_plate_appearances": n}
+        for n in (90, 93)
+    ]
+    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game."
+
+
+@pytest.mark.parametrize(
+    ("stat", "role", "shown"),
+    [
+        ("home_runs", None, "Source: Lahman."),  # counting stats have no minimum
+        ("pitcher_strikeouts", None, "Source: Lahman."),
+        ("on_base_plus_slugging", None, "Source: Lahman. Qualified: 502 PA or more."),
+        ("earned_run_average", None, "Source: Lahman. Qualified: 162 IP or more."),
+        ("xwoba", "batter", "Source: Lahman. Qualified: 502 PA or more."),
+    ],
+)
+def test_only_rate_stats_show_their_own_minimum(stat, role, shown):
+    # Regression: HR said "Qualified: 502 PA" and pitching fWAR showed both minimums.
+    row = {"stat": stat, "role": role, "source": "lahman"}
+    row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
+    assert views.caption([row]) == shown
+
+
+def test_advanced_captions_name_only_the_minimum_that_applies():
+    row = {"source": "fangraphs", "counts_source": "lahman"}
+    row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
+    assert views.caption([row | {"stat": "pitching_fwar"}]) == (
+        "Source: FanGraphs; PA and innings from Lahman."
+    )
+    assert views.caption([row | {"stat": "fip"}]) == (
+        "Source: FanGraphs; innings from Lahman. Qualified: 162 IP or more."
+    )
+    assert views.innings(163) == "54.1"
+
+
+def test_caption_sentences_each_end_with_a_period():
+    # Regression: "Source: Retrosheet Ties are shown..." had no period between sentences.
+    assert views.join_caption("Source: Retrosheet.", "Ties are shown as ties", "") == (
+        "Source: Retrosheet. Ties are shown as ties."
+    )
 
 
 # ---- The page -----------------------------------------------------------------------------
@@ -400,6 +437,24 @@ def test_choices_survive_while_their_control_is_hidden(db_path):
     app.radio(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="team").value == "BBB"
     assert app.radio(key="team_category").value == "Advanced"
+    assert not app.exception
+
+
+def test_standings_say_when_no_games_were_played(db_path):
+    # Regression: Division and League standings were blank for a period with no games.
+    app = page()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    assert sum("No games were played" in info.value for info in app.info) == 3
+
+
+def test_the_top_box_offers_only_valid_sizes(db_path):
+    # Regression: typing 500 left the box red at 500 while the table kept showing 10.
+    app = page()
+    top = app.selectbox(key="leaders_top")
+    assert (top.value, tuple(top.options)) == (10, ("5", "10", "25", "50", "100"))
+    top.select(25).run()
     assert not app.exception
 
 

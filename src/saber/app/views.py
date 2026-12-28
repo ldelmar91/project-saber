@@ -102,11 +102,6 @@ def make_period(kind: str, season: int, first: date, last: date, start: date, en
     return Period(season, start, end)
 
 
-def clamp(day: date, first: date, last: date) -> date:
-    """Keep a remembered date inside the season, for when the season picker changes."""
-    return min(max(day, first), last)
-
-
 def seasons(con: duckdb.DuckDBPyConnection) -> list[int]:
     """Seasons to offer, latest first; the first one is the default."""
     return metrics.loaded_seasons(con)
@@ -193,6 +188,9 @@ def leaders(
             return metrics.savant_leaders_by_dates(
                 con, start, end, stat, role=role, league=league, limit=limit
             )
+
+
+TOP_CHOICES = (5, 10, 25, 50, 100)  # how many leaders to show; 10 by default
 
 
 def leagues(category: str) -> tuple[str, ...]:
@@ -562,20 +560,65 @@ def _same(rows: Rows, column: str) -> Any:
     return values.pop() if len(values) == 1 else None
 
 
-def caption(rows: Rows) -> str:
-    """A caption naming the rows' sources and, for a leaderboard, who qualified.
+PA_RATE_STATS = {
+    "batting_average",
+    "on_base_percentage",
+    "slugging_percentage",
+    "on_base_plus_slugging",
+    "woba",
+    "wrc_plus",
+}
+OUTS_RATE_STATS = {"earned_run_average", "whip", "fip"}
 
-    Every answer names its source. The qualifying minimum is in the caption when every row
-    shares it; with a date range it can differ by team, so the caption gives the rule.
+
+def qualifier(rows: Rows) -> str | None:
+    """Which minimum a leaderboard's stat needs: "PA", "outs" or None for counting stats.
+
+    Statcast stats are rates for both sides: batters qualify on PA, pitchers on outs.
+    """
+    stat = _same(rows, "stat")
+    if stat in PA_RATE_STATS:
+        return "PA"
+    if stat in OUTS_RATE_STATS:
+        return "outs"
+    if stat in metrics.SAVANT_LEADER_STATS:
+        return "outs" if _same(rows, "role") == "pitcher" else "PA"
+    return None
+
+
+def innings(outs: int) -> str:
+    """Outs as baseball writes innings: 486 is "162", 163 is "54.1"."""
+    whole, rest = divmod(int(outs), 3)
+    return f"{whole}.{rest}" if rest else str(whole)
+
+
+def caption(rows: Rows) -> str:
+    """A caption naming the rows' sources and, for a rate-stat leaderboard, who qualified.
+
+    Every answer names its source. Counting stats (HR, fWAR) have no minimum, so only a rate
+    stat's own minimum is shown: in PA for batters and in innings for pitchers. It's a number
+    when every row shares it; with a date range it can differ by team, so it's the rule.
     """
     text = f"Source: {', '.join(_names(rows, 'source')) or 'none'}"
+    unit = qualifier(rows)
     if counts := _names(rows, "counts_source"):
-        text += f"; PA and outs from {', '.join(counts)}"
-    for column, unit, rule in (
-        ("qualifying_plate_appearances", "PA", "3.1 PA per team game"),
-        ("qualifying_outs", "outs", "3 outs per team game"),
-    ):
-        if any(row.get(column) is not None for row in rows):
-            minimum = _same(rows, column)
-            text += f". Qualified: {minimum} {unit} or more" if minimum else f". Qualified: {rule}"
-    return text
+        counted = {"PA": "PA", "outs": "innings"}.get(unit or "", "PA and innings")
+        text += f"; {counted} from {', '.join(counts)}"
+    if unit == "PA" and any(row.get("qualifying_plate_appearances") for row in rows):
+        minimum = _same(rows, "qualifying_plate_appearances")
+        text += (
+            f". Qualified: {minimum} PA or more" if minimum else ". Qualified: 3.1 PA per team game"
+        )
+    elif unit == "outs" and any(row.get("qualifying_outs") for row in rows):
+        minimum = _same(rows, "qualifying_outs")
+        text += (
+            f". Qualified: {innings(minimum)} IP or more"
+            if minimum
+            else ". Qualified: 1 IP per team game"
+        )
+    return text + "."
+
+
+def join_caption(*parts: str) -> str:
+    """Sentences for one caption, each ending in a period."""
+    return " ".join(part if part.endswith(".") else f"{part}." for part in parts if part)

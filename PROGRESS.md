@@ -9,7 +9,7 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: plan approved; PR 1 of 3 (context library) drafted for review |
+| M4 Agent and context library | 🚧 In progress: plan approved; PR 1 of 3 (context library, #40) in review; PR 2 (SQL guard and tools) built |
 | M5 Golden-set eval and README | — |
 
 ## Session log
@@ -32,10 +32,20 @@ _Updated at the end of every session. Newest session first._
 - Drafts for review: `context/schema.md` (all 19 analytics tables, every column, join rules, which table answers what), `context/examples.md` (11 question → SQL pairs, each checked on 2025) and `context/agent.md` (instructions). `context/README.md` lists every file and its status.
 - `tests/test_context.py`: schema.md documents exactly the `sql/analytics` models; every database column appears in its table's section (data test); every example is one `select` on `analytics` and runs with rows (data test).
 
+- PR 2 (branch `m4-agent-tools`, stacked on PR 1), no new dependency:
+  - `src/saber/agent/sql_guard.py`: `connect_readonly` (read-only, external access off, extension autoload off, 2 GB memory limit, configuration locked) and `run_sql`. It checks one SELECT with DuckDB's parser, walks the parsed query so every table is `analytics.<table>` or the query's own CTE, refuses table functions and DESCRIBE, SHOW and SUMMARIZE, returns at most 200 rows and stops after 10 seconds.
+  - `src/saber/agent/tools.py`: `seasons`, `find_player` (case and accent blind; lists every match), `standings`, `leaders`, `player_lines`, `team_lines`, `player_roles` and `run_sql`, as API tool definitions plus `call_tool`. Each opens its own locked connection; a bad argument gets a message the agent can act on (FanGraphs over dates, an unloaded season, a wrong stat).
+  - Tests: `tests/test_sql_guard.py` (81, every way around the guard we found), `tests/test_agent_tools.py` (52) and a data test that every `examples.md` query passes the guard. 568 tests pass, plus the data tests.
+
+**Notes**
+- DuckDB parses DESCRIBE, SHOW and SUMMARIZE as SELECTs. `SUMMARIZE raw.<table>` would have shown values from a raw table, and `SHOW TABLES` names tables outside analytics, so the guard refuses them by name; a test covers each.
+- `find_player` first matched with LIKE, so `%` acted as a wildcard; it now matches plain text.
+- PR 2 is stacked on PR 1. Merge PR 1 with a merge commit (not squash), or PR 2 needs `main` merged in afterwards, as happened with #36.
+
 **Next**
-1. Owner reviews the three drafts; mark them approved, then merge PR 1.
-2. PR 2: `src/saber/agent/` with the `run_sql` guard, its tests and the seven Tier 1 tools.
-3. PR 3: the loop, the Ask tab, then a few real questions by hand.
+1. Owner reviews the three drafts in #40; mark them approved, then merge it.
+2. Open PR 2 once #40 is merged (or now, based on its branch).
+3. PR 3: add the `anthropic` SDK, the loop, the Ask tab, then a few real questions by hand with the owner's OK.
 
 ### 2026-12-27: dashboard round 3 (before M4)
 Merged as three stacked PRs: #36 (bugs, layout and the stale-server fix), #37 (glossary) and #38 (metrics). #36 was squash-merged, so `main` was merged into the other two branches to clear the conflict that left; a merge commit avoids that for stacked PRs. The stale-server fix came from a separate session (owner approved).

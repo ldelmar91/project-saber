@@ -89,3 +89,12 @@ def test_every_example_runs_and_returns_rows():
             assert con.execute(sql).fetchall(), sql[:60]
     finally:
         con.close()
+
+
+@pytest.mark.data
+def test_every_example_passes_the_agents_sql_guard():
+    from saber.agent.sql_guard import connect_readonly, run_sql
+
+    with connect_readonly(get_settings().db_path) as con:
+        for sql in example_queries():
+            assert run_sql(con, sql).rows, sql[:60]

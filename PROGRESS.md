@@ -9,10 +9,33 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | — |
+| M4 Agent and context library | 🚧 In progress: plan approved; PR 1 of 3 (context library) drafted for review |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-27: M4 plan and context library (PR 1 of 3)
+**Decisions made (owner approved the plan as recommended)**
+1. Add the `anthropic` Python SDK.
+2. Our own small agent loop instead of the SDK's beta tool runner, so every SQL statement is recorded and tool calls are capped (about 8 per question). Design doc §9 and the brief updated.
+3. Claude Sonnet 5.5 at low effort, with the API's refusal fallback on; Haiku 5.5 compared in M5.
+4. Seven Tier 1 tools over the 17 metrics, including a new `find_player` (name to Retrosheet IDs).
+5. `run_sql` guard: separate read-only connection with external access off and configuration locked (closes the `.env` hole from M2's open questions), one `SELECT` on `analytics.*` checked by DuckDB's parser, 200 rows, about 10 seconds.
+6. Context library: `schema.md`, `examples.md` and `agent.md`; prompt order `agent.md`, glossary, metrics, schema, examples, cached.
+7. The chat is an Ask tab in the dashboard, with the SQL in an expandable section.
+8. Memory for the browser session only.
+9. Cost caps per question plus a Console spend limit; key in `.env`.
+10. Fake-client unit tests, guard tests, and a few real questions run by hand with the owner's OK.
+11. Three PRs: context library; SQL guard and tools; loop and Ask tab.
+
+**Done**
+- Drafts for review: `context/schema.md` (all 19 analytics tables, every column, join rules, which table answers what), `context/examples.md` (11 question → SQL pairs, each checked on 2025) and `context/agent.md` (instructions). `context/README.md` lists every file and its status.
+- `tests/test_context.py`: schema.md documents exactly the `sql/analytics` models; every database column appears in its table's section (data test); every example is one `select` on `analytics` and runs with rows (data test).
+
+**Next**
+1. Owner reviews the three drafts; mark them approved, then merge PR 1.
+2. PR 2: `src/saber/agent/` with the `run_sql` guard, its tests and the seven Tier 1 tools.
+3. PR 3: the loop, the Ask tab, then a few real questions by hand.
 
 ### 2026-12-27: dashboard round 3 (before M4)
 Merged as three stacked PRs: #36 (bugs, layout and the stale-server fix), #37 (glossary) and #38 (metrics). #36 was squash-merged, so `main` was merged into the other two branches to clear the conflict that left; a merge commit avoids that for stacked PRs. The stale-server fix came from a separate session (owner approved).

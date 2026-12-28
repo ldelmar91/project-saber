@@ -146,7 +146,7 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `raw` | Faithful copy of source fields, typed but not cleaned. | `raw.retrosheet_batting` |
 | `staging` | Rename to readable snake_case, apply each source's filters, one row per natural key. | `staging.retrosheet_games`, `staging.savant_pitches` |
 | `analytics` | Business-ready facts and dimensions. The **only** schema Tier 2 agent SQL can read. | See the table below. |
-| metrics | Not a schema: parameterized SQL in `sql/metrics/` that takes `:start_date` and `:end_date`, or `:first_season` and `:last_season` when it reads the season tables. | standings, batting leaders, pitching leaders, player season line |
+| metrics | Not a schema: parameterized SQL in `sql/metrics/` that takes `$start_date` and `$end_date`, or `$first_season` and `$last_season` when it reads the season tables. | standings, batting leaders, pitching leaders, player season line |
 
 | Analytics table | One row per | Built from |
 |---|---|---|

@@ -7,12 +7,28 @@ _Updated at the end of every session. Newest session first._
 |---|---|
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
-| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Data done (Dec 15, 2026): all seven validation checks pass. Basic standings and season lines, planned for M2 (design doc §8), have no metric files yet; they are the first step of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: metric definitions approved (Dec 27, 2026) |
+| M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: definitions approved, season lines and standings built (Dec 27, 2026) |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-27: season lines and standings
+**Done**
+- Five metric files in `sql/metrics/`: batting and pitching lines for whole seasons and for date ranges, and standings with games behind, last 10 and streak. `src/saber/metrics.py` runs them and returns one dict per row; every row has a `source` column.
+- Season lines use Lahman for a season it fully covers (a team row for every team Retrosheet has) and otherwise sum Retrosheet's game lines, chosen per season. Standings always read Retrosheet.
+- 15 fixture tests cover the fallback, traded players, rates from summed counts, zero denominators, doubleheaders, ties for the division lead and inclusive dates. 9 data tests check Rafael Devers, Jhoan Duran, the Athletics and the Rays against check 7's Baseball Reference values, and show that every 2025 batter's full-season line from the game tables matches Lahman's apart from the 88 interference PA.
+- The docs said metric parameters look like `:start_date`; DuckDB's notation is `$start_date`, so CLAUDE.md, the design doc and `context/metrics.md` now say that.
+
+**Notes**
+- Team season lines (team batting and pitching totals) aren't built yet. Do them with the leaderboards, which need team games for qualifying anyway.
+- The season-source rule is repeated in the batting and pitching season files. If a third file needs it, consider a small `analytics.season_sources` table (a schema change, so ask first).
+
+**Next (M3)**
+1. Batting and pitching leaderboards, for the season and for date ranges, with qualifying, plus team season lines.
+2. WAR, FIP, wRC+, xwOBA, average exit velocity and hard-hit rate.
+3. The small dashboard. Adding Streamlit needs the owner's approval.
 
 ### 2026-12-27: M3 metric definitions
 **Done**

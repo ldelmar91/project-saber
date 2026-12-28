@@ -33,6 +33,7 @@ players as (
     select
         s.player_id, if($by_team, s.team_id, null) as team_id,
         string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.first_pitch) as teams,
+        string_agg(coalesce(t.bbref_team_id, s.team_id), ', ' order by s.first_pitch) as team_codes,
         sum(s.pitches) as pitches, sum(s.balls_in_play) as balls_in_play,
         sum(s.measured_balls_in_play) as measured_balls_in_play,
         sum(s.exit_velocity_sum) as exit_velocity_sum,
@@ -45,7 +46,7 @@ players as (
 )
 
 select
-    r.player_id, p.player_name, r.team_id, r.teams, $role as role,
+    r.player_id, p.player_name, r.team_id, r.teams, r.team_codes, $role as role,
     r.pitches, r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
     r.expected_woba_denominator,
     round(r.expected_woba_value / nullif(r.expected_woba_denominator, 0), 3) as xwoba,

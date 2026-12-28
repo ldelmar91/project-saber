@@ -3,6 +3,7 @@
 -- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
 -- Params: $start_date, $end_date (inclusive); $role, $stat, $league and $limit as in
 -- savant_leaders.
+-- pitches is every pitch seen (batters) or thrown (pitchers) in the period (decision 12).
 -- Source: Baseball Savant (fct_pitches). Qualifying counts come from the Retrosheet game tables:
 -- batters need plate_appearances >= round(3.1 * team_games), pitchers outs_pitched >=
 -- 3 * team_games, where team_games is the most games any of the player's counted teams played
@@ -51,8 +52,10 @@ pitches as (
 
 stints as (
     select
-        p.player_id, p.team_id, p.season, any_value(t.team_name) as team_name,
+        p.player_id, p.team_id, p.season,
+        any_value(t.team_name) as team_name, any_value(t.bbref_team_id) as team_code,
         min(p.game_date) as first_pitch,
+        count(*) as pitches,
         count(*) filter (where p.pitch_result = 'in_play') as balls_in_play,
         count(p.exit_velocity) filter (where not p.is_bunt) as measured_balls_in_play,
         sum(p.exit_velocity) filter (where not p.is_bunt) as exit_velocity_sum,
@@ -69,6 +72,8 @@ players as (
     select
         player_id,
         string_agg(coalesce(team_name, team_id), ', ' order by first_pitch) as teams,
+        string_agg(coalesce(team_code, team_id), ', ' order by first_pitch) as team_codes,
+        sum(pitches) as pitches,
         sum(balls_in_play) as balls_in_play,
         sum(measured_balls_in_play) as measured_balls_in_play,
         sum(hard_hit_balls) as hard_hit_balls,
@@ -100,7 +105,8 @@ ranked as (
 )
 
 select
-    r.rank, r.player_id, p.player_name, r.teams, $role as role, $stat as stat, r.value,
+    r.rank, r.player_id, p.player_name, r.teams, r.team_codes,
+    $role as role, $stat as stat, r.value,
     if($role = 'batter', r.opportunities, null) as plate_appearances,
     if($role = 'batter', r.qualifying_opportunities, null) as qualifying_plate_appearances,
     if($role = 'pitcher', r.opportunities, null) as outs_pitched,
@@ -110,7 +116,7 @@ select
         (r.opportunities // 3)::varchar || '.' || (r.opportunities % 3)::varchar,
         null
     ) as innings_pitched,
-    r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
+    r.pitches, r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
     r.xwoba, r.average_exit_velocity, r.hard_hit_rate,
     'retrosheet' as counts_source,
     'savant' as source

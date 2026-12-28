@@ -20,6 +20,7 @@ players as (
     select
         s.player_id, s.source,
         string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.team_order) as teams,
+        string_agg(coalesce(t.bbref_team_id, s.team_id), ', ' order by s.team_order) as team_codes,
         max(s.team_games) as team_games,
         sum(s.games) as games, sum(s.plate_appearances) as plate_appearances,
         sum(s.at_bats) as at_bats, sum(s.hits) as hits, sum(s.doubles) as doubles,
@@ -70,7 +71,7 @@ ranked as (
 )
 
 select
-    r.rank, r.player_id, p.player_name, r.teams, $stat as stat, r.value,
+    r.rank, r.player_id, p.player_name, r.teams, r.team_codes, $stat as stat, r.value,
     r.games, r.plate_appearances, r.qualifying_plate_appearances, r.at_bats, r.hits,
     r.home_runs, r.runs_batted_in, r.stolen_bases,
     round(r.batting_average, 3) as batting_average,

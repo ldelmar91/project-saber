@@ -17,7 +17,7 @@ with rates as (
 )
 
 select
-    r.season, r.team_id, t.team_name, r.league, r.division,
+    r.season, r.team_id, t.team_name, t.bbref_team_id as team_code, r.league, r.division,
     r.games, r.wins, r.losses,
     round(r.wins / nullif(r.wins + r.losses, 0), 3) as winning_percentage,
     r.runs, r.runs_allowed, r.runs - r.runs_allowed as run_differential,

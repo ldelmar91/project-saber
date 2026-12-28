@@ -10,6 +10,7 @@ with lines as (
     select
         p.season, p.player_id, if($by_team, p.team_id, null) as team_id, p.source,
         string_agg(coalesce(t.team_name, p.team_id), ', ' order by p.team_order) as teams,
+        string_agg(coalesce(t.bbref_team_id, p.team_id), ', ' order by p.team_order) as team_codes,
         sum(p.games) as games, sum(p.games_started) as games_started, sum(p.wins) as wins,
         sum(p.losses) as losses, sum(p.saves) as saves, sum(p.outs_pitched) as outs_pitched,
         sum(p.hits_allowed) as hits_allowed, sum(p.runs_allowed) as runs_allowed,
@@ -22,7 +23,7 @@ with lines as (
 )
 
 select
-    l.season, l.player_id, p.player_name, l.team_id, l.teams,
+    l.season, l.player_id, p.player_name, l.team_id, l.teams, l.team_codes,
     l.games, l.games_started, l.wins, l.losses, l.saves, l.outs_pitched,
     (l.outs_pitched // 3)::varchar || '.' || (l.outs_pitched % 3)::varchar as innings_pitched,
     l.hits_allowed, l.runs_allowed, l.earned_runs, l.home_runs_allowed, l.walks_allowed,

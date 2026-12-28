@@ -5,6 +5,8 @@
 -- game dates); $group_by ('division', 'league' or 'mlb'), which sets who games_behind is
 -- measured from and the row order.
 -- Source: Retrosheet's team game lines, for full seasons too (context/metrics.md, decision 1).
+-- Runs scored and allowed are summed over the same games as W and L (decision 9); team_code is
+-- dim_teams.bbref_team_id, shown beside team_name (decision 10).
 -- games_behind is 0 for a group leader, which displays as "-". Last 10 and streak count back
 -- from the team's last game in the range, ordered by date and then game number, so the second
 -- game of a doubleheader comes last.
@@ -17,7 +19,7 @@
 -- last wild-card spot. No tiebreakers are applied.
 with team_games as (
     select
-        tg.season, tg.team_id, tg.wins, tg.losses,
+        tg.season, tg.team_id, tg.wins, tg.losses, tg.runs, tg.runs_allowed,
         case when tg.wins > 0 then 'W' when tg.losses > 0 then 'L' else 'T' end as result,
         row_number() over (
             partition by tg.team_id order by tg.game_date desc, g.game_number desc
@@ -31,6 +33,7 @@ records as (
     select
         season, team_id,
         sum(wins) as wins, sum(losses) as losses,
+        sum(runs) as runs_scored, sum(runs_allowed) as runs_allowed,
         sum(wins) filter (where games_ago <= 10) as last_10_wins,
         sum(losses) filter (where games_ago <= 10) as last_10_losses,
         any_value(result) filter (where games_ago = 1) as last_result
@@ -50,8 +53,9 @@ streaks as (
 
 standings as (
     select
-        r.team_id, t.team_name, t.league, t.division,
+        r.team_id, t.team_name, t.bbref_team_id as team_code, t.league, t.division,
         r.wins, r.losses, r.wins - r.losses as margin,
+        r.runs_scored, r.runs_allowed,
         r.wins / nullif(r.wins + r.losses, 0) as pct,
         r.last_10_wins, r.last_10_losses,
         r.last_result || s.streak_length::varchar as streak,
@@ -120,8 +124,9 @@ wild_card as (
 )
 
 select
-    d.team_id, d.team_name, d.league, d.division,
+    d.team_id, d.team_name, d.team_code, d.league, d.division,
     d.wins, d.losses,
+    d.runs_scored, d.runs_allowed, d.runs_scored - d.runs_allowed as run_differential,
     round(d.pct, 3) as winning_percentage,
     (
         case $group_by

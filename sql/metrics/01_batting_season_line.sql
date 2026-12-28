@@ -9,6 +9,7 @@ with lines as (
     select
         b.season, b.player_id, if($by_team, b.team_id, null) as team_id, b.source,
         string_agg(coalesce(t.team_name, b.team_id), ', ' order by b.team_order) as teams,
+        string_agg(coalesce(t.bbref_team_id, b.team_id), ', ' order by b.team_order) as team_codes,
         sum(b.games) as games, sum(b.plate_appearances) as plate_appearances,
         sum(b.at_bats) as at_bats, sum(b.runs) as runs, sum(b.hits) as hits,
         sum(b.doubles) as doubles, sum(b.triples) as triples, sum(b.home_runs) as home_runs,
@@ -33,7 +34,7 @@ rates as (
 )
 
 select
-    r.season, r.player_id, p.player_name, r.team_id, r.teams,
+    r.season, r.player_id, p.player_name, r.team_id, r.teams, r.team_codes,
     r.games, r.plate_appearances, r.at_bats, r.runs, r.hits, r.doubles, r.triples, r.home_runs,
     r.runs_batted_in, r.stolen_bases, r.caught_stealing, r.walks, r.strikeouts,
     round(r.batting_average, 3) as batting_average,

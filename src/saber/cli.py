@@ -6,6 +6,7 @@ Run `uv run saber --help` to see commands.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -142,6 +143,22 @@ def cmd_size(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    db_path = get_settings().db_path
+    if not db_path.exists():
+        print(f"error: {db_path} does not exist. Run `saber load` first", file=sys.stderr)
+        return 1
+    app = Path(__file__).parent / "app" / "dashboard.py"
+    command = [sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(args.port)]
+    if args.no_browser:
+        command += ["--server.headless", "true"]
+    print(f"Starting the dashboard at http://localhost:{args.port} (Ctrl+C to stop)")
+    try:
+        return subprocess.run(command, check=False).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
 def _valid_range(args: argparse.Namespace) -> bool:
     if SEASON_START <= args.start <= args.end <= SEASON_END:
         return True
@@ -217,6 +234,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     size.add_argument("--season", type=int, default=SEASON, help=f"default: {SEASON}")
     size.set_defaults(func=cmd_size)
+    board = sub.add_parser("dashboard", help="open the standings and leaders dashboard")
+    board.add_argument("--port", type=int, default=8501, help="default: 8501")
+    board.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    board.set_defaults(func=cmd_dashboard)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

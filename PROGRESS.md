@@ -8,14 +8,14 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | Done once the dashboard tweaks PR merges: every Tier 1 metric and the Streamlit dashboard (PR #32, Dec 27, 2026) |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33 |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
 
 ### 2026-12-27: dashboard tweaks
-PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`.
+PR #32 (the first dashboard) and PR #33 (these tweaks) are merged. M3 is done.
 
 **Done**
 - Metrics (definitions approved as decisions 5 to 8 in `context/metrics.md`):
@@ -47,9 +47,9 @@ PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`.
 - A Teams tab between Leaders and Players: pick a team, Batting or Pitching, then a stat type, and see every player who appeared for that team in the period. Traded players' Advanced values cover every team, with a note.
 - FanGraphs stays season only: its values are published season totals and can't be cut by date.
 
-**Next**
-1. Owner review, then a PR for the tweaks. M3 is done when it merges.
-2. M4: the agent and context library.
+**Next (M4)**
+1. The agent and context library (design doc, M4). The chat goes in `src/saber/app/` beside the dashboard.
+2. Later, if wanted: bookmarkable dashboard URLs and team abbreviations.
 
 ### 2026-12-27: dashboard
 **Done**

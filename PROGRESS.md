@@ -14,6 +14,22 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-27: one source flag per season
+**Done**
+- Added `analytics.season_sources`: one row per season with `lahman_complete` and `season_totals_source`. Lahman is complete when it has every team in Retrosheet's season, each with at least as many games, so a missing team or a partial release switches the season to Retrosheet. 2025: complete, 30 teams and 4,860 team games in both.
+- The batting and pitching season lines now read the flag instead of each deciding for itself. Three new fixture tests cover a complete season, a partial release, and seasons only one source has.
+
+**Decisions made**
+- The owner asked for one flag per season, never per stat or per table (design doc §7, decision 12).
+
+**Open questions**
+- Three combined totals tables (batting and pitching by season, player and team, and team totals), filled from whichever source the flag names, would save each season metric from rebuilding Retrosheet totals itself. Explained to the owner; not decided.
+
+**Next (M3)**
+1. Decide on the totals tables, then build the batting and pitching leaderboards, for the season and for date ranges, with qualifying, plus team season lines.
+2. WAR, FIP, wRC+, xwOBA, average exit velocity and hard-hit rate.
+3. The small dashboard. Adding Streamlit needs the owner's approval.
+
 ### 2026-12-27: season lines and standings
 **Done**
 - Five metric files in `sql/metrics/`: batting and pitching lines for whole seasons and for date ranges, and standings with games behind, last 10 and streak. `src/saber/metrics.py` runs them and returns one dict per row; every row has a `source` column.

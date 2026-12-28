@@ -1,30 +1,15 @@
 -- metrics.pitching_season_line: each player's pitching line for whole seasons.
 -- Grain: one row per season and player, or per season, player and team when $by_team is true.
 -- Params: $first_season, $last_season, $by_team.
--- Source: Lahman's season tables for a season Lahman fully covers (a team row for every team
--- Retrosheet has), otherwise the Retrosheet game tables (context/metrics.md, decision 1). The
--- choice is per season, never per player, and the source column names it.
+-- Source: whichever analytics.season_sources names for the season: Lahman's season tables
+-- when Lahman is complete, otherwise the Retrosheet game tables (context/metrics.md,
+-- decision 1). The source column names it.
 -- innings_pitched is for display only (487 outs show as 162.1); rank by outs_pitched.
 -- Rates come from summed counts, and are null when no outs were recorded.
-with team_counts as (
-    select season, count(*) as lahman_teams, 0 as retrosheet_teams
-    from analytics.fct_team_season
+with season_sources as (
+    select season, season_totals_source as source
+    from analytics.season_sources
     where season between $first_season and $last_season
-    group by season
-    union all
-    select season, 0, count(distinct team_id)
-    from analytics.fct_team_game
-    where season between $first_season and $last_season
-    group by season
-),
-
-season_sources as (
-    select
-        season,
-        if(sum(lahman_teams) > 0 and sum(lahman_teams) >= sum(retrosheet_teams),
-            'lahman', 'retrosheet') as source
-    from team_counts
-    group by season
 ),
 
 lahman_stints as (

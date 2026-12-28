@@ -43,6 +43,7 @@ KEYS = {
     "analytics.fct_plays": "game_id, play_number",
     "analytics.fct_pitches": "game_id, at_bat_number, pitch_number",
     "analytics.source_coverage": "season, source",
+    "analytics.season_sources": "season",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
     "staging.mlb_teams": 30,

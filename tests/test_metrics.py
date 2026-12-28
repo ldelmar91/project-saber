@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from saber import metrics
+from saber.config import SQL_DIR
 from saber.db import connect, create_raw_tables
 from saber.transform import run_transforms
 
@@ -31,7 +32,20 @@ def insert(con, table, *rows):
         con.execute(f"insert into analytics.{table} ({names}) values ({marks})", list(row.values()))
 
 
-def add_team(con, season, team_id, name, league="AL", division="East", *, lahman=True):
+def build_season_sources(con):
+    """Rebuild the per-season source flag from the rows a test inserted."""
+    con.execute((SQL_DIR / "analytics" / "16_season_sources.sql").read_text(encoding="utf-8"))
+
+
+def source_of(con, season):
+    build_season_sources(con)
+    query = "select season_totals_source from analytics.season_sources where season = ?"
+    return con.execute(query, [season]).fetchone()[0]
+
+
+def add_team(
+    con, season, team_id, name, league="AL", division="East", *, lahman=True, lahman_games=162
+):
     insert(
         con,
         "dim_teams",
@@ -39,7 +53,11 @@ def add_team(con, season, team_id, name, league="AL", division="East", *, lahman
         | {"division": division},
     )
     if lahman:
-        insert(con, "fct_team_season", {"season": season, "team_id": team_id})
+        insert(
+            con,
+            "fct_team_season",
+            {"season": season, "team_id": team_id, "games": lahman_games},
+        )
 
 
 def add_game(con, game_id, game_date, home, away, home_won, game_number=0):
@@ -93,6 +111,7 @@ def test_traded_batter_rolls_up_across_stints_in_stint_order(con):
     lahman_batting(con, 2025, "BBB", 1, at_bats=10, hits=5)  # .500
     lahman_batting(con, 2025, "AAA", 2, at_bats=30, hits=6)  # .200
 
+    build_season_sources(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["teams"] == "Betas, Alphas"
     assert line["games"] == 2
@@ -121,6 +140,7 @@ def test_batting_rates_follow_the_definitions(con):
         hit_by_pitch=1,
         sacrifice_flies=1,
     )
+    build_season_sources(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["on_base_percentage"] == round(7 / 14, 3)
     assert line["slugging_percentage"] == round(10 / 10, 3)  # TB = 4 + 1 + 2 + 3
@@ -130,6 +150,7 @@ def test_batting_rates_follow_the_definitions(con):
 def test_rates_with_a_zero_denominator_are_null_not_zero(con):
     add_team(con, 2025, "AAA", "Alphas")
     lahman_batting(con, 2025, "AAA", 1, plate_appearances=0, at_bats=0, hits=0, walks=0)
+    build_season_sources(con)
     [line] = metrics.batting_season_lines(con, 2025, 2025)
     assert line["batting_average"] is None
     assert line["on_base_plus_slugging"] is None
@@ -155,6 +176,7 @@ def test_season_without_lahman_falls_back_to_retrosheet_game_lines(con):
         walks=0,
     )
 
+    build_season_sources(con)
     [line] = metrics.batting_season_lines(con, 2026, 2026)
     assert line["source"] == "retrosheet"
     assert line["games"] == 2
@@ -169,6 +191,7 @@ def test_season_lahman_only_partly_covers_uses_retrosheet_for_everyone(con):
     lahman_batting(con, 2026, "AAA", 1, at_bats=99)
     game_batting(con, "AAA202604010", date(2026, 4, 1), "AAA")
 
+    build_season_sources(con)
     [line] = metrics.batting_season_lines(con, 2026, 2026)
     assert (line["source"], line["at_bats"]) == ("retrosheet", 4)
 
@@ -181,6 +204,7 @@ def test_each_season_picks_its_own_source(con):
     add_game(con, "AAA202604010", date(2026, 4, 1), "AAA", "BBB", home_won=True)
     game_batting(con, "AAA202604010", date(2026, 4, 1), "AAA")
 
+    build_season_sources(con)
     lines = metrics.batting_season_lines(con, 2025, 2026)
     assert [(line["season"], line["source"]) for line in lines] == [
         (2025, "lahman"),
@@ -203,6 +227,7 @@ def test_pitching_lines_show_innings_and_rate_by_outs(con):
     row = {"season": 2025, "player_id": "pitcp001", "team_id": "AAA", "stint": 1, "games": 30}
     insert(con, "fct_pitching_season", row | PITCHING | {"outs_pitched": 487, "earned_runs": 50})
 
+    build_season_sources(con)
     [line] = metrics.pitching_season_lines(con, 2025, 2025)
     assert line["innings_pitched"] == "162.1"
     assert line["earned_run_average"] == round(27 * 50 / 487, 2)
@@ -270,3 +295,28 @@ def test_season_dates_and_latest_season_come_from_loaded_games(con):
     add_game(con, "AAA202509280", date(2025, 9, 28), "AAA", "BBB", home_won=True)
     assert metrics.latest_season(con) == 2025
     assert metrics.season_dates(con, 2025) == (date(2025, 4, 1), date(2025, 9, 28))
+
+
+def test_lahman_is_complete_when_it_has_every_team_and_game(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    assert source_of(con, 2025) == "lahman"
+
+
+def test_a_partial_lahman_release_is_not_complete(con):
+    add_team(con, 2026, "AAA", "Alphas", lahman_games=1)
+    add_team(con, 2026, "BBB", "Betas", lahman_games=1)
+    add_game(con, "AAA202604010", date(2026, 4, 1), "AAA", "BBB", home_won=True)
+    add_game(con, "AAA202604020", date(2026, 4, 2), "AAA", "BBB", home_won=True)
+    assert source_of(con, 2026) == "retrosheet"
+
+
+def test_a_season_only_lahman_has_uses_lahman_and_one_only_retrosheet_has_does_not(con):
+    add_team(con, 2024, "AAA", "Alphas")
+    add_team(con, 2026, "AAA", "Alphas", lahman=False)
+    add_team(con, 2026, "BBB", "Betas", lahman=False)
+    add_game(con, "AAA202604010", date(2026, 4, 1), "AAA", "BBB", home_won=True)
+    assert (source_of(con, 2024), source_of(con, 2026)) == ("lahman", "retrosheet")
+    flags = con.execute("select season, lahman_complete from analytics.season_sources").fetchall()
+    assert flags == [(2024, True), (2026, False)]

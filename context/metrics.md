@@ -41,7 +41,7 @@ One row per team, grouped by league and division. Source: Retrosheet's `fct_team
 Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders sort correctly. The division leader has the best Pct; with equal Pct, both show `-`. Tiebreakers for playoff seeding are out of scope.
 
 ## Season lines
-One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`, or sum the game tables for a season Lahman doesn't cover yet (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
+One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`, or sum the game tables when `analytics.season_sources` says Lahman isn't complete for the season (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
 
 **Batting:** G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS.
 **Pitching:** G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP.
@@ -94,7 +94,7 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 ## Decisions for the owner
 1. **Source priority for season totals. Approved Dec 27, 2026** (design doc §4). Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. So:
    - **Standings always come from Retrosheet**, for full seasons too. Last 10, streak and "as of" dates need it anyway, and check 1 shows its records match Lahman's for all 30 teams in 2025.
-   - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. "Fully covers" means Lahman has all 30 teams for the season and checks 1–2 pass. Otherwise that season's totals are summed from the Retrosheet game tables.
+   - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. One flag per season decides it: `analytics.season_sources.lahman_complete` is true when Lahman has every team in Retrosheet's season, each with at least as many games. A missing team or a partial release makes it false, and that season's totals are then summed from the Retrosheet game tables. Every season-total metric reads `season_totals_source` from that table instead of deciding for itself.
    - **The choice is made per season, never per player or per stat**, so one answer never mixes sources. The answer names the source it used.
    - **Not covered by the fallback:** fielding, and the team and player tables (`dim_teams`, `dim_players`), which come from Lahman today. A season with no Lahman release would need them built from Retrosheet and the Chadwick Register. That is a separate schema change, for when a 2026 season is loaded.
    - Retrosheet isn't live either: it publishes after the season ends. Stats during a season in progress would need the MLB Stats API, which stays out until live data is needed.

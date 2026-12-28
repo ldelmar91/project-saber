@@ -14,8 +14,8 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
-### UX review build: drill paths, periods, layout (PRs #44, #45, #46)
-Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), each on its own branch and stacked: #44 `drill-paths` on `main`, #45 `periods-qualifiers` on #44, #46 `layout-and-chat` on #45. Each was checked in the browser on the 2025 data.
+### 2026-12-27: UX review build: drill paths, periods, layout (PRs #44, #45, #46)
+Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), stacked, each checked in the browser on the 2025 data. The owner merged all three; #46 was squash-merged.
 
 **Decisions made (owner, this session)**
 1. First half / Second half split at the All-Star break found in the schedule: the longest July gap in the loaded games (`metrics.all_star_break`; 2025 gives Jul 13 / Jul 18). The data doesn't mark the break.
@@ -34,9 +34,13 @@ Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignore
 - Plan's "Not today": standings wording for W and L in the glossary, theme contrast, #15 for the agent tuning pass, #18 (and the Skubal row in batters' fWAR), Website-later items.
 
 **Next**
-1. Owner reviews #44, #45, #46; merge in that order with merge commits, retargeting each to `main`.
+1. Owner uses the new layout and the Ask tab, including a live question to see the question echo and spinner.
 2. Owner approves standings wording for W and L in `context/glossary.md` (finding #10).
-3. The M4 tuning pass (adds #15), then M5.
+3. The M4 tuning pass on `context/agent.md`, `examples.md` and the tools (adds #15), then M5.
+
+**Open questions**
+- Should `context/metrics.md` describe `team_qualifiers`? (Context change; needs approval.)
+- Ask now opens first. Keep it, or open on Explore until the chat is tuned?
 
 ### 2026-12-28: M4 live check and dashboard launcher skill
 **Done**

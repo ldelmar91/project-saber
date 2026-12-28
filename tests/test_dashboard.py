@@ -1,13 +1,16 @@
 """Tests for the dashboard: which metric each view calls, how rows are shown, and the page."""
 
+import os
+import subprocess
 from datetime import date
 from pathlib import Path
 
 import pytest
+from streamlit import file_util
 from streamlit.testing.v1 import AppTest
 from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
 
-from saber import metrics
+from saber import cli, metrics
 from saber.app import views
 from saber.app.views import Period
 from saber.db import connect, create_raw_tables
@@ -373,3 +376,26 @@ def test_advanced_stats_say_they_are_season_only(db_path):
 def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
     monkeypatch.setenv("SABER_DB_PATH", str(tmp_path / "missing.duckdb"))
     assert "saber load" in page().error[0].value
+
+
+# ---- Code changes reach a running server ----------------------------------------------------
+
+
+def test_the_server_reloads_saber_modules_that_change(db_path, monkeypatch):
+    # Regression: Streamlit reloads only modules in the page's folder or on PYTHONPATH, so a
+    # server started before a change to saber.metrics kept the old module, and the new page
+    # failed with "standings() got an unexpected keyword argument 'group_by'".
+    started = {}
+
+    def fake_run(command, check, env):
+        started.update(command=command, env=env)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setenv("PYTHONPATH", "elsewhere")
+    assert cli.main(["dashboard", "--no-browser", "--port", "8599"]) == 0
+    pythonpath = started["env"]["PYTHONPATH"]
+    assert pythonpath.split(os.pathsep)[-1] == "elsewhere"  # the user's own path is kept
+    monkeypatch.setenv("PYTHONPATH", pythonpath)  # what the server sees
+    for module in (metrics, views, cli):
+        assert file_util.file_in_pythonpath(module.__file__), module.__name__

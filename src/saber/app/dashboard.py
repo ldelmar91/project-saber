@@ -11,11 +11,17 @@ from typing import Any
 import duckdb
 import streamlit as st
 
-from saber.app import views
-from saber.app.views import CATEGORIES, PERIOD_KINDS, SIDES, Period
-from saber.config import get_settings
-from saber.metrics import Rows
+from saber.app import reload
 
+# Before the other saber imports: a running server must not mix old and new saber modules.
+CODE_VERSION = reload.forget_changed_modules()
+
+from saber.app import views  # noqa: E402
+from saber.app.views import CATEGORIES, PERIOD_KINDS, SIDES, Period  # noqa: E402
+from saber.config import get_settings  # noqa: E402
+from saber.metrics import Rows  # noqa: E402
+
+reload.stamp_modules(CODE_VERSION)
 DB_PATH = get_settings().db_path
 WIDE_COLUMNS = {"player_name", "team_name", "teams"}
 PINNED_COLUMNS = {"rank", "player_name", "team_name"}  # stay in view on a narrow screen
@@ -27,15 +33,18 @@ def db_version() -> float:
 
 
 @st.cache_data(show_spinner=False)
-def _run(view: str, version: float, **kwargs: Any) -> Any:
+def _run(view: str, versions: tuple[float, float], **kwargs: Any) -> Any:
     with views.connect_read_only(DB_PATH) as con:
         return getattr(views, view)(con, **kwargs)
 
 
 def run(view: str, **kwargs: Any) -> Any:
-    """Call a saber.app.views function on a short read-only connection; stop the page on errors."""
+    """Call a saber.app.views function on a short read-only connection; stop the page on errors.
+
+    Results are cached until the database or the saber code changes.
+    """
     try:
-        return _run(view, db_version(), **kwargs)
+        return _run(view, (db_version(), CODE_VERSION), **kwargs)
     except FileNotFoundError as exc:
         st.error(str(exc))
     except duckdb.IOException as exc:

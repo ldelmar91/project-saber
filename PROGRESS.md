@@ -9,10 +9,38 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Next, before M5: calculated advanced stats, then a WAR study |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: replan, calculated advanced stats before M5
+**Decisions made (owner)**
+1. Saber calculates wOBA, wRC+ and FIP from Retrosheet with FanGraphs' formulas, the same way for full seasons and date ranges. FanGraphs' published values become the check. Reason: advanced stats were the only ones that couldn't be viewed over dates.
+2. Add ISO, BABIP, BB%, K%, BB/K and WPA to the advanced stats, calculated the same way.
+3. WAR stays FanGraphs' season value for now. Once the other stats are proven, study why our WAR differs and refine it before deciding whether to build it.
+4. All of this comes before M5.
+
+Rejected: keeping advanced stats season-only; building WAR now; waiting until after M5; published values for seasons with ours for dates; fetching FanGraphs' own date ranges (about 16 requests per range); Savant's win-expectancy column for WPA (no closer to FanGraphs, and a second source).
+
+**Done**
+- Research and planning docs only. Throwaway scripts compared the formulas with FanGraphs for 2025 (100+ PA or 20+ IP):
+  - Largest gaps: wOBA 0.0002, wRC+ 1.2, FIP 0.00; ISO, BABIP, BB%, K% and BB/K under 0.001.
+  - wOBA, wRC+ and FIP for July 2025 were as close, checked on FanGraphs' top 100 batters and pitchers by WAR only.
+  - WPA from our own win-expectancy table: 0.12 wins off on average and 0.98 at most for batters, 0.09 and 0.85 for pitchers. Crediting steals and other running plays to the runner nearly halved the batters' average gap.
+- The brief's non-goal "our own run-expectancy models" is gone, because WPA needs one.
+
+**Next**
+1. PR 1: constants, park factors, then wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K for seasons and dates, with tests, dashboard, agent and context.
+2. PR 2: the win-expectancy table and WPA.
+3. WAR study (design doc §12.17): find the causes of the largest pitching misses, and which batting parts Retrosheet or Statcast can supply.
+4. M5.
+5. Discuss splits (such as against left-handers, or home and away): what to offer, and where it fits in this order.
+
+**Open questions**
+- Can we calculate WAR closely enough (design doc §12.17)? How close should WPA get (§12.18)?
+- Which of the new stats should pitchers get? BB%, K%, BABIP and WPA apply to both sides.
+- The other open questions in the entries below still stand, except wRC+ and wOBA over dates, which is decided.
 
 ### 2026-12-28: Saved chat history in the Ask tab
 The owner asked to be able to return to older chats. Discovery first: the owner took all nine recommendations.

@@ -16,7 +16,7 @@ from typing import Any
 
 import duckdb
 
-from saber import metrics
+from saber import glossary, metrics
 from saber.db import connect
 from saber.metrics import Rows
 
@@ -475,6 +475,7 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "winning_percentage": ("Pct", THREE_PLACES),
     "games_behind": ("GB", GAMES_BEHIND),
     "wild_card_games_behind": ("WCGB", PLUS_GAMES),
+    "runs_scored": ("RS", None),
     "run_differential": ("Diff", None),
     "last_10": ("L10", None),
     "streak": ("Streak", None),
@@ -511,6 +512,8 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
 PICKER_LABELS = {"fwar": "fWAR (total)", "pitcher_strikeouts": "SO (strikeouts)"}
 # One side's own fWAR is just "fWAR" inside that side's table.
 SIDE_HEADERS = {"batting_fwar": "fWAR", "pitching_fwar": "fWAR"}
+# A team's runs allowed are "RA" in the standings, beside RS.
+STANDINGS_HEADERS = {"runs_allowed": "RA"}
 
 NAMES = ("rank", "status", "player_name", "team_name", "teams")
 STATCAST = (
@@ -551,7 +554,8 @@ LAYOUTS: dict[tuple[str, str, str], tuple[str, ...]] = {
 }  # fmt: skip
 STANDINGS_LAYOUT = (
     "league", "division", "wins", "losses", "winning_percentage", "games_behind",
-    "wild_card_games_behind", "runs", "runs_allowed", "run_differential", "last_10", "streak",
+    "wild_card_games_behind", "runs_scored", "runs_allowed", "run_differential", "last_10",
+    "streak",
 )  # fmt: skip
 LOWER_IS_BETTER = {"earned_run_average", "whip", "fip"}
 SOURCE_NAMES = {
@@ -590,13 +594,13 @@ def columns(
     stat: str | None = None,
     hide: tuple[str, ...] = (),
     *,
-    side_headers: bool = False,
+    headers: dict[str, str] | None = None,
 ) -> list[Column]:
     """The columns to show: names, then the ranked stat, then the layout's columns in order.
 
     A column is left out when it's hidden or empty in every row. The ranked stat's header
-    says which way it's ranked: ▼ highest first, ▲ lowest first. With `side_headers`, a
-    side's own fWAR column is headed just "fWAR".
+    says which way it's ranked: ▼ highest first, ▲ lowest first. `headers` renames columns
+    for one kind of table, such as SIDE_HEADERS.
     """
     if not rows:
         return []
@@ -609,12 +613,49 @@ def columns(
     shown = []
     for name in names:
         header, number_format = COLUMNS.get(name, (name.replace("_", " ").capitalize(), None))
-        if side_headers:
-            header = SIDE_HEADERS.get(name, header)
+        header = (headers or {}).get(name, header)
         if name == stat:
             header += " ▲" if lower_is_better(stat, _same(rows, "role")) else " ▼"
         shown.append(Column(name, header, number_format))
     return shown
+
+
+def column_help(name: str) -> str | None:
+    """A column header's tooltip, from context/glossary.md."""
+    entry = glossary.by_key().get(name)
+    return entry.tooltip() if entry else None
+
+
+def stat_help(label: str) -> str | None:
+    """A headline number's tooltip, found by the label the card shows (fWAR, OPS, Batting fWAR)."""
+    for name, (header, _) in COLUMNS.items():
+        if label in (header, PICKER_LABELS.get(name)) or label.endswith(f" {header}"):
+            return column_help(name)
+    return None
+
+
+def _describe(entry: glossary.Entry) -> str:
+    """One markdown line for an entry: label, full name, meaning, benchmark and source."""
+    text = f"**{entry.label}** ({entry.name}): {entry.means}"
+    if entry.good:
+        text += f" *Good:* {entry.good}"
+    return f"- {text} *Source:* {entry.source}."
+
+
+def explanations(keys: list[str]) -> str:
+    """Markdown explaining the stats among `keys`, each entry once, in the order given."""
+    found = glossary.by_key()
+    entries = dict.fromkeys(found[key] for key in keys if key in found)
+    return "\n".join(_describe(entry) for entry in entries)
+
+
+def glossary_sections() -> list[tuple[str, str]]:
+    """(group, markdown) for the Glossary tab, leaving out terms only the agent uses."""
+    sections: dict[str, list[str]] = {}
+    for entry in glossary.entries():
+        if not entry.agent_only:
+            sections.setdefault(entry.group, []).append(_describe(entry))
+    return [(group, "\n".join(lines)) for group, lines in sections.items()]
 
 
 def format_value(value: Any, number_format: str | None) -> Any:

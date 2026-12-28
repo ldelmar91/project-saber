@@ -281,7 +281,7 @@ def test_a_leaderboard_puts_its_stat_right_after_the_names_and_marks_its_directi
 def test_a_sides_own_fwar_is_headed_fwar_in_its_table():
     row = {"player_name": "Ann", "batting_fwar": 3.0, "wrc_plus": 140}
     layout = views.LAYOUTS["lines", "Batting", "Advanced"]
-    assert [c.header for c in views.columns([row], layout, side_headers=True)] == [
+    assert [c.header for c in views.columns([row], layout, headers=views.SIDE_HEADERS)] == [
         "Player", "fWAR", "wRC+"
     ]  # fmt: skip
 
@@ -576,3 +576,30 @@ def test_advanced_stats_say_they_are_season_only(db_path):
 def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
     monkeypatch.setenv("SABER_DB_PATH", str(tmp_path / "missing.duckdb"))
     assert "saber load" in page().error[0].value
+
+
+# ---- Glossary -----------------------------------------------------------------------------
+
+
+def test_column_tooltips_and_headline_tooltips_come_from_the_glossary():
+    assert views.column_help("wrc_plus").startswith("**Weighted runs created plus**")
+    assert "Better: lower." in views.column_help("earned_run_average")
+    assert views.column_help("player_name") is None
+    assert views.stat_help("OPS") == views.column_help("on_base_plus_slugging")
+    assert views.stat_help("Batting fWAR") == views.column_help("fwar")
+
+
+def test_explanations_list_each_stat_once_in_table_order():
+    text = views.explanations(["player_name", "batting_fwar", "fwar", "wrc_plus"])
+    lines = text.splitlines()
+    assert [line.split("**")[1] for line in lines] == ["fWAR", "wRC+"]
+    assert "*Source:* FanGraphs, season only." in lines[0]
+
+
+def test_the_glossary_tab_shows_every_group_but_the_agents_terms(db_path):
+    groups = [group for group, _ in views.glossary_sections()]
+    assert groups[0] == "Batting: Standard" and "Terms" not in groups
+    app = page()
+    assert "Glossary" in [tab.label for tab in app.tabs]
+    assert any("Weighted runs created plus" in text.value for text in app.markdown)
+    assert not app.exception

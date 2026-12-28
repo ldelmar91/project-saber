@@ -6,6 +6,7 @@ which saber.metrics function to call, and every number comes from one.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 import duckdb
@@ -23,7 +24,7 @@ from saber.metrics import Rows  # noqa: E402
 
 reload.stamp_modules(CODE_VERSION)
 DB_PATH = get_settings().db_path
-WIDE_COLUMNS = {"player_name", "team_name", "teams"}
+WIDE_COLUMNS = {"player_name", "team_name"}
 PINNED_COLUMNS = {"rank", "player_name", "team_name"}  # stay in view on a narrow screen
 
 
@@ -63,10 +64,12 @@ def show_table(
     note: str = "",
     headers: dict[str, str] | None = None,
     explained: bool = False,
+    key: str | None = None,
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
     Every header has a tooltip; with `explained`, a "What do these mean?" button comes first.
+    With a `key`, clicking a player's row opens his card on the Players tab.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -96,6 +99,7 @@ def show_table(
             config[column.name] = st.column_config.Column(
                 header, width=width, pinned=pinned, help=help_text
             )
+    clickable = key is not None and "player_id" in rows[0]
     st.dataframe(
         views.display_rows(rows, shown),
         column_order=[column.name for column in shown],
@@ -103,8 +107,23 @@ def show_table(
         hide_index=True,
         height="content",
         placeholder="",
+        key=key,
+        on_select=(
+            partial(_open_player, key, [row["player_id"] for row in rows])
+            if clickable
+            else "ignore"
+        ),
+        selection_mode="single-row",
     )
-    st.caption(views.join_caption(views.caption(rows), note))
+    names = tuple(column.name for column in shown)
+    if clickable:
+        note = views.join_caption(note, "Click a row to open the player's card")
+    st.caption(views.join_caption(views.caption(rows, names), note))
+
+
+def _open_player(key: str, player_ids: list[str]) -> None:
+    """Open the clicked row's player card on the Players tab (a table callback)."""
+    views.open_player(st.session_state, key, player_ids)
 
 
 # ---- The period bar -----------------------------------------------------------------------
@@ -366,11 +385,19 @@ def leaders_tab(period: Period) -> None:
     )
     role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
     note = "Ranked lowest first: lower is better." if views.lower_is_better(stat, role) else ""
-    show_table(rows, views.LAYOUTS["leaders", side, category], stat, note=note, explained=True)
+    show_table(
+        rows,
+        views.LAYOUTS["leaders", side, category],
+        stat,
+        note=note,
+        explained=True,
+        key="leaders_table",
+    )
 
 
 def teams_tab(period: Period) -> None:
-    choices = dict(views.teams(run("standings", period=period)))
+    standings = run("standings", period=period)
+    choices = dict(views.teams(standings))
     if not choices:
         st.info("No team played in this period.")
         return
@@ -382,6 +409,10 @@ def teams_tab(period: Period) -> None:
         persist_state="page",
         filter_mode="contains",
     )
+    if team_id is not None and (summary := views.team_summary(standings, team_id)):
+        for column, (label, value) in zip(st.columns(len(summary)), summary, strict=True):
+            column.metric(label, value, help=views.stat_help(label))
+        st.caption(f"Source: Retrosheet. {period.describe().capitalize()}.")
     side, category = side_and_category("team")
     if team_id is None or season_only_note(category, period):
         return
@@ -397,6 +428,7 @@ def teams_tab(period: Period) -> None:
         note=note,
         headers=views.SIDE_HEADERS,
         explained=True,
+        key="team_table",
     )
 
 
@@ -492,7 +524,9 @@ def main() -> None:
     period = choose_period()
     title.markdown(f"#### Saber · {period.describe()}")
     standings, leaders, teams, players, glossary = st.tabs(
-        ["Standings", "Leaders", "Teams", "Players", "Glossary"]
+        ["Standings", "Leaders", "Teams", "Players", "Glossary"],
+        key="main_tab",
+        on_change="rerun",
     )
     with standings:
         standings_tab(period)

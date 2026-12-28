@@ -891,3 +891,91 @@ def test_player_roles_follow_mlbs_two_way_rule(con):
 def test_two_way_needs_games_with_three_plate_appearances(con):
     appearances(con, "batta001", 2025, batting_games=40, pa=2, pitching_games=20)
     assert metrics.player_roles(con, 2025)[0]["role"] == "batter"
+
+
+# ---- Decisions 9 to 12 --------------------------------------------------------------------
+
+
+def score(con, game_id, team_id, runs, runs_allowed):
+    con.execute(
+        "update analytics.fct_team_game set runs = ?, runs_allowed = ? "
+        "where game_id = ? and team_id = ?",
+        [runs, runs_allowed, game_id, team_id],
+    )
+
+
+def test_standings_add_runs_scored_allowed_and_differential(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    add_game(con, "AAA202505020", date(2025, 5, 2), "AAA", "BBB", home_won=False)
+    add_game(con, "AAA202505030", date(2025, 5, 3), "AAA", "BBB", home_won=True)
+    for game_id, home, away in (
+        ("AAA202505010", 5, 2),
+        ("AAA202505020", 1, 3),
+        ("AAA202505030", 7, 0),
+    ):
+        score(con, game_id, "AAA", home, away)
+        score(con, game_id, "BBB", away, home)
+    rows = metrics.standings(con, date(2025, 5, 1), date(2025, 5, 2))  # the third game is out
+    alphas = one(rows, team_id="AAA")
+    assert (alphas["runs_scored"], alphas["runs_allowed"], alphas["run_differential"]) == (6, 5, 1)
+    assert one(rows, team_id="BBB")["run_differential"] == -1
+
+
+def test_rows_carry_team_codes_beside_team_names_in_the_same_order(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas", league="NL")
+    con.execute("update analytics.dim_teams set bbref_team_id = 'X' || team_id")
+    lahman_batting(con, 2025, "BBB", 1)
+    lahman_batting(con, 2025, "AAA", 2)
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    build_season_tables(con)
+    [line] = metrics.batting_season_lines(con, 2025, 2025)
+    assert (line["teams"], line["team_codes"]) == ("Betas, Alphas", "XBBB, XAAA")
+    by_team = metrics.batting_season_lines(con, 2025, 2025, by_team=True)
+    assert {(r["teams"], r["team_codes"]) for r in by_team} == {
+        ("Alphas", "XAAA"),
+        ("Betas", "XBBB"),
+    }
+    [leader] = metrics.batting_leaders(con, 2025, "home_runs")
+    assert leader["team_codes"] == "XBBB, XAAA"
+    standings = metrics.standings(con, date(2025, 5, 1), date(2025, 5, 1))
+    assert one(standings, team_id="AAA")["team_code"] == "XAAA"
+    [team] = [r for r in metrics.team_season_lines(con, 2025, 2025) if r["team_id"] == "AAA"]
+    assert team["team_code"] == "XAAA"
+
+
+def test_advanced_pitching_adds_innings_and_era_from_the_season_totals(con):
+    add_leaders_season(con)
+    lahman_pitching(con, 2025, "AAA", 1, "pitcp001", league="AL", outs_pitched=487, earned_runs=54)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=600)
+    advanced(con, "pitcp001", pitching=(3.0, 3.5))
+    advanced(con, "batta001", batting=(4.0, 0.35, 130.0))
+    build_season_tables(con)
+    lines = {r["player_id"]: r for r in metrics.advanced_season_lines(con, 2025, 2025)}
+    pitcher = lines["pitcp001"]
+    assert (pitcher["innings_pitched"], pitcher["earned_run_average"]) == ("162.1", 2.99)
+    assert (lines["batta001"]["innings_pitched"], lines["batta001"]["earned_run_average"]) == (
+        None,
+        None,
+    )
+    [leader] = metrics.advanced_leaders(con, 2025, "fip")
+    assert (leader["innings_pitched"], leader["earned_run_average"]) == ("162.1", 2.99)
+    assert leader["counts_source"] == "lahman"  # ERA's source, not FanGraphs
+
+
+def test_savant_leaderboards_add_pitches(con):
+    add_leaders_season(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
+    day = date(2025, 5, 1)
+    ball_in_play(con, day, 100.0, 0.6)
+    strikeout(con, day)
+    pitch(con, day)
+    build_season_tables(con)
+    [row] = metrics.savant_leaders(con, 2025, "xwoba")
+    assert (row["pitches"], row["balls_in_play"]) == (3, 1)
+    add_game(con, "AAA202505010", day, "AAA", "BBB", home_won=True)  # qualifies by dates
+    game_batting(con, "AAA202505010", day, "AAA")
+    [by_dates] = metrics.savant_leaders_by_dates(con, day, day, "xwoba")
+    assert by_dates["pitches"] == 3

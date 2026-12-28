@@ -19,7 +19,8 @@ with stints as (
 
 -- Team names come from the season each stint started in.
 named_stints as (
-    select st.*, coalesce(t.team_name, st.team_id) as team_name
+    select st.*, coalesce(t.team_name, st.team_id) as team_name,
+        coalesce(t.bbref_team_id, st.team_id) as team_code
     from stints as st
     left join analytics.dim_teams as t
         on t.season = year(st.first_game) and t.team_id = st.team_id
@@ -29,6 +30,7 @@ lines as (
     select
         player_id, if($by_team, team_id, null) as team_id,
         string_agg(distinct team_name, ', ' order by team_name) as teams,
+        string_agg(team_code, ', ' order by team_name) as team_codes,
         sum(games) as games, sum(games_started) as games_started, sum(wins) as wins,
         sum(losses) as losses, sum(saves) as saves, sum(outs_pitched) as outs_pitched,
         sum(hits_allowed) as hits_allowed, sum(runs_allowed) as runs_allowed,
@@ -39,7 +41,7 @@ lines as (
 )
 
 select
-    l.player_id, p.player_name, l.team_id, l.teams,
+    l.player_id, p.player_name, l.team_id, l.teams, l.team_codes,
     l.games, l.games_started, l.wins, l.losses, l.saves, l.outs_pitched,
     (l.outs_pitched // 3)::varchar || '.' || (l.outs_pitched % 3)::varchar as innings_pitched,
     l.hits_allowed, l.runs_allowed, l.earned_runs, l.home_runs_allowed, l.walks_allowed,

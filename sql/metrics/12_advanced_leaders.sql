@@ -10,6 +10,7 @@
 -- from the season totals tables, which counts_source names. batting_fwar and pitching_fwar
 -- rank one side of a two-way player's fWAR (decision 6) and, like fwar, have no qualifier.
 -- Ties at the displayed precision share a rank: fWAR one place, wOBA three, wRC+ whole, FIP two.
+-- earned_run_average and innings_pitched come from the season totals tables (decision 11).
 with batting as (
     select * from analytics.fct_advanced_batting_season where season = $season
 ),
@@ -44,7 +45,8 @@ batting_counts as (
 pitching_counts as (
     select
         p.player_id, any_value(p.source) as source,
-        sum(p.outs_pitched) as outs_pitched, max(tt.games) as team_games
+        sum(p.outs_pitched) as outs_pitched, sum(p.earned_runs) as earned_runs,
+        max(tt.games) as team_games
     from analytics.fct_pitching_season_totals as p
     inner join analytics.fct_team_season_totals as tt
         on tt.season = p.season and tt.team_id = p.team_id
@@ -69,7 +71,8 @@ team_stints as (
 teams as (
     select
         s.player_id,
-        string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.team_order) as teams
+        string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.team_order) as teams,
+        string_agg(coalesce(t.bbref_team_id, s.team_id), ', ' order by s.team_order) as team_codes
     from team_stints as s
     left join analytics.dim_teams as t on t.season = $season and t.team_id = s.team_id
     group by s.player_id
@@ -81,6 +84,7 @@ stat_values as (
         bc.plate_appearances,
         round(3.1 * bc.team_games)::integer as qualifying_plate_appearances,
         pc.outs_pitched,
+        pc.earned_runs,
         3 * pc.team_games as qualifying_outs,
         coalesce(bc.source, pc.source) as counts_source,
         round(
@@ -123,10 +127,13 @@ ranked as (
 )
 
 select
-    r.rank, r.player_id, p.player_name, tm.teams, $stat as stat, r.value,
+    r.rank, r.player_id, p.player_name, tm.teams, tm.team_codes, $stat as stat, r.value,
     round(r.batting_fwar, 1) as batting_fwar, round(r.pitching_fwar, 1) as pitching_fwar, r.fwar,
     round(r.woba, 3) as woba, round(r.wrc_plus)::integer as wrc_plus, round(r.fip, 2) as fip,
+    round(27 * r.earned_runs / nullif(r.outs_pitched, 0), 2) as earned_run_average,
     r.plate_appearances, r.qualifying_plate_appearances, r.outs_pitched, r.qualifying_outs,
+    (nullif(r.outs_pitched, 0) // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar
+        as innings_pitched,
     r.counts_source,
     'fangraphs' as source
 from ranked as r

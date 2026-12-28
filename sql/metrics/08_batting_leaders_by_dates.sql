@@ -14,7 +14,7 @@ with team_games as (
 
 stints as (
     select
-        b.player_id, b.team_id, b.season, t.team_name, tg.team_games,
+        b.player_id, b.team_id, b.season, t.team_name, t.bbref_team_id as team_code, tg.team_games,
         min(b.game_date) as first_game,
         count(*) as games, sum(b.plate_appearances) as plate_appearances,
         sum(b.at_bats) as at_bats, sum(b.hits) as hits, sum(b.doubles) as doubles,
@@ -27,13 +27,14 @@ stints as (
     left join analytics.dim_teams as t on t.season = b.season and t.team_id = b.team_id
     where b.game_date between $start_date and $end_date
         and ($league = 'MLB' or t.league = $league)
-    group by b.player_id, b.team_id, b.season, t.team_name, tg.team_games
+    group by b.player_id, b.team_id, b.season, t.team_name, t.bbref_team_id, tg.team_games
 ),
 
 players as (
     select
         player_id,
         string_agg(coalesce(team_name, team_id), ', ' order by first_game) as teams,
+        string_agg(coalesce(team_code, team_id), ', ' order by first_game) as team_codes,
         max(team_games) as team_games,
         sum(games) as games, sum(plate_appearances) as plate_appearances,
         sum(at_bats) as at_bats, sum(hits) as hits, sum(doubles) as doubles,
@@ -83,7 +84,7 @@ ranked as (
 )
 
 select
-    r.rank, r.player_id, p.player_name, r.teams, $stat as stat, r.value,
+    r.rank, r.player_id, p.player_name, r.teams, r.team_codes, $stat as stat, r.value,
     r.games, r.plate_appearances, r.qualifying_plate_appearances, r.at_bats, r.hits,
     r.home_runs, r.runs_batted_in, r.stolen_bases,
     round(r.batting_average, 3) as batting_average,

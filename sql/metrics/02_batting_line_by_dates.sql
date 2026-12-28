@@ -21,7 +21,8 @@ with stints as (
 
 -- Team names come from the season each stint started in.
 named_stints as (
-    select st.*, coalesce(t.team_name, st.team_id) as team_name
+    select st.*, coalesce(t.team_name, st.team_id) as team_name,
+        coalesce(t.bbref_team_id, st.team_id) as team_code
     from stints as st
     left join analytics.dim_teams as t
         on t.season = year(st.first_game) and t.team_id = st.team_id
@@ -31,6 +32,7 @@ lines as (
     select
         player_id, if($by_team, team_id, null) as team_id,
         string_agg(distinct team_name, ', ' order by team_name) as teams,
+        string_agg(team_code, ', ' order by team_name) as team_codes,
         sum(games) as games, sum(plate_appearances) as plate_appearances,
         sum(at_bats) as at_bats, sum(runs) as runs, sum(hits) as hits,
         sum(doubles) as doubles, sum(triples) as triples, sum(home_runs) as home_runs,
@@ -53,7 +55,7 @@ rates as (
 )
 
 select
-    r.player_id, p.player_name, r.team_id, r.teams,
+    r.player_id, p.player_name, r.team_id, r.teams, r.team_codes,
     r.games, r.plate_appearances, r.at_bats, r.runs, r.hits, r.doubles, r.triples, r.home_runs,
     r.runs_batted_in, r.stolen_bases, r.caught_stealing, r.walks, r.strikeouts,
     round(r.batting_average, 3) as batting_average,

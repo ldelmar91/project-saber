@@ -15,7 +15,7 @@ with team_games as (
 
 stints as (
     select
-        p.player_id, p.team_id, p.season, t.team_name, tg.team_games,
+        p.player_id, p.team_id, p.season, t.team_name, t.bbref_team_id as team_code, tg.team_games,
         min(p.game_date) as first_game,
         count(*) as games, sum(p.games_started) as games_started, sum(p.wins) as wins,
         sum(p.losses) as losses, sum(p.saves) as saves, sum(p.outs_pitched) as outs_pitched,
@@ -26,13 +26,14 @@ stints as (
     left join analytics.dim_teams as t on t.season = p.season and t.team_id = p.team_id
     where p.game_date between $start_date and $end_date
         and ($league = 'MLB' or t.league = $league)
-    group by p.player_id, p.team_id, p.season, t.team_name, tg.team_games
+    group by p.player_id, p.team_id, p.season, t.team_name, t.bbref_team_id, tg.team_games
 ),
 
 players as (
     select
         player_id,
         string_agg(coalesce(team_name, team_id), ', ' order by first_game) as teams,
+        string_agg(coalesce(team_code, team_id), ', ' order by first_game) as team_codes,
         max(team_games) as team_games,
         sum(games) as games, sum(games_started) as games_started, sum(wins) as wins,
         sum(losses) as losses, sum(saves) as saves, sum(outs_pitched) as outs_pitched,
@@ -74,7 +75,7 @@ ranked as (
 )
 
 select
-    r.rank, r.player_id, p.player_name, r.teams, $stat as stat, r.value,
+    r.rank, r.player_id, p.player_name, r.teams, r.team_codes, $stat as stat, r.value,
     r.games, r.games_started, r.wins, r.losses, r.saves, r.outs_pitched, r.qualifying_outs,
     (r.outs_pitched // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar as innings_pitched,
     r.pitcher_strikeouts, r.earned_run_average, r.whip,

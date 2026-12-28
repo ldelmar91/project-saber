@@ -14,6 +14,54 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-27: dashboard round 3 (before M4)
+Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and layout), `dashboard-glossary` (on top of it) and `dashboard-metrics` (on top of that). The fix for stale servers came from a separate session and is merged into `dashboard-round-3` (owner approved), so all three carry it.
+
+**Inputs:** two read-only review sessions, a fan's review (9 bugs, 12 suggestions) and a UX and stats-learning review, plus the owner's points: PA on every tab, column order, a glossary and tooltips, and keeping the glossary tied to the agent's context. The owner approved the combined list as recommended.
+
+**Done**
+- Bugs, each with a regression test:
+  - Choices survive while their control is hidden (`persist_state="page"`), so the date controls no longer drift from the data and League no longer resets.
+  - Only rate stats show a qualifier, and only their own (pitchers' in IP).
+  - Captions end their sentences.
+  - Empty periods say "No games were played".
+  - Top is a 5/10/25/50/100 picker.
+  - The fWAR tiles name FanGraphs.
+- Layout:
+  - Per-table column orders (`views.LAYOUTS`): counts beside their rates, the ranked stat after the names with ▼ or ▲, and box-score order on lines. PA only on Standard and at the end of Advanced and Statcast leaderboards.
+  - Player cards stack Standard, Advanced and Statcast under headline tiles; traded players get a row per team plus a total.
+  - AL and NL side by side; tied division leads explained; no Div/WC labels for date ranges.
+  - Type captions, pinned name columns, a collapsible period bar.
+  - Accent-free search; IDs only when name and teams both match.
+  - Total fWAR leaderboard.
+- Glossary: `context/glossary.md` (approved) is the one home of stat definitions. `saber.glossary` reads it for every column tooltip, the "What do these mean?" popovers and a Glossary tab. `tests/test_glossary.py` fails when a shown column has no entry, an entry is unused, or a formula link points nowhere. CLAUDE.md now says definitions live only there.
+- Metrics (decisions 9 to 12, approved):
+  - Standings add RS, RA and Diff.
+  - Rows carry team codes (`dim_teams.bbref_team_id`).
+  - Advanced lines and leaders add IP and ERA (from the season totals) beside FIP.
+  - Statcast leaderboards add pitches.
+- Page:
+  - Team codes in tables and searchable pickers.
+  - A Teams summary (record, place, GB, RS, RA, Diff).
+  - Clicking a leaderboard or team row opens that player's card.
+- Tests: 359 pass, plus 148 data tests. Checked in the browser on 2025: standings, leaders, glossary, tooltips, a traded player's card, row clicks, the team summary and Advanced pitching.
+
+**Notes**
+- Typing a whole date into Streamlit's date box in one go still doesn't take; picking from the calendar or typing month, day and year in turn works, and the box says so.
+- Team codes are Baseball-Reference's (KCR, SDP, TBR, WSN), not MLB's (KC, SD, TB, WSH). Standings keep full names.
+- Stale servers (the type errors the owner saw): a server started before PR #33 kept the old `saber.metrics`. `saber.app.reload` now drops the saber modules and cached results whenever a `.py` file, a metric query or `glossary.md` changes. Restart a running server once after pulling this; after that, code changes need no restart.
+
+**Decisions made (owner)**
+- `context/glossary.md` is the single source for the dashboard and the agent, and CLAUDE.md says so.
+- Benchmarks in the glossary are rough rules of thumb, labeled as such.
+- Metric decisions 9 to 12 (above). Deferred: K% and BB% on Advanced pitching, more Standard columns, league averages and percentiles, bookmarkable URLs.
+- Three PRs for this round. Two-way cards still open on pitching.
+
+**Next**
+1. Merge #37 (glossary), then #38 (metrics). #36 is merged; it was squashed, so main was merged into both branches to clear the conflict.
+2. M4: the agent reads `context/glossary.md` word for word as part of its instructions, so the dashboard and the agent share one set of definitions (owner's requirement). Add any new term the agent needs to the glossary first, with approval.
+3. Later: K% and BB%, league averages and percentiles, bookmarkable URLs.
+
 ### 2026-12-27: UX review panel skill
 **Done**
 - Added `/ux-review quick | thorough | tune`, an on-demand UX review by a panel of expert personas. It is read-only and writes reports to the gitignored `ux-reviews/` folder.

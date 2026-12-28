@@ -363,6 +363,46 @@ def test_changing_the_period_keeps_the_leaderboard_choices(db_path):
     assert any("AL pitchers, ERA, May 1 to Sep 28, 2025" in t.value for t in app.markdown)
 
 
+def test_dates_survive_switching_to_another_period_and_back(db_path):
+    # Regression: a hidden date control lost its value, so the slider and boxes went back to
+    # the whole season while the heading and the data still used the picked dates.
+    app = page()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.slider(key="as_of_slider").set_value(date(2025, 7, 31)).run()
+    app.radio(key="period_kind").set_value("Whole season").run()
+    app.radio(key="period_kind").set_value("Date range").run()
+    assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 5, 2))
+    assert app.date_input(key="start_box").value == date(2025, 5, 1)
+    assert any("May 1 to May 2, 2025" in text.value for text in app.markdown)
+    app.radio(key="period_kind").set_value("Season as of").run()
+    assert app.slider(key="as_of_slider").value == date(2025, 7, 31)
+    assert app.date_input(key="as_of_box").value == date(2025, 7, 31)
+    assert not app.exception
+
+
+def test_choices_survive_while_their_control_is_hidden(db_path):
+    # Regression: picking Advanced hid the League box, which reset it to MLB.
+    app = page()
+    app.selectbox(key="leaders_league").select("NL").run()
+    app.radio(key="leaders_category").set_value("Advanced").run()
+    app.radio(key="leaders_category").set_value("Standard").run()
+    assert app.selectbox(key="leaders_league").value == "NL"
+    # A period with no games hides the team picker; coming back reset the team and the type.
+    app.selectbox(key="team").select("BBB").run()
+    app.radio(key="team_category").set_value("Advanced").run()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    assert any("No team played" in info.value for info in app.info)
+    app.radio(key="period_kind").set_value("Whole season").run()
+    assert app.selectbox(key="team").value == "BBB"
+    assert app.radio(key="team_category").value == "Advanced"
+    assert not app.exception
+
+
 def test_advanced_stats_say_they_are_season_only(db_path):
     app = page()
     app.radio(key="period_kind").set_value("Season as of").run()

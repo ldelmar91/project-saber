@@ -126,9 +126,11 @@ def choose_period() -> Period:
     sync, and a range is always complete, so the page never waits on half a choice."""
     bar = st.container(border=True)
     season_column, kind_column = bar.columns([1, 3])
-    season = season_column.selectbox("Season", run("seasons"), key="season")
+    season = season_column.selectbox("Season", run("seasons"), key="season", persist_state="page")
     first, last = run("season_dates", season=season)
-    kind = kind_column.radio("Period", PERIOD_KINDS, horizontal=True, key="period_kind")
+    kind = kind_column.radio(
+        "Period", PERIOD_KINDS, horizontal=True, key="period_kind", persist_state="page"
+    )
     _remember_dates(season, first, last)
     limits = {"min_value": first, "max_value": last}
     state = st.session_state
@@ -139,6 +141,7 @@ def choose_period() -> Period:
             **limits,
             format="MMM D",
             key="as_of_slider",
+            persist_state="page",
             on_change=_sync_dates,
             args=("as_of_slider",),
         )
@@ -147,6 +150,7 @@ def choose_period() -> Period:
             **limits,
             format="MM/DD/YYYY",
             key="as_of_box",
+            persist_state="page",
             on_change=_sync_dates,
             args=("as_of_box",),
         )
@@ -157,6 +161,7 @@ def choose_period() -> Period:
             **limits,
             format="MMM D",
             key="range_slider",
+            persist_state="page",
             on_change=_sync_dates,
             args=("range_slider",),
         )
@@ -165,6 +170,7 @@ def choose_period() -> Period:
             **limits,
             format="MM/DD/YYYY",
             key="start_box",
+            persist_state="page",
             on_change=_sync_dates,
             args=("start_box",),
         )
@@ -173,6 +179,7 @@ def choose_period() -> Period:
             **limits,
             format="MM/DD/YYYY",
             key="end_box",
+            persist_state="page",
             on_change=_sync_dates,
             args=("end_box",),
         )
@@ -222,8 +229,12 @@ def side_and_category(
     left, right = st.columns([1, 2])
     side = sides[0]
     if len(sides) > 1:
-        side = left.radio("Stats", sides, horizontal=True, key=f"{prefix}_side")
-    category = right.radio("Type", CATEGORIES, horizontal=True, key=f"{prefix}_category")
+        side = left.radio(
+            "Stats", sides, horizontal=True, key=f"{prefix}_side", persist_state="page"
+        )
+    category = right.radio(
+        "Type", CATEGORIES, horizontal=True, key=f"{prefix}_category", persist_state="page"
+    )
     return side, category
 
 
@@ -255,10 +266,13 @@ def leaders_tab(period: Period) -> None:
         "League",
         views.leagues(category),
         key=league_key,
+        persist_state="page",
         disabled=category == "Advanced",
         help="FanGraphs values are MLB-wide only." if category == "Advanced" else None,
     )
-    limit = top_column.number_input("Top", min_value=1, max_value=100, value=10, key="leaders_top")
+    limit = top_column.number_input(
+        "Top", min_value=1, max_value=100, value=10, key="leaders_top", persist_state="page"
+    )
     st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(
         "leaders",
@@ -278,7 +292,12 @@ def teams_tab(period: Period) -> None:
         st.info("No team played in this period.")
         return
     team_id = st.selectbox(
-        "Team", list(choices), format_func=choices.get, key="team", filter_mode="contains"
+        "Team",
+        list(choices),
+        format_func=choices.get,
+        key="team",
+        persist_state="page",
+        filter_mode="contains",
     )
     side, category = side_and_category("team", period)
     if team_id is None or season_only_note(category, period):
@@ -309,6 +328,7 @@ def players_tab(period: Period) -> None:
         format_func=choices.get,
         placeholder="Type a name",
         key="player",
+        persist_state="page",
         filter_mode="contains",
     )
     if player_id is None:

@@ -265,7 +265,7 @@ def test_a_leaderboard_puts_its_stat_right_after_the_names_and_marks_its_directi
     assert [(c.name, c.header) for c in shown] == [
         ("rank", "Rank"),
         ("player_name", "Player"),
-        ("teams", "Teams"),
+        ("teams", "Team"),
         ("runs_batted_in", "RBI ▼"),
         ("plate_appearances", "PA"),
         ("home_runs", "HR"),
@@ -439,8 +439,16 @@ def db_path(tmp_path, monkeypatch):
     return path
 
 
-def page() -> AppTest:
-    return AppTest.from_file(str(APP), default_timeout=30).run()
+def page(tab: str = "Standings") -> AppTest:
+    """The page with one main tab open: only the open tab is drawn."""
+    app = AppTest.from_file(str(APP), default_timeout=30)
+    app.session_state["main_tab"] = tab
+    return app.run()
+
+
+def open_tab(app: AppTest, tab: str) -> AppTest:
+    app.session_state["main_tab"] = tab
+    return app.run()
 
 
 def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
@@ -455,14 +463,14 @@ def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     assert any("Source: Retrosheet" in caption.value for caption in app.caption)
     assert any("Saber · 2025 season" in text.value for text in app.markdown)
 
-    app.selectbox(key="player").select("batta001").run()
+    open_tab(app, "Players").selectbox(key="player").select("batta001").run()
     assert not app.exception
     assert any("Ann Batter" in text.value for text in app.markdown)
     assert any("Batter ·" in caption.value for caption in app.caption)
 
 
 def test_a_player_card_stacks_its_tables(db_path):
-    app = page()
+    app = page("Players")
     app.selectbox(key="player").select("batta001").run()
     headings = [text.value for text in app.markdown]
     assert [h for h in headings if h in {"**Standard**", "**Advanced**", "**Statcast**"}] == [
@@ -497,7 +505,7 @@ def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
 
 def test_changing_the_period_keeps_the_leaderboard_choices(db_path):
     # Regression: picking dates used to stop the page, which reset the tabs and the controls.
-    app = page()
+    app = page("Leaders")
     app.radio(key="leaders_side").set_value("Pitching").run()
     app.selectbox(key="leaders_league").select("AL").run()
     app.radio(key="period_kind").set_value("Date range").run()
@@ -530,13 +538,13 @@ def test_dates_survive_switching_to_another_period_and_back(db_path):
 
 def test_choices_survive_while_their_control_is_hidden(db_path):
     # Regression: picking Advanced hid the League box, which reset it to MLB.
-    app = page()
+    app = page("Leaders")
     app.selectbox(key="leaders_league").select("NL").run()
     app.radio(key="leaders_category").set_value("Advanced").run()
     app.radio(key="leaders_category").set_value("Standard").run()
     assert app.selectbox(key="leaders_league").value == "NL"
     # A period with no games hides the team picker; coming back reset the team and the type.
-    app.selectbox(key="team").select("BBB").run()
+    open_tab(app, "Teams").selectbox(key="team").select("BBB").run()
     app.radio(key="team_category").set_value("Advanced").run()
     app.radio(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
@@ -559,7 +567,7 @@ def test_standings_say_when_no_games_were_played(db_path):
 
 def test_the_top_box_offers_only_valid_sizes(db_path):
     # Regression: typing 500 left the box red at 500 while the table kept showing 10.
-    app = page()
+    app = page("Leaders")
     top = app.selectbox(key="leaders_top")
     assert (top.value, tuple(top.options)) == (10, ("5", "10", "25", "50", "100"))
     top.select(25).run()
@@ -567,7 +575,7 @@ def test_the_top_box_offers_only_valid_sizes(db_path):
 
 
 def test_advanced_stats_say_they_are_season_only(db_path):
-    app = page()
+    app = page("Leaders")
     app.radio(key="period_kind").set_value("Season as of").run()
     app.radio(key="leaders_category").set_value("Advanced").run()
     assert any("can't be cut by date" in info.value for info in app.info)
@@ -601,5 +609,70 @@ def test_the_glossary_tab_shows_every_group_but_the_agents_terms(db_path):
     assert groups[0] == "Batting: Standard" and "Terms" not in groups
     app = page()
     assert "Glossary" in [tab.label for tab in app.tabs]
-    assert any("Weighted runs created plus" in text.value for text in app.markdown)
+    assert any(
+        "Weighted runs created plus" in text.value for text in open_tab(app, "Glossary").markdown
+    )
     assert not app.exception
+
+
+def test_clicking_a_row_picks_that_player_and_opens_the_players_tab():
+    state = {"leaders_table": {"selection": {"rows": [1], "columns": []}}, "main_tab": "Leaders"}
+    views.open_player(state, "leaders_table", ["aaa", "bbb"])
+    assert (state["player"], state["main_tab"]) == ("bbb", "Players")
+    state = {"leaders_table": {"selection": {"rows": [], "columns": []}}, "main_tab": "Leaders"}
+    views.open_player(state, "leaders_table", ["aaa"])  # a click that unselected the row
+    assert state == {
+        "leaders_table": {"selection": {"rows": [], "columns": []}},
+        "main_tab": "Leaders",
+    }
+
+
+def test_leaderboards_and_team_tables_can_be_clicked(db_path):
+    app = page("Leaders")
+    assert {"leaders_table", "team_table"} <= {frame.key for frame in app.dataframe}
+    assert any("Click a row" in caption.value for caption in app.caption)
+    assert not app.exception
+
+
+def test_a_teams_summary_gives_its_record_place_and_runs():
+    rows = [
+        {"team_id": "AAA", "league": "NL", "division": "West", "wins": 93, "losses": 69,
+         "winning_percentage": 0.574, "games_behind": 0.0, "runs_scored": 800,
+         "runs_allowed": 700, "run_differential": 100},
+        {"team_id": "BBB", "league": "NL", "division": "West", "wins": 80, "losses": 82,
+         "winning_percentage": 0.494, "games_behind": 13.0, "runs_scored": 791,
+         "runs_allowed": 785, "run_differential": 6},
+    ]  # fmt: skip
+    assert views.team_summary(rows, "BBB") == [
+        ("Record", "80-82"), ("NL West", "2nd"), ("GB", "13"),
+        ("RS", "791"), ("RA", "785"), ("Diff", "+6"),
+    ]  # fmt: skip
+    assert views.team_summary(rows, "CCC") == []
+    assert [views.ordinal(n) for n in (1, 2, 3, 4, 11, 21)] == [
+        "1st",
+        "2nd",
+        "3rd",
+        "4th",
+        "11th",
+        "21st",
+    ]
+    assert views.stat_help("RA") == views.column_help("runs_allowed")
+
+
+def test_tables_show_team_codes_and_captions_name_what_came_from_the_totals():
+    row = {"player_name": "Eugenio Suarez", "teams": "Arizona, Seattle", "team_codes": "ARI, SEA"}
+    shown = views.columns([row], ())
+    assert views.display_rows([row], shown) == [
+        {"player_name": "Eugenio Suarez", "teams": "ARI, SEA"}
+    ]
+    pitching = [{"source": "fangraphs", "counts_source": "lahman", "stat": "fip"}]
+    assert views.caption(pitching, ("fip", "earned_run_average", "innings_pitched")) == (
+        "Source: FanGraphs; ERA and innings from Lahman."
+    )
+
+
+def test_player_and_team_pickers_can_be_searched_by_code():
+    lines = {("Batting", "Standard"): [ADAMS | {"team_codes": "AAA, BBB"}]}
+    assert views.players(lines) == [("adama001", "Ann Adams (AAA, BBB)")]
+    standings = [{"team_id": "ANA", "team_name": "Los Angeles Angels", "team_code": "LAA"}]
+    assert views.teams(standings) == [("ANA", "Los Angeles Angels (LAA)")]

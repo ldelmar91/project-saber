@@ -9,6 +9,7 @@ metric, filters and orders its rows, and formats values for display.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import MutableMapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -138,11 +139,43 @@ def wild_card_order(rows: Rows) -> Rows:
 
 
 def teams(standings_rows: Rows) -> list[tuple[str, str]]:
-    """(team_id, team_name) for the team picker, sorted by name."""
-    return sorted(
-        ((row["team_id"], row["team_name"] or row["team_id"]) for row in standings_rows),
-        key=lambda team: team[1],
-    )
+    """(team_id, "Team name (code)") for the team picker, sorted by name; codes are searchable."""
+    choices = []
+    for row in standings_rows:
+        name = row["team_name"] or row["team_id"]
+        choices.append(
+            (row["team_id"], f"{name} ({row['team_code']})" if row.get("team_code") else name)
+        )
+    return sorted(choices, key=lambda team: team[1])
+
+
+def team_summary(standings_rows: Rows, team_id: str) -> list[tuple[str, str]]:
+    """(label, value) headline numbers for a team: record, place in its division and runs."""
+    team = next((row for row in standings_rows if row["team_id"] == team_id), None)
+    if team is None:
+        return []
+    division = [
+        row
+        for row in standings_rows
+        if (row["league"], row["division"]) == (team["league"], team["division"])
+    ]
+    place = 1 + sum(row["winning_percentage"] > team["winning_percentage"] for row in division)
+    summary = [
+        ("Record", f"{team['wins']}-{team['losses']}"),
+        (f"{team['league']} {team['division']}", ordinal(place)),
+        ("GB", str(format_value(team["games_behind"], GAMES_BEHIND))),
+    ]
+    for key, label in (("runs_scored", "RS"), ("runs_allowed", "RA"), ("run_differential", "Diff")):
+        if team.get(key) is not None:
+            value = team[key]
+            summary.append((label, f"{value:+d}" if key == "run_differential" else str(value)))
+    return summary
+
+
+def ordinal(number: int) -> str:
+    """1st, 2nd, 3rd, 4th."""
+    suffix = {1: "st", 2: "nd", 3: "rd"}.get(number if number < 20 else number % 10, "th")
+    return f"{number}{suffix}"
 
 
 # ---- Leaderboards -------------------------------------------------------------------------
@@ -308,7 +341,7 @@ def players(lines_by_kind: dict[tuple[str, str], Rows]) -> list[tuple[str, str]]
     for rows in lines_by_kind.values():
         for row in rows:
             name = row["player_name"] or row["player_id"]
-            found.setdefault(row["player_id"], (name, row["teams"]))
+            found.setdefault(row["player_id"], (name, row.get("team_codes") or row["teams"]))
     label_counts: dict[str, int] = {}
     labels = {}
     for player_id, (name, team_names) in found.items():
@@ -376,7 +409,7 @@ def card_rows(
     volume = VOLUME[side, category]
     return [
         *sorted(by_team, key=lambda row: -(row.get(volume) or 0)),
-        *({**row, "teams": "Total"} for row in rows),
+        *({**row, "teams": "Total", "team_codes": "Total"} for row in rows),
     ]
 
 
@@ -455,7 +488,7 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "status": ("", None),
     "player_name": ("Player", None),
     "team_name": ("Team", None),
-    "teams": ("Teams", None),
+    "teams": ("Team", None),
     "league": ("League", None),
     "division": ("Division", None),
     "plate_appearances": ("PA", None),
@@ -629,7 +662,8 @@ def column_help(name: str) -> str | None:
 def stat_help(label: str) -> str | None:
     """A headline number's tooltip, found by the label the card shows (fWAR, OPS, Batting fWAR)."""
     for name, (header, _) in COLUMNS.items():
-        if label in (header, PICKER_LABELS.get(name)) or label.endswith(f" {header}"):
+        headers = (header, PICKER_LABELS.get(name), STANDINGS_HEADERS.get(name))
+        if label in headers or label.endswith(f" {header}"):
             return column_help(name)
     return None
 
@@ -677,8 +711,22 @@ def format_value(value: Any, number_format: str | None) -> Any:
 
 
 def display_rows(rows: Rows, shown: list[Column]) -> Rows:
-    """Rows with only the shown columns, values formatted for display."""
-    return [{c.name: format_value(row.get(c.name), c.number_format) for c in shown} for row in rows]
+    """Rows with only the shown columns, values formatted for display.
+
+    A player's teams show as codes ("ARI, SEA") where the metric gives them, to save space.
+    """
+    return [
+        {
+            c.name: format_value(
+                (row.get("team_codes") or row.get("teams"))
+                if c.name == "teams"
+                else row.get(c.name),
+                c.number_format,
+            )
+            for c in shown
+        }
+        for row in rows
+    ]
 
 
 def add_standings_columns(rows: Rows) -> Rows:
@@ -710,6 +758,16 @@ def tie_notes(rows: Rows) -> list[str]:
         for (league, division), teams in leaders.items()
         if len(teams) > 1
     ]
+
+
+def open_player(state: MutableMapping[str, Any], table_key: str, player_ids: list[str]) -> None:
+    """After a click on a table row, pick that row's player and open the Players tab.
+
+    `state` is Streamlit's session state; the table's own entry holds the selected rows.
+    """
+    if rows := state[table_key]["selection"]["rows"]:
+        state["player"] = player_ids[rows[0]]
+        state["main_tab"] = "Players"
 
 
 def describe_leaders(side: str, category: str, stat: str, league: str, period: Period) -> str:
@@ -756,13 +814,21 @@ def qualifier(rows: Rows) -> str | None:
     return None
 
 
+# Columns of a FanGraphs or Statcast row that come from the season totals (counts_source).
+COUNTED = (
+    ("earned_run_average", "ERA"),
+    ("plate_appearances", "PA"),
+    ("innings_pitched", "innings"),
+)
+
+
 def innings(outs: int) -> str:
     """Outs as baseball writes innings: 486 is "162", 163 is "54.1"."""
     whole, rest = divmod(int(outs), 3)
     return f"{whole}.{rest}" if rest else str(whole)
 
 
-def caption(rows: Rows) -> str:
+def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
     """A caption naming the rows' sources and, for a rate-stat leaderboard, who qualified.
 
     Every answer names its source. Counting stats (HR, fWAR) have no minimum, so only a rate
@@ -772,7 +838,12 @@ def caption(rows: Rows) -> str:
     text = f"Source: {', '.join(_names(rows, 'source')) or 'none'}"
     unit = qualifier(rows)
     if counts := _names(rows, "counts_source"):
-        counted = {"PA": "PA", "outs": "innings"}.get(unit or "", "PA and innings")
+        named = [
+            label
+            for column, label in COUNTED
+            if column in shown or (not shown and label == {"PA": "PA", "outs": "innings"}.get(unit))
+        ]
+        counted = " and ".join(named or ["PA and innings"])
         text += f"; {counted} from {', '.join(counts)}"
     if unit == "PA" and any(row.get("qualifying_plate_appearances") for row in rows):
         minimum = _same(rows, "qualifying_plate_appearances")

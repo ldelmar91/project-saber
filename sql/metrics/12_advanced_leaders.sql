@@ -1,13 +1,14 @@
 -- metrics.advanced_leaders: the top players in one season for one FanGraphs stat.
 -- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
--- Params: $season; $stat (fwar, woba, wrc_plus, fip); $limit. MLB-wide only, because FanGraphs
+-- Params: $season; $stat (fwar, batting_fwar, pitching_fwar, woba, wrc_plus, fip); $limit. MLB-wide only, because FanGraphs
 -- combines a traded player's stints (context/metrics.md, decision 4).
 -- Source: FanGraphs (fct_advanced_batting_season and fct_advanced_pitching_season). fwar is
 -- batting plus pitching and has no qualifier. woba and wrc_plus list only qualified batters
 -- (plate_appearances >= round(3.1 * team_games)); fip lists only qualified pitchers
 -- (outs_pitched >= 3 * team_games), lowest first. team_games is the most games any of the
 -- player's teams played, from fct_team_season_totals; plate_appearances and outs_pitched come
--- from the season totals tables, which counts_source names.
+-- from the season totals tables, which counts_source names. batting_fwar and pitching_fwar
+-- rank one side of a two-way player's fWAR (decision 6) and, like fwar, have no qualifier.
 -- Ties at the displayed precision share a rank: fWAR one place, wOBA three, wRC+ whole, FIP two.
 with batting as (
     select * from analytics.fct_advanced_batting_season where season = $season
@@ -100,6 +101,8 @@ chosen as (
         *,
         case $stat
             when 'fwar' then fwar
+            when 'batting_fwar' then round(batting_fwar, 1)
+            when 'pitching_fwar' then round(pitching_fwar, 1)
             when 'woba' then round(woba, 3)
             when 'wrc_plus' then round(wrc_plus)
             when 'fip' then round(fip, 2)

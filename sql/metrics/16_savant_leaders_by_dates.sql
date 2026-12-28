@@ -7,7 +7,8 @@
 -- batters need plate_appearances >= round(3.1 * team_games), pitchers outs_pitched >=
 -- 3 * team_games, where team_games is the most games any of the player's counted teams played
 -- between the dates. League comes from each team's season in dim_teams.
--- Ties at the displayed precision share a rank.
+-- Ties at the displayed precision share a rank. Pitcher rows also show innings_pitched, for
+-- display only (487 outs show as 162.1).
 with team_games as (
     select team_id, season, count(*) as team_games
     from analytics.fct_team_game
@@ -104,6 +105,11 @@ select
     if($role = 'batter', r.qualifying_opportunities, null) as qualifying_plate_appearances,
     if($role = 'pitcher', r.opportunities, null) as outs_pitched,
     if($role = 'pitcher', r.qualifying_opportunities, null) as qualifying_outs,
+    if(
+        $role = 'pitcher',
+        (r.opportunities // 3)::varchar || '.' || (r.opportunities % 3)::varchar,
+        null
+    ) as innings_pitched,
     r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
     r.xwoba, r.average_exit_velocity, r.hard_hit_rate,
     'retrosheet' as counts_source,

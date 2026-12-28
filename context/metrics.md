@@ -45,9 +45,9 @@ Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders
 
 | Column | Definition |
 |---|---|
-| Division leader | The team with the best Pct in its division. Teams tied for the lead are all leaders and are marked tied. |
-| WC rank | The other teams in the league, ranked by Pct with `rank()`, so tied teams share a rank. Ranks 1 to 3 hold a wild card; every team tied with the third also holds one, marked tied. |
-| WCGB | For a wild-card team, games ahead of the best team without one, shown `+4.0`. For a team without one, games behind the third wild-card team. `-` when tied at the cutoff. Same formula as GB. Division leaders show nothing. |
+| Division leader | The team with the best record in its division. Teams tied for the lead are all leaders and are marked tied. One of them would really be a wild card, so each extra co-leader takes one of the three wild-card spots (2025 AL: the Yankees and Blue Jays tied at 94-68, leaving two spots). |
+| WC rank | The other teams in the league, ranked by Pct with `rank()`, so tied teams share a rank. The top three hold a wild card; every team tied for the last spot also holds one, marked tied. |
+| WCGB | For a wild-card team, games ahead of the best team without one, shown `+4.0`. For a team without one, games behind the last wild-card team. Same formula as GB. Division leaders show nothing. |
 
 Ties are shown as ties; MLB's tiebreakers (head-to-head first) are not applied, so a tie at the cutoff can list four wild-card teams.
 

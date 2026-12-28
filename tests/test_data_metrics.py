@@ -264,3 +264,46 @@ def test_savant_season_and_whole_season_date_leaders_agree(con, role, league):
             assert r["plate_appearances"] >= r["qualifying_plate_appearances"]
         values = [(r["player_id"], r["value"]) for r in dates if r["player_id"] in in_season]
         assert [(r["player_id"], r["value"]) for r in season] == values, (stat, league)
+
+
+def test_2025_wild_card_race_with_ties_shown_as_ties(con):
+    start, end = metrics.season_dates(con, SEASON)
+    rows = {r["team_name"]: r for r in metrics.standings(con, start, end, group_by="league")}
+    # The Yankees and Blue Jays tied for the AL East at 94-68, so one AL wild card is theirs.
+    for team in ("New York Yankees", "Toronto Blue Jays"):
+        assert rows[team]["is_division_leader"] and rows[team]["tied"]
+    holders = {
+        league: sorted(
+            (r["wild_card_rank"], name, r["tied"])
+            for name, r in rows.items()
+            if r["league"] == league and r["holds_wild_card"]
+        )
+        for league in ("AL", "NL")
+    }
+    assert holders["AL"] == [
+        (1, "Boston Red Sox", False),
+        (2, "Detroit Tigers", True),
+        (2, "Houston Astros", True),
+    ]
+    assert holders["NL"] == [
+        (1, "Chicago Cubs", False),
+        (2, "San Diego Padres", False),
+        (3, "Cincinnati Reds", True),
+        (3, "New York Mets", True),
+    ]
+    assert rows["San Francisco Giants"]["wild_card_games_behind"] == 2
+
+
+def test_2025_only_ohtani_meets_the_two_way_rule(con):
+    roles = metrics.player_roles(con, SEASON)
+    assert [r["player_name"] for r in roles if r["role"] == "two_way"] == ["Shohei Ohtani"]
+    by_name = {r["player_name"]: r["role"] for r in roles}
+    assert (by_name["Javier Sanoja"], by_name["Trevor Rogers"]) == ("batter", "pitcher")
+
+
+def test_statcast_lines_by_team_add_up_to_the_player_lines(con):
+    for role in ("batter", "pitcher"):
+        whole = metrics.savant_season_lines(con, SEASON, SEASON, role=role)
+        split = metrics.savant_season_lines(con, SEASON, SEASON, role=role, by_team=True)
+        assert sum(r["pitches"] for r in whole) == sum(r["pitches"] for r in split)
+        assert len(split) > len(whole)  # traded players have a row per team

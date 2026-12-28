@@ -1,11 +1,20 @@
--- metrics.standings: each team's record between two dates in one season, by division.
+-- metrics.standings: each team's record between two dates in one season, by division, league
+-- or MLB, with the wild-card race.
 -- Grain: one row per team. Key: team_id.
 -- Params: $start_date, $end_date (inclusive; for a full season, the season's first and last
--- game dates).
+-- game dates); $group_by ('division', 'league' or 'mlb'), which sets who games_behind is
+-- measured from and the row order.
 -- Source: Retrosheet's team game lines, for full seasons too (context/metrics.md, decision 1).
--- games_behind is 0 for a division leader, which displays as "-". Last 10 and streak count back
+-- games_behind is 0 for a group leader, which displays as "-". Last 10 and streak count back
 -- from the team's last game in the range, ordered by date and then game number, so the second
 -- game of a doubleheader comes last.
+-- Wild card (decision 5): the division leaders (best W-L in the division, ties all lead) sit
+-- out; the rest of each league rank by Pct with rank() and the top 3 hold a wild card, with
+-- every team tied for the last spot. A tied division lead really leaves one co-leader a wild
+-- card, so each extra co-leader takes one of the 3 spots. wild_card_games_behind is negative
+-- for a wild-card team (games ahead of the best team without one) and positive for the others
+-- (games behind the last wild-card team). tied marks a team sharing its division lead or the
+-- last wild-card spot. No tiebreakers are applied.
 with team_games as (
     select
         tg.season, tg.team_id, tg.wins, tg.losses,
@@ -37,18 +46,100 @@ streaks as (
     from team_games as g
     inner join records as r on r.team_id = g.team_id
     group by g.team_id
+),
+
+standings as (
+    select
+        r.team_id, t.team_name, t.league, t.division,
+        r.wins, r.losses, r.wins - r.losses as margin,
+        r.wins / nullif(r.wins + r.losses, 0) as pct,
+        r.last_10_wins, r.last_10_losses,
+        r.last_result || s.streak_length::varchar as streak,
+        max(r.wins - r.losses) over (partition by t.league, t.division) as max_division_margin
+    from records as r
+    inner join streaks as s on s.team_id = r.team_id
+    left join analytics.dim_teams as t on t.season = r.season and t.team_id = r.team_id
+),
+
+divisions as (
+    select
+        *,
+        margin = max_division_margin as is_division_leader,
+        count(*) filter (where margin = max_division_margin) over (partition by league, division)
+            > 1 as division_tie
+    from standings
+),
+
+field as (
+    select
+        *,
+        rank() over (partition by league order by pct desc) as wild_card_rank,
+        row_number() over (partition by league order by pct desc, margin desc) as wild_card_place
+    from divisions
+    where not is_division_leader
+),
+
+co_leaders as (
+    select league, greatest(3 - coalesce(sum(leaders - 1), 0), 0)::integer as slots
+    from (
+        select league, division, count(*) filter (where is_division_leader) as leaders
+        from divisions
+        group by league, division
+    )
+    group by league
+),
+
+cutoffs as (
+    select
+        f.league, l.slots,
+        max(f.wild_card_rank) filter (where f.wild_card_place = l.slots) as cutoff_rank,
+        max(f.margin) filter (where f.wild_card_place = l.slots) as last_in_margin
+    from field as f
+    inner join co_leaders as l on l.league = f.league
+    group by f.league, l.slots
+),
+
+wild_card as (
+    select
+        f.team_id, f.wild_card_rank,
+        if(
+            f.wild_card_rank <= c.cutoff_rank,
+            -(
+                f.margin
+                - max(f.margin) filter (where f.wild_card_rank > c.cutoff_rank)
+                    over (partition by f.league)
+            ) / 2,
+            (c.last_in_margin - f.margin) / 2
+        ) as wild_card_games_behind,
+        f.wild_card_rank <= c.cutoff_rank as holds_wild_card,
+        f.wild_card_rank = c.cutoff_rank
+            and count(*) filter (where f.wild_card_rank <= c.cutoff_rank)
+                over (partition by f.league) > c.slots as wild_card_tie
+    from field as f
+    inner join cutoffs as c on c.league = f.league
 )
 
 select
-    r.team_id, t.team_name, t.league, t.division,
-    r.wins, r.losses,
-    round(r.wins / nullif(r.wins + r.losses, 0), 3) as winning_percentage,
-    (max(r.wins - r.losses) over (partition by t.league, t.division) - (r.wins - r.losses)) / 2
-        as games_behind,
-    r.last_10_wins, r.last_10_losses,
-    r.last_result || s.streak_length::varchar as streak,
+    d.team_id, d.team_name, d.league, d.division,
+    d.wins, d.losses,
+    round(d.pct, 3) as winning_percentage,
+    (
+        case $group_by
+            when 'division' then max(d.margin) over (partition by d.league, d.division)
+            when 'league' then max(d.margin) over (partition by d.league)
+            else max(d.margin) over ()
+        end - d.margin
+    ) / 2 as games_behind,
+    d.last_10_wins, d.last_10_losses, d.streak,
+    d.is_division_leader,
+    w.wild_card_rank,
+    coalesce(w.holds_wild_card, false) as holds_wild_card,
+    w.wild_card_games_behind,
+    (d.is_division_leader and d.division_tie) or coalesce(w.wild_card_tie, false) as tied,
     'retrosheet' as source
-from records as r
-inner join streaks as s on s.team_id = r.team_id
-left join analytics.dim_teams as t on t.season = r.season and t.team_id = r.team_id
-order by t.league, t.division, winning_percentage desc, r.wins desc, t.team_name
+from divisions as d
+left join wild_card as w on w.team_id = d.team_id
+order by
+    if($group_by = 'mlb', null, d.league),
+    if($group_by = 'division', d.division, null),
+    d.pct desc, d.wins desc, d.team_name

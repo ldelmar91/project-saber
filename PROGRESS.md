@@ -9,7 +9,7 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42) and checked with a real API key; a tuning pass follows the owner's hands-on use |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved |
 | M5 Golden-set eval and README | — |
 
 ## Session log
@@ -39,6 +39,31 @@ The owner asked to be able to return to older chats. Discovery first: the owner 
 
 **Rule reworded (owner)**
 - CLAUDE.md hard rule 1 and design doc §"No hardcoded today": the clock never chooses data. `history.now()` is the one clock read, for chat timestamps only.
+
+### 2026-12-28: M4 tuning pass from hands-on use
+The owner used the Ask tab live (worst hitter by fWAR, home runs hit against allowed and their link to winning, best 10-game stretch, a good hitter's worst slump) and approved five edits.
+
+**Decisions made (owner, this session)**
+1. Undefined words ("slump", "generally good") and "best" or "worst" with no stat: the agent picks a stated reading and answers, offering one other reading in a line, instead of asking first. Default "best/worst" is fWAR for a full season, OPS over dates.
+2. `context/agent.md` and `context/examples.md` are approved (no longer drafts).
+
+**Done**
+- `agent.md`: scope in the first sentence (UX finding #15); say who a minimum leaves out; the stated-reading rule above.
+- `examples.md`: #12 best N-game stretch (rolling window, 3.1 PA per game) and #13 a slump by a good hitter (FanGraphs wRC+ with a Retrosheet 15-game OPS). Both run through the SQL guard; #12 reproduces the live answer (Nick Kurtz, Jul 13 to 26, 2.012 OPS).
+- Tool schemas: `season` says to give a season or dates, never both (the `player_lines` refusal from the live check), with a regression test.
+- 618 tests pass, plus 151 data tests.
+
+**Not done or not checked**
+- No live question was rerun after the edits; M5's golden set will compare before (commit 5cb8388) and after.
+
+**Next**
+1. M5: golden set with reference SQL (not stored numbers), code checks plus an AI judge on the `agent.md` rubric, a simulated user for clarifying questions, and a `/run-evals` skill that traces failures and proposes context edits. Needs design-doc changes approved first. Sonnet against Haiku; README.
+2. Owner approves standings wording for W and L in `context/glossary.md` (finding #10).
+
+**Open questions**
+- wRC+ and wOBA over dates: compute them from Retrosheet plays with FanGraphs' season constants? That changes "FanGraphs owns advanced stats" (design doc §4); owner's call, later.
+- Should `context/metrics.md` describe `team_qualifiers`? (Carried over.)
+- Ask opens first. Keep it? (Carried over.)
 
 ### 2026-12-27: UX review build: drill paths, periods, layout (PRs #44, #45, #46)
 Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), stacked, each checked in the browser on the 2025 data. The owner merged all three; #46 was squash-merged.

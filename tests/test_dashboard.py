@@ -675,6 +675,7 @@ def test_a_change_to_the_metric_sql_counts_as_a_code_change(tmp_path):
     assert reload.code_version(tmp_path / "pkg", ((tmp_path / "sql", "*.sql"),)) == before + 60
     assert reload.code_version(tmp_path / "pkg") < before + 60
     assert (reload.REPO_DIR / "sql" / "metrics", "*.sql") in reload.WATCHED
+    assert (reload.REPO_DIR / "context", "glossary.md") in reload.WATCHED  # tooltips' text
 
 
 def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules, monkeypatch):

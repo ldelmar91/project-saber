@@ -67,11 +67,17 @@ def show_table(
     headers: dict[str, str] | None = None,
     explained: bool = False,
     key: str | None = None,
+    opens: str | None = None,
+    came_from: tuple[str, str] | None = None,
+    say_how: bool = True,
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
     Every header has a tooltip; with `explained`, a "What do these mean?" button comes first.
-    With a `key`, clicking a player's row opens his card on the Players tab.
+    With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
+    (with `came_from` for its Back button) or that team's page. A player table also gets an
+    "Open a player's card" picker under it, which works from the keyboard. `say_how=False`
+    leaves the "Tick the box" sentence to the caller, for a grid of small tables.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -101,7 +107,10 @@ def show_table(
             config[column.name] = st.column_config.Column(
                 header, width=width, pinned=pinned, help=help_text
             )
-    clickable = key is not None and "player_id" in rows[0]
+    id_column = f"{opens}_id"
+    clickable = key is not None and opens is not None and id_column in rows[0]
+    ids = [row[id_column] for row in rows] if clickable else []
+    labels = [row.get(f"{opens}_name") or row.get(id_column) for row in rows] if clickable else []
     st.dataframe(
         views.display_rows(rows, shown),
         column_order=[column.name for column in shown],
@@ -110,22 +119,64 @@ def show_table(
         height="content",
         placeholder="",
         key=key,
-        on_select=(
-            partial(_open_player, key, [row["player_id"] for row in rows])
-            if clickable
-            else "ignore"
-        ),
+        on_select=partial(_open_row, key, opens, ids, labels, came_from) if clickable else "ignore",
         selection_mode="single-row",
     )
     names = tuple(column.name for column in shown)
-    if clickable:
-        note = views.join_caption(note, "Click a row to open the player's card")
+    if clickable and say_how:
+        note = views.join_caption(note, TICK_NOTES[opens])
     st.caption(views.join_caption(views.caption(rows, names), note))
+    if clickable and opens == "player":
+        _player_picker(f"{key}|picker", rows, came_from)
 
 
-def _open_player(key: str, player_ids: list[str]) -> None:
-    """Open the clicked row's player card on the Players tab (a table callback)."""
-    views.open_player(st.session_state, key, player_ids)
+TICK_NOTES = {
+    "player": "Tick the box at the left of a row to open that player's card on the Players tab",
+    "team": "Tick the box at the left of a row to open that team on the Teams tab",
+}
+
+
+def _open_row(
+    key: str, opens: str, ids: list[str], names: list[str], came_from: tuple[str, str] | None
+) -> None:
+    """Open the ticked row's player card or team (a table callback)."""
+    state = st.session_state
+    if (row := views.picked_row(state, key)) is None:
+        return
+    if opens == "team":
+        views.show_team(state, ids[row])
+    else:
+        _show_player(ids[row], names[row], came_from)
+
+
+def _player_picker(key: str, rows: Rows, came_from: tuple[str, str] | None) -> None:
+    """An "Open a player's card" box listing the table's players, in the table's order."""
+    names = {row["player_id"]: row.get("player_name") or row["player_id"] for row in rows}
+    st.selectbox(
+        "Open a player's card",
+        list(names),
+        index=None,
+        format_func=names.get,
+        placeholder="Pick a player from this table",
+        key=key,
+        on_change=_pick_player,
+        args=(key, names, came_from),
+        filter_mode="contains",
+    )
+
+
+def _pick_player(key: str, names: dict[str, str], came_from: tuple[str, str] | None) -> None:
+    """Open the picked player's card, and empty the box for next time (a widget callback)."""
+    state = st.session_state
+    if player_id := state[key]:
+        state[key] = None
+        _show_player(player_id, names.get(player_id, player_id), came_from)
+
+
+def _show_player(player_id: str, name: str, came_from: tuple[str, str] | None) -> None:
+    """Open a player's card, with a note while the Players tab draws it."""
+    views.show_player(st.session_state, player_id, came_from)
+    st.toast(f"Opening {name}'s card...")
 
 
 # ---- The period bar -----------------------------------------------------------------------
@@ -250,6 +301,8 @@ TIE_RULE = "Ties are shown as ties; MLB's tiebreakers are not applied."
 
 
 def standings_tab(period: Period) -> None:
+    """Division, League and MLB standings; ticking a team's row opens it on the Teams tab."""
+    state = st.session_state
     explain(["status", *views.STANDINGS_LAYOUT])
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
     # A date range isn't a race to a finish, so it has no division or wild-card labels.
@@ -272,9 +325,14 @@ def standings_tab(period: Period) -> None:
                             views.STANDINGS_LAYOUT,
                             headers=views.STANDINGS_HEADERS,
                             hide=("league", "division", "status", "wild_card_games_behind"),
+                            key=views.table_key(
+                                state, "standings", league_name, division_name, period
+                            ),
+                            opens="team",
+                            say_how=False,
                         )
-        if notes:
-            st.caption(views.join_caption(*notes, TIE_RULE))
+        if rows:
+            st.caption(views.join_caption(*notes, TIE_RULE if notes else "", TICK_NOTES["team"]))
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
         if not rows:
@@ -292,6 +350,8 @@ def standings_tab(period: Period) -> None:
                         headers=views.STANDINGS_HEADERS,
                         hide=("league", "division", "games_behind"),
                         note=views.join_caption(*views.tie_notes(group), TIE_RULE),
+                        key=views.table_key(state, "standings", league_name, period),
+                        opens="team",
                     )
                 else:
                     st.markdown(f"**{league_name}**")
@@ -300,6 +360,8 @@ def standings_tab(period: Period) -> None:
                         views.STANDINGS_LAYOUT,
                         headers=views.STANDINGS_HEADERS,
                         hide=("league", "status", "wild_card_games_behind"),
+                        key=views.table_key(state, "standings", league_name, period),
+                        opens="team",
                     )
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
@@ -311,6 +373,8 @@ def standings_tab(period: Period) -> None:
             views.STANDINGS_LAYOUT,
             hide=("division", "status", "wild_card_games_behind"),
             headers=views.STANDINGS_HEADERS,
+            key=views.table_key(state, "standings", "MLB", period),
+            opens="team",
         )
 
 
@@ -393,7 +457,11 @@ def leaders_tab(period: Period) -> None:
         stat,
         note=note,
         explained=True,
-        key="leaders_table",
+        key=views.table_key(
+            st.session_state, "leaders_table", side, category, stat, league, limit, period
+        ),
+        opens="player",
+        came_from=("Leaders", "Leaders"),
     )
 
 
@@ -406,7 +474,9 @@ def teams_tab(period: Period) -> None:
     team_id = st.selectbox(
         "Team",
         list(choices),
+        index=None,  # until a team is picked here, on Standings or on a card
         format_func=choices.get,
+        placeholder="Pick a team, or open one from Standings",
         key="team",
         persist_state="page",
         filter_mode="contains",
@@ -430,7 +500,9 @@ def teams_tab(period: Period) -> None:
         note=note,
         headers=views.SIDE_HEADERS,
         explained=True,
-        key="team_table",
+        key=views.table_key(st.session_state, "team_table", team_id, side, category, period),
+        opens="player",
+        came_from=("Teams", views.team_name(standings, team_id)),
     )
 
 
@@ -459,6 +531,8 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
     """Headline numbers, then the Standard, Advanced and Statcast tables, one under another."""
     mine = views.lines_for(lines, player_id)
     role = run("roles", season=period.season).get(player_id, "batter")
+    team_lines = run("team_lines", period=period)
+    card_buttons(views.player_teams(team_lines, player_id))
     st.markdown(f"### {label.split(' · ')[0]}")
     st.caption(f"{ROLE_LABELS[role]} · {period.describe()}")
     sides = views.card_sides(role, mine)
@@ -477,7 +551,6 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         column.metric(name, value, help=views.stat_help(name))
     if tiles:
         st.caption(views.tiles_caption(tiles))
-    team_lines = run("team_lines", period=period)
     explain([key for category in CATEGORIES for key in views.LAYOUTS["lines", side, category]])
     for category in CATEGORIES:
         st.markdown(f"**{category}**")
@@ -503,6 +576,27 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
                 views.LAYOUTS["lines", other_side, "Standard"],
                 hide=("player_name", "teams"),
             )
+
+
+def card_buttons(teams: Rows) -> None:
+    """Above a card: back to where it was opened from, and each of the player's team pages."""
+    state = st.session_state
+    row = st.container(horizontal=True)
+    if came_from := state.get("came_from"):
+        row.button(
+            f"Back to {came_from[1]}",
+            icon=":material/arrow_back:",
+            key="card_back",
+            on_click=views.go_back,
+            args=(state,),
+        )
+    for team in teams:
+        row.button(
+            f"{team['team_name']} team page",
+            key=f"card_team|{team['team_id']}",
+            on_click=views.show_team,
+            args=(state, team["team_id"]),
+        )
 
 
 def explain(keys: list[str]) -> None:

@@ -149,6 +149,12 @@ def teams(standings_rows: Rows) -> list[tuple[str, str]]:
     return sorted(choices, key=lambda team: team[1])
 
 
+def team_name(standings_rows: Rows, team_id: str) -> str:
+    """A team's name from the standings, or its ID if it has none."""
+    row = next((row for row in standings_rows if row["team_id"] == team_id), {})
+    return row.get("team_name") or team_id
+
+
 def team_summary(standings_rows: Rows, team_id: str) -> list[tuple[str, str]]:
     """(label, value) headline numbers for a team: record, place in its division and runs."""
     team = next((row for row in standings_rows if row["team_id"] == team_id), None)
@@ -760,14 +766,69 @@ def tie_notes(rows: Rows) -> list[str]:
     ]
 
 
-def open_player(state: MutableMapping[str, Any], table_key: str, player_ids: list[str]) -> None:
-    """After a click on a table row, pick that row's player and open the Players tab.
+# ---- Drill paths --------------------------------------------------------------------------
+# `state` below is Streamlit's session state. Opening a card or a team bumps "table_round",
+# which every clickable table puts in its key, so the tick that opened it is cleared.
 
-    `state` is Streamlit's session state; the table's own entry holds the selected rows.
+
+def table_key(state: MutableMapping[str, Any], name: str, *parts: Any) -> str:
+    """A clickable table's key: its name, what it shows (stat, period...) and the round.
+
+    A new stat or period gives a new key, so a tick never moves onto another player.
     """
-    if rows := state[table_key]["selection"]["rows"]:
-        state["player"] = player_ids[rows[0]]
-        state["main_tab"] = "Players"
+    return "|".join([name, *(str(part) for part in parts), str(state.get("table_round", 0))])
+
+
+def _next_round(state: MutableMapping[str, Any]) -> None:
+    state["table_round"] = state.get("table_round", 0) + 1
+
+
+def show_player(
+    state: MutableMapping[str, Any], player_id: str, came_from: tuple[str, str] | None = None
+) -> None:
+    """Open a player's card on the Players tab.
+
+    `came_from` is (tab, label), such as ("Leaders", "Leaders"): the card's Back button.
+    """
+    state["player"] = player_id
+    state["main_tab"] = "Players"
+    state["came_from"] = came_from
+    _next_round(state)
+
+
+def show_team(state: MutableMapping[str, Any], team_id: str) -> None:
+    """Open a team on the Teams tab."""
+    state["team"] = team_id
+    state["main_tab"] = "Teams"
+    _next_round(state)
+
+
+def go_back(state: MutableMapping[str, Any]) -> None:
+    """Return from a player card to the tab it was opened from."""
+    if came_from := state.pop("came_from", None):
+        state["main_tab"] = came_from[0]
+
+
+def picked_row(state: MutableMapping[str, Any], table_key: str) -> int | None:
+    """The row ticked in a table, if any (a click can also untick it)."""
+    rows = state[table_key]["selection"]["rows"]
+    return rows[0] if rows else None
+
+
+def player_teams(team_lines_by_kind: dict[tuple[str, str], Rows], player_id: str) -> Rows:
+    """(team_id, team name) for each team a player appeared for in the period, busiest first."""
+    volume: dict[tuple[str, str], int] = {}
+    for side in SIDES:
+        rows = side_rows(team_lines_by_kind.get((side, "Standard"), []), side, "Standard")
+        for row in rows:
+            if row["player_id"] == player_id and row.get("team_id"):
+                team = (row["team_id"], row.get("teams") or row["team_id"])
+                busy = row.get(VOLUME[side, "Standard"]) or 0
+                volume[team] = volume.get(team, 0) + busy
+    return [
+        {"team_id": team_id, "team_name": name}
+        for (team_id, name), _ in sorted(volume.items(), key=lambda item: -item[1])
+    ]
 
 
 def describe_leaders(side: str, category: str, stat: str, league: str, period: Period) -> str:

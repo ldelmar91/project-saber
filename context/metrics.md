@@ -2,10 +2,10 @@
 
 The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
 
-Status: **draft for approval** (Dec 27, 2026). Decisions that need the owner are marked **Decision** and listed at the end.
+Status: **draft for approval** (Dec 27, 2026). Decisions 2–4 were approved on Dec 27, 2026; decision 1 is still open. All four are listed at the end.
 
 ## General rules
-- **One source per stat** (design doc §4). Full seasons read the Lahman season tables (`:first_season`, `:last_season`). Date ranges read the Retrosheet game tables (`:start_date`, `:end_date`). FanGraphs and Savant metrics come only from their own tables.
+- **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`:first_season`, `:last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`:start_date`, `:end_date`). FanGraphs and Savant metrics come only from their own tables.
 - **"This season"** is the latest season loaded, never today's date.
 - **Rates come from summed counts**, never from averaging per-game or per-stint rates. Sum each count on its own, because a blank in one column must not drop the row (design doc §5).
 - **Divide safely.** A rate with a zero denominator is null, not zero, and null rates never rank.
@@ -23,12 +23,12 @@ Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (
 | Pitchers | 1 inning (3 outs) per team game | 162 IP (486 outs) |
 
 - **Team games** are the games the player's team actually played: `fct_team_season.games` for a season, and the team's games between `:start_date` and `:end_date` in `fct_team_game` for a range. Never assume 162 (short seasons such as 2020).
-- **Traded players. Decision 2.** MLB requires the full minimum however many teams a player was on. Recommended: use the most games played by any of the player's teams in the period. For a full season that is 162, matching MLB.
+- **Traded players** (decision 2, approved). MLB requires the full minimum however many teams a player was on, so use the most games played by any of the player's teams in the period. For a full season that is 162, matching MLB.
 - Round the batting threshold to the nearest whole PA, as MLB does: a batter needs `plate_appearances >= round(3.1 * team_games)` (502.2 becomes 502). A pitcher needs `outs_pitched >= 3 * team_games`.
-- The same rules qualify the FanGraphs and Savant rate stats (wRC+, wOBA, FIP, xwOBA, exit velocity, hard-hit rate), so one list of qualified players serves every leaderboard. **Decision 3.** Savant's own leaderboards use other minimums, so its top 10 may differ from ours.
+- The same rules qualify the FanGraphs and Savant rate stats (wRC+, wOBA, FIP, xwOBA, exit velocity, hard-hit rate), so one list of qualified players serves every leaderboard (decision 3, approved). Savant's own leaderboards use other minimums, so its top 10 may differ from ours.
 
 ## Standings
-One row per team, grouped by league and division. Source: Lahman `fct_team_season` for full-season W and L; Retrosheet `fct_team_game` joined to `fct_games` for date ranges, last 10 and streak. **Decision 1.**
+One row per team, grouped by league and division. Source: see decision 1. Last 10, streak and standings as of a date always need Retrosheet's `fct_team_game` joined to `fct_games`.
 
 | Column | Definition |
 |---|---|
@@ -80,7 +80,7 @@ Imported as published, season only. They can't answer a date-range question; the
 | wRC+ | `fct_advanced_batting_season.wrc_plus` | 100 is league average. |
 | FIP | `fct_advanced_pitching_season.fip` | FanGraphs' formula: `(13*HR + 3*(BB + HBP - IBB) - 2*K) / IP + constant`. Check 4 shows our Lahman counts reproduce it. |
 
-FanGraphs gives one row per player for the season, so these leaderboards are MLB-wide only. **Decision 4.**
+FanGraphs gives one row per player for the season, so these leaderboards are MLB-wide only (decision 4, approved).
 
 ## Savant metrics
 From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_id`). They work for seasons and date ranges, because every pitch has a date. Checked against Savant's leaderboards for every 2025 player (design doc §5).
@@ -92,7 +92,12 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 | Hard-hit rate | `sum(is_hard_hit) / count(*) filter (where pitch_result = 'in_play')` | 95 mph or more, over all balls in play, tracked or not. Percent, one place. |
 
 ## Decisions for the owner
-1. **Standings source.** Recommended: Lahman for full-season W-L, as the one-source rule says, and Retrosheet for date ranges, last 10 and streak. Check 1 shows they agree on every 2025 record, so standings never mix two answers.
-2. **Traded players' qualifying.** Recommended: the most games played by any of the player's teams in the period (162 for a full season, as MLB does).
-3. **One qualifier for every rate stat**, FanGraphs and Savant included, rather than copying each site's own minimums. Recommended, because then "qualified" means one thing everywhere.
-4. **FanGraphs leaderboards MLB-wide only**, because FanGraphs combines a traded player's stints. Recommended; the alternative is splitting its stats by league, which it doesn't publish.
+1. **Source priority for season totals. Open.** Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. Proposed:
+   - **Standings always come from Retrosheet**, for full seasons too. Last 10, streak and "as of" dates need it anyway, and check 1 shows its records match Lahman's for all 30 teams in 2025.
+   - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. "Fully covers" means Lahman has all 30 teams for the season and checks 1–2 pass. Otherwise that season's totals are summed from the Retrosheet game tables.
+   - **The choice is made per season, never per player or per stat**, so one answer never mixes sources. The answer names the source it used.
+   - **Not covered by the fallback:** fielding, and the team and player tables (`dim_teams`, `dim_players`), which come from Lahman today. A season with no Lahman release would need them built from Retrosheet and the Chadwick Register. That is a separate schema change, for when a 2026 season is loaded.
+   - Retrosheet isn't live either: it publishes after the season ends. Stats during a season in progress would need the MLB Stats API, which stays out until live data is needed.
+2. **Traded players' qualifying. Approved Dec 27, 2026.** The most games played by any of the player's teams in the period (162 for a full season, as MLB does).
+3. **One qualifier for every rate stat. Approved Dec 27, 2026.** FanGraphs and Savant included, so "qualified" means one thing everywhere.
+4. **FanGraphs leaderboards MLB-wide only. Approved Dec 27, 2026.** FanGraphs combines a traded player's stints and doesn't split its stats by league.

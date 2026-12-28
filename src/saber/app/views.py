@@ -11,7 +11,7 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import MutableMapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +101,49 @@ def make_period(kind: str, season: int, first: date, last: date, start: date, en
     return Period(season, start, end)
 
 
+def quick_periods(
+    first: date, last: date, all_star_break: tuple[date, date] | None = None
+) -> dict[str, tuple[date, date]]:
+    """The "Quick period" choices: label -> (start, end), all inside the loaded games.
+
+    Each month with games, the halves split at the All-Star break (when the schedule shows
+    one), and the last 7, 14 and 30 days counted back from the last loaded game, never today.
+    """
+    choices: dict[str, tuple[date, date]] = {}
+    month = date(first.year, first.month, 1)
+    while month <= last:
+        following = date(month.year + month.month // 12, month.month % 12 + 1, 1)
+        choices[f"{month:%B}"] = (max(month, first), min(following - timedelta(days=1), last))
+        month = following
+    if all_star_break:
+        before, after = all_star_break
+        choices[f"First half (through {before:%b} {before.day})"] = (first, before)
+        choices[f"Second half ({after:%b} {after.day} on)"] = (after, last)
+    for days in (7, 14, 30):
+        choices[f"Last {days} days"] = (max(last - timedelta(days=days - 1), first), last)
+    return choices
+
+
+def all_star_break(con: duckdb.DuckDBPyConnection, season: int) -> tuple[date, date] | None:
+    """The last game date before the All-Star break and the first after it, if the schedule
+    shows one."""
+    return metrics.all_star_break(con, season)
+
+
+def date_note(first: date, last: date) -> str:
+    """The line under the date boxes: how typing works and which dates are allowed."""
+    return (
+        "Pick from the calendar, or type the month, day and year in turn; a typed date "
+        "applies when you press Escape or click away. "
+        f"Games run from {first:%b} {first.day} to {last:%b} {last.day}, {last.year}."
+    )
+
+
+def sentence(text: str) -> str:
+    """Text with its first letter capitalized and the rest left alone ("Jun 1", not "jun 1")."""
+    return text[:1].upper() + text[1:]
+
+
 def seasons(con: duckdb.DuckDBPyConnection) -> list[int]:
     """Seasons to offer, latest first; the first one is the default."""
     return metrics.loaded_seasons(con)
@@ -155,8 +198,14 @@ def team_name(standings_rows: Rows, team_id: str) -> str:
     return row.get("team_name") or team_id
 
 
-def team_summary(standings_rows: Rows, team_id: str) -> list[tuple[str, str]]:
-    """(label, value) headline numbers for a team: record, place in its division and runs."""
+THIS_PERIOD = " (period)"
+
+
+def team_summary(standings_rows: Rows, team_id: str, race: bool = True) -> list[tuple[str, str]]:
+    """(label, value) headline numbers for a team: record, place in its division and runs.
+
+    Without a `race` (a date range), the place and GB rank only those dates, and say so.
+    """
     team = next((row for row in standings_rows if row["team_id"] == team_id), None)
     if team is None:
         return []
@@ -166,10 +215,11 @@ def team_summary(standings_rows: Rows, team_id: str) -> list[tuple[str, str]]:
         if (row["league"], row["division"]) == (team["league"], team["division"])
     ]
     place = 1 + sum(row["winning_percentage"] > team["winning_percentage"] for row in division)
+    suffix = "" if race else THIS_PERIOD
     summary = [
         ("Record", f"{team['wins']}-{team['losses']}"),
-        (f"{team['league']} {team['division']}", ordinal(place)),
-        ("GB", str(format_value(team["games_behind"], GAMES_BEHIND))),
+        (f"{team['league']} {team['division']}{suffix}", ordinal(place)),
+        (f"GB{suffix}", str(format_value(team["games_behind"], GAMES_BEHIND))),
     ]
     for key, label in (("runs_scored", "RS"), ("runs_allowed", "RA"), ("run_differential", "Diff")):
         if team.get(key) is not None:
@@ -667,6 +717,7 @@ def column_help(name: str) -> str | None:
 
 def stat_help(label: str) -> str | None:
     """A headline number's tooltip, found by the label the card shows (fWAR, OPS, Batting fWAR)."""
+    label = label.removesuffix(THIS_PERIOD)
     for name, (header, _) in COLUMNS.items():
         headers = (header, PICKER_LABELS.get(name), STANDINGS_HEADERS.get(name))
         if label in headers or label.endswith(f" {header}"):
@@ -890,11 +941,9 @@ def innings(outs: int) -> str:
 
 
 def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
-    """A caption naming the rows' sources and, for a rate-stat leaderboard, who qualified.
+    """A caption naming the rows' sources, and which counts came from the season totals.
 
-    Every answer names its source. Counting stats (HR, fWAR) have no minimum, so only a rate
-    stat's own minimum is shown: in PA for batters and in innings for pitchers. It's a number
-    when every row shares it; with a date range it can differ by team, so it's the rule.
+    Every answer names its source. Who qualified is said above the table (qualifier_line).
     """
     text = f"Source: {', '.join(_names(rows, 'source')) or 'none'}"
     unit = qualifier(rows)
@@ -906,19 +955,80 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
         ]
         counted = " and ".join(named or ["PA and innings"])
         text += f"; {counted} from {', '.join(counts)}"
-    if unit == "PA" and any(row.get("qualifying_plate_appearances") for row in rows):
-        minimum = _same(rows, "qualifying_plate_appearances")
-        text += (
-            f". Qualified: {minimum} PA or more" if minimum else ". Qualified: 3.1 PA per team game"
-        )
-    elif unit == "outs" and any(row.get("qualifying_outs") for row in rows):
-        minimum = _same(rows, "qualifying_outs")
-        text += (
-            f". Qualified: {innings(minimum)} IP or more"
-            if minimum
-            else ". Qualified: 1 IP per team game"
-        )
     return text + "."
+
+
+def qualifier_line(rows: Rows, team_minimums: Rows = ()) -> str | None:
+    """Who a rate-stat leaderboard lists, as a number: "Qualified: 502 PA or more."
+
+    Counting stats (HR, fWAR) have no minimum. Over a date range the minimum depends on the
+    team's games, so it is the rule plus the range across teams, from `team_minimums`
+    (metrics.team_qualifiers for the same dates).
+    """
+    unit = qualifier(rows)
+    if unit == "PA":
+        column, rule, suffix, show = "qualifying_plate_appearances", "3.1 PA", "PA", str
+    elif unit == "outs":
+        column, rule, suffix, show = "qualifying_outs", "1 IP", "IP", innings
+    else:
+        return None
+    if not any(row.get(column) for row in rows):
+        return None
+    if minimum := _same(rows, column):
+        return f"Qualified: {show(minimum)} {suffix} or more."
+    values = sorted({row[column] for row in team_minimums if row.get(column)})
+    if not values:
+        return f"Qualified: {rule} per team game."
+    spread = show(values[0]) if len(values) == 1 else f"{show(values[0])} to {show(values[-1])}"
+    return f"Qualified: {rule} per team game, which is {spread} {suffix} for these dates."
+
+
+def team_qualifiers(con: duckdb.DuckDBPyConnection, period: Period) -> Rows:
+    """Each team's minimum PA and outs to qualify over the period (whole season included)."""
+    if period.start_date and period.end_date:
+        start, end = period.start_date, period.end_date
+    else:
+        start, end = metrics.season_dates(con, period.season)
+    return metrics.team_qualifiers(con, start, end)
+
+
+QUALIFYING = {
+    "Batting": ("qualifying_plate_appearances", "plate_appearances"),
+    "Pitching": ("qualifying_outs", "outs_pitched"),
+}
+
+
+def team_minimum(team_minimums: Rows, team_id: str, side: str) -> int | None:
+    """A team's minimum for one side over the period: PA for batters, outs for pitchers."""
+    column = QUALIFYING[side][0]
+    return next((row[column] for row in team_minimums if row["team_id"] == team_id), None)
+
+
+def qualified_label(minimum: int, side: str) -> str:
+    """The Teams toggle's label: "Qualified only: 84+ PA", or IP for pitchers."""
+    if side == "Pitching":
+        return f"Qualified only: {innings(minimum)}+ IP"
+    return f"Qualified only: {minimum}+ PA"
+
+
+def qualified_only(
+    rows: Rows,
+    team_lines_by_kind: dict[tuple[str, str], Rows],
+    team_id: str,
+    side: str,
+    minimum: int,
+) -> Rows:
+    """A team table's rows for players who reached the minimum for that team in the period.
+
+    Judged on the player's Standard line for the team, whatever the table's category.
+    """
+    volume = QUALIFYING[side][1]
+    ids = {
+        row["player_id"]
+        for row in for_team(team_lines_by_kind, team_id, side, "Standard")
+        if (row.get(volume) or 0) >= minimum
+    }
+    return [row for row in rows if row["player_id"] in ids]
 
 
 def join_caption(*parts: str) -> str:

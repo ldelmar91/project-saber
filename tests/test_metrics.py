@@ -317,6 +317,31 @@ def test_season_dates_and_latest_season_come_from_loaded_games(con):
     assert metrics.season_dates(con, 2025) == (date(2025, 4, 1), date(2025, 9, 28))
 
 
+def test_team_qualifiers_count_each_teams_games_between_the_dates(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_team(con, 2025, "CCC", "Gammas")
+    add_game(con, "AAA202506010", date(2025, 6, 1), "AAA", "BBB", home_won=True)
+    add_game(con, "AAA202506011", date(2025, 6, 1), "AAA", "BBB", True, game_number=1)
+    add_game(con, "CCC202506020", date(2025, 6, 2), "CCC", "AAA", home_won=False)
+    add_game(con, "CCC202507010", date(2025, 7, 1), "CCC", "BBB", home_won=False)  # after
+    rows = metrics.team_qualifiers(con, date(2025, 6, 1), date(2025, 6, 30))
+    assert [(r["team_id"], r["team_games"]) for r in rows] == [("AAA", 3), ("BBB", 2), ("CCC", 1)]
+    assert [r["qualifying_plate_appearances"] for r in rows] == [9, 6, 3]  # round(3.1 x games)
+    assert [r["qualifying_outs"] for r in rows] == [9, 6, 3]
+
+
+def test_the_all_star_break_is_the_longest_july_gap_in_the_schedule(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    for day in (date(2025, 3, 18), date(2025, 3, 27), date(2025, 7, 10), date(2025, 7, 11),
+                date(2025, 7, 13), date(2025, 7, 18), date(2025, 7, 19)):  # fmt: skip
+        add_game(con, f"AAA{day:%Y%m%d}0", day, "AAA", "BBB", home_won=True)
+    # The 9-day gap in March is longer, but the break is the one in July.
+    assert metrics.all_star_break(con, 2025) == (date(2025, 7, 13), date(2025, 7, 18))
+    assert metrics.all_star_break(con, 2024) is None  # nothing loaded: no halves offered
+
+
 def test_lahman_is_complete_when_it_has_every_team_and_game(con):
     add_team(con, 2025, "AAA", "Alphas")
     add_team(con, 2025, "BBB", "Betas")

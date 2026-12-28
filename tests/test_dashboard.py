@@ -371,36 +371,49 @@ def test_standings_rows_get_a_status_and_a_last_10_column():
     ]
 
 
-def test_the_caption_names_every_source_and_who_qualified():
+def test_the_caption_names_every_source_and_the_minimum_sits_above_the_table():
     rows = [
         {"stat": "xwoba", "role": "pitcher", "source": "savant", "counts_source": "lahman",
          "qualifying_plate_appearances": None, "qualifying_outs": 486},
     ] * 2  # fmt: skip
-    assert views.caption(rows) == (
-        "Source: Statcast, via Baseball Savant; innings from Lahman. Qualified: 162 IP or more."
-    )
+    assert views.caption(rows) == "Source: Statcast, via Baseball Savant; innings from Lahman."
+    assert views.qualifier_line(rows) == "Qualified: 162 IP or more."
+
+
+def test_a_date_range_minimum_gives_the_range_of_numbers_by_team():
+    # The review found "3.1 PA per team game" alone left readers to work out the number.
     by_dates = [
         {"stat": "batting_average", "source": "retrosheet", "qualifying_plate_appearances": n}
         for n in (90, 93)
     ]
-    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game."
+    teams = [{"qualifying_plate_appearances": n, "qualifying_outs": 3 * n} for n in (78, 87, 81)]
+    assert views.caption(by_dates) == "Source: Retrosheet."
+    assert views.qualifier_line(by_dates, teams) == (
+        "Qualified: 3.1 PA per team game, which is 78 to 87 PA for these dates."
+    )
+    assert views.qualifier_line(by_dates) == "Qualified: 3.1 PA per team game."
+    pitchers = [{"stat": "whip", "qualifying_outs": n} for n in (75, 78)]
+    assert views.qualifier_line(pitchers, teams[:1]) == (
+        "Qualified: 1 IP per team game, which is 78 IP for these dates."
+    )
 
 
 @pytest.mark.parametrize(
     ("stat", "role", "shown"),
     [
-        ("home_runs", None, "Source: Lahman."),  # counting stats have no minimum
-        ("pitcher_strikeouts", None, "Source: Lahman."),
-        ("on_base_plus_slugging", None, "Source: Lahman. Qualified: 502 PA or more."),
-        ("earned_run_average", None, "Source: Lahman. Qualified: 162 IP or more."),
-        ("xwoba", "batter", "Source: Lahman. Qualified: 502 PA or more."),
+        ("home_runs", None, None),  # counting stats have no minimum
+        ("pitcher_strikeouts", None, None),
+        ("on_base_plus_slugging", None, "Qualified: 502 PA or more."),
+        ("earned_run_average", None, "Qualified: 162 IP or more."),
+        ("xwoba", "batter", "Qualified: 502 PA or more."),
     ],
 )
 def test_only_rate_stats_show_their_own_minimum(stat, role, shown):
     # Regression: HR said "Qualified: 502 PA" and pitching fWAR showed both minimums.
     row = {"stat": stat, "role": role, "source": "lahman"}
     row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
-    assert views.caption([row]) == shown
+    assert views.caption([row]) == "Source: Lahman."
+    assert views.qualifier_line([row]) == shown
 
 
 def test_advanced_captions_name_only_the_minimum_that_applies():
@@ -409,10 +422,72 @@ def test_advanced_captions_name_only_the_minimum_that_applies():
     assert views.caption([row | {"stat": "pitching_fwar"}]) == (
         "Source: FanGraphs; PA and innings from Lahman."
     )
-    assert views.caption([row | {"stat": "fip"}]) == (
-        "Source: FanGraphs; innings from Lahman. Qualified: 162 IP or more."
-    )
+    assert views.qualifier_line([row | {"stat": "pitching_fwar"}]) is None
+    assert views.caption([row | {"stat": "fip"}]) == "Source: FanGraphs; innings from Lahman."
+    assert views.qualifier_line([row | {"stat": "fip"}]) == "Qualified: 162 IP or more."
     assert views.innings(163) == "54.1"
+
+
+def test_quick_periods_offer_months_halves_and_recent_days_inside_the_loaded_games():
+    choices = views.quick_periods(FIRST, LAST, (date(2025, 7, 13), date(2025, 7, 18)))
+    assert list(choices)[:7] == [
+        "March", "April", "May", "June", "July", "August", "September"
+    ]  # fmt: skip
+    assert choices["March"] == (FIRST, date(2025, 3, 31))  # starts at the first game
+    assert choices["June"] == (date(2025, 6, 1), date(2025, 6, 30))
+    assert choices["September"] == (date(2025, 9, 1), LAST)  # ends at the last game
+    assert choices["First half (through Jul 13)"] == (FIRST, date(2025, 7, 13))
+    assert choices["Second half (Jul 18 on)"] == (date(2025, 7, 18), LAST)
+    # Recent days count back from the last loaded game, never from today.
+    assert choices["Last 7 days"] == (date(2025, 9, 22), LAST)
+    assert choices["Last 30 days"] == (date(2025, 8, 30), LAST)
+    short = views.quick_periods(date(2025, 12, 20), date(2026, 1, 5))  # no break: no halves
+    assert list(short) == ["December", "January", "Last 7 days", "Last 14 days", "Last 30 days"]
+    assert short["Last 30 days"] == (date(2025, 12, 20), date(2026, 1, 5))
+
+
+def test_the_date_note_says_how_typing_works_and_which_dates_are_allowed():
+    note = views.date_note(FIRST, LAST)
+    assert "press Escape or click away" in note
+    assert note.endswith("Games run from Mar 18 to Sep 28, 2025.")
+
+
+def test_a_teams_minimum_and_toggle_label_come_from_its_games():
+    minimums = [
+        {"team_id": "AAA", "qualifying_plate_appearances": 84, "qualifying_outs": 81},
+        {"team_id": "BBB", "qualifying_plate_appearances": 502, "qualifying_outs": 486},
+    ]
+    assert views.team_minimum(minimums, "AAA", "Batting") == 84
+    assert views.team_minimum(minimums, "BBB", "Pitching") == 486
+    assert views.team_minimum(minimums, "CCC", "Batting") is None
+    assert views.qualified_label(84, "Batting") == "Qualified only: 84+ PA"
+    assert views.qualified_label(82, "Pitching") == "Qualified only: 27.1+ IP"
+
+
+def test_qualified_only_keeps_players_who_reached_the_minimum_for_that_team():
+    team_lines = {
+        ("Batting", "Standard"): [
+            {"player_id": "regular1", "team_id": "AAA", "plate_appearances": 90},
+            {"player_id": "bench001", "team_id": "AAA", "plate_appearances": 27},
+            {"player_id": "traded01", "team_id": "AAA", "plate_appearances": 40},
+            {"player_id": "traded01", "team_id": "BBB", "plate_appearances": 60},
+        ],
+    }
+    advanced = [{"player_id": p} for p in ("regular1", "bench001", "traded01")]
+    kept = views.qualified_only(advanced, team_lines, "AAA", "Batting", 84)
+    assert kept == [{"player_id": "regular1"}]  # 40 PA for this team is short, whatever else
+
+
+def test_team_tiles_over_a_date_range_say_they_rank_only_those_dates():
+    rows = [
+        {"team_id": "AAA", "league": "NL", "division": "Central", "wins": 15, "losses": 11,
+         "winning_percentage": 0.577, "games_behind": 3.5},
+    ]  # fmt: skip
+    labels = [label for label, _ in views.team_summary(rows, "AAA", race=False)]
+    assert labels == ["Record", "NL Central (period)", "GB (period)"]
+    assert views.stat_help("GB (period)") == views.column_help("games_behind")
+    # Regression: str.capitalize() turned "Jun 1 to Jun 30" into "Jun 1 to jun 30".
+    assert views.sentence("jun 1 to Jun 30, 2025") == "Jun 1 to Jun 30, 2025"
 
 
 def test_caption_sentences_each_end_with_a_period():
@@ -790,6 +865,34 @@ def test_the_picker_under_a_table_opens_the_card_and_back_returns(db_path):
     assert picker.value is None  # emptied for next time
     app.button(key="card_back").click().run()
     assert app.session_state["main_tab"] == "Leaders"
+    assert not app.exception
+
+
+def test_a_quick_period_fills_the_date_range_until_dates_are_changed_by_hand(db_path):
+    app = page("Leaders")
+    quick = app.selectbox(key="quick_period")
+    assert "April" in quick.options and not any("half" in o for o in quick.options)
+    quick.select("April").run()
+    assert app.radio(key="period_kind").value == "Date range"
+    assert app.slider(key="range_slider").value == (date(2025, 4, 1), date(2025, 4, 30))
+    assert any("Apr 1 to Apr 30, 2025" in text.value for text in app.markdown)
+    assert any("press Escape or click away" in c.value for c in app.caption)
+    app.date_input(key="end_box").set_value(date(2025, 4, 20)).run()
+    assert app.selectbox(key="quick_period").value is None  # no longer April
+    app.selectbox(key="quick_period").select("Last 7 days").run()
+    app.radio(key="period_kind").set_value("Whole season").run()
+    assert app.selectbox(key="quick_period").value is None
+    assert not app.exception
+
+
+def test_the_teams_toggle_shows_the_minimum_and_hides_players_below_it(db_path):
+    app = page("Teams")
+    app.selectbox(key="team").select("AAA").run()
+    toggle = app.toggle(key="team_qualified")
+    assert (toggle.label, toggle.value) == ("Qualified only: 6+ PA", False)  # 2 games x 3.1
+    assert not any("No rows" in info.value for info in app.info)
+    toggle.set_value(True).run()  # Ann Batter has 5 PA
+    assert any("No rows" in info.value for info in app.info)
     assert not app.exception
 
 

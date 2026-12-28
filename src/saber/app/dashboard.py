@@ -182,12 +182,13 @@ def _show_player(player_id: str, name: str, came_from: tuple[str, str] | None) -
 # ---- The period bar -----------------------------------------------------------------------
 
 
-DATE_HELP = "Pick from the calendar, or type the month, day and year in turn."
-
-
 def _sync_dates(source: str) -> None:
-    """Keep the date sliders and date boxes showing the same dates (a widget callback)."""
+    """Keep the date sliders and date boxes showing the same dates (a widget callback).
+
+    A date picked by hand no longer matches the Quick period, so that box is emptied.
+    """
     state = st.session_state
+    state.quick_period = None
     if source == "as_of_slider":
         state.as_of = state.as_of_box = state.as_of_slider
     elif source == "as_of_box":
@@ -214,6 +215,7 @@ def _remember_dates(season: int, first: Any, last: Any) -> None:
         state.date_range = (first, last)
         for key in ("as_of_slider", "as_of_box", "range_slider", "start_box", "end_box"):
             state.pop(key, None)
+        state.quick_period = None
     state.setdefault("as_of_slider", state.as_of)
     state.setdefault("as_of_box", state.as_of)
     state.setdefault("range_slider", state.date_range)
@@ -221,18 +223,49 @@ def _remember_dates(season: int, first: Any, last: Any) -> None:
     state.setdefault("end_box", state.date_range[1])
 
 
+def _use_quick_period(choices: dict[str, tuple[Any, Any]]) -> None:
+    """Fill the date range from the Quick period box and switch to it (a widget callback)."""
+    state = st.session_state
+    if (label := state.quick_period) in choices:
+        state.period_kind = "Date range"
+        state.date_range = state.range_slider = choices[label]
+        state.start_box, state.end_box = choices[label]
+
+
+def _clear_quick_period() -> None:
+    """Another Period choice no longer matches the Quick period (a widget callback)."""
+    st.session_state.quick_period = None
+
+
 def choose_period() -> Period:
     """The period bar: a loaded season (latest by default), then the whole season, the season
     through a date, or a date range. Dates are picked with a slider or typed in boxes, kept in
     sync, and a range is always complete, so the page never waits on half a choice."""
     bar = st.expander("Season and dates", expanded=True, key="period_bar")
-    season_column, kind_column = bar.columns([1, 3])
+    season_column, kind_column, quick_column = bar.columns([1, 2, 1])
     season = season_column.selectbox("Season", run("seasons"), key="season", persist_state="page")
     first, last = run("season_dates", season=season)
-    kind = kind_column.radio(
-        "Period", PERIOD_KINDS, horizontal=True, key="period_kind", persist_state="page"
-    )
     _remember_dates(season, first, last)
+    quick = views.quick_periods(first, last, run("all_star_break", season=season))
+    quick_column.selectbox(
+        "Quick period",
+        list(quick),
+        index=None,
+        placeholder="Pick one",
+        key="quick_period",
+        on_change=_use_quick_period,
+        args=(quick,),
+        help="Sets the date range. The halves split at the All-Star break in the schedule; "
+        "recent days count back from the last game loaded.",
+    )
+    kind = kind_column.radio(
+        "Period",
+        PERIOD_KINDS,
+        horizontal=True,
+        key="period_kind",
+        persist_state="page",
+        on_change=_clear_quick_period,
+    )
     limits = {"min_value": first, "max_value": last}
     state = st.session_state
     if kind == "Season as of":
@@ -250,7 +283,6 @@ def choose_period() -> Period:
             "Through",
             **limits,
             format="MM/DD/YYYY",
-            help=DATE_HELP,
             key="as_of_box",
             persist_state="page",
             on_change=_sync_dates,
@@ -271,7 +303,6 @@ def choose_period() -> Period:
             "From",
             **limits,
             format="MM/DD/YYYY",
-            help=DATE_HELP,
             key="start_box",
             persist_state="page",
             on_change=_sync_dates,
@@ -281,12 +312,13 @@ def choose_period() -> Period:
             "To",
             **limits,
             format="MM/DD/YYYY",
-            help=DATE_HELP,
             key="end_box",
             persist_state="page",
             on_change=_sync_dates,
             args=("end_box",),
         )
+    if kind != "Whole season":
+        bar.caption(views.date_note(first, last))
     start, end = state.date_range
     return views.make_period(
         kind, season, first, last, start, state.as_of if kind == "Season as of" else end
@@ -449,6 +481,8 @@ def leaders_tab(period: Period) -> None:
         league=league,
         limit=int(limit),
     )
+    if line := views.qualifier_line(rows, run("team_qualifiers", period=period)):
+        st.caption(line)
     role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
     note = "Ranked lowest first: lower is better." if views.lower_is_better(stat, role) else ""
     show_table(
@@ -481,15 +515,27 @@ def teams_tab(period: Period) -> None:
         persist_state="page",
         filter_mode="contains",
     )
-    if team_id is not None and (summary := views.team_summary(standings, team_id)):
+    race = not (period.by_dates and not period.as_of)  # a date range isn't a race
+    if team_id is not None and (summary := views.team_summary(standings, team_id, race)):
         for column, (label, value) in zip(st.columns(len(summary)), summary, strict=True):
             column.metric(label, value, help=views.stat_help(label))
-        st.caption(f"Source: Retrosheet. {period.describe().capitalize()}.")
+        ranked = "" if race else " Place and GB rank these dates only."
+        st.caption(f"Source: Retrosheet. {views.sentence(period.describe())}.{ranked}")
     side, category = side_and_category("team")
     if team_id is None or season_only_note(category, period):
         return
-    rows = views.for_team(run("team_lines", period=period), team_id, side, category)
+    team_lines = run("team_lines", period=period)
+    rows = views.for_team(team_lines, team_id, side, category)
     st.markdown(f"**{choices[team_id]}: {side.lower()}, {category}, {period.describe()}**")
+    minimum = views.team_minimum(run("team_qualifiers", period=period), team_id, side)
+    if minimum and st.toggle(
+        views.qualified_label(minimum, side),
+        key="team_qualified",
+        persist_state="page",
+        help="Only players who reached the minimum for this team in this period: 3.1 PA per "
+        "team game for batters, 1 IP per team game for pitchers, as on Leaders.",
+    ):
+        rows = views.qualified_only(rows, team_lines, team_id, side, minimum)
     note = ""
     if category == "Advanced" and views.has_traded_players(rows):
         note = "Traded players' Advanced values cover every team they played for."

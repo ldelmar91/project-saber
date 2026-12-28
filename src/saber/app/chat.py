@@ -18,7 +18,7 @@ TOOL_LABELS = {
     "player_lines": "Read player stat lines",
     "team_lines": "Read team stat lines",
     "player_roles": "Checked player roles",
-    "run_sql": "Ran its own SQL",
+    "run_sql": "Searched the stats tables",
 }
 
 
@@ -28,10 +28,13 @@ def has_api_key() -> bool:
 
 
 def step_title(number: int, step: Step) -> str:
-    """One line per tool call, such as "2. Read a leaderboard: 10 row(s)"."""
+    """One plain line per tool call, such as "2. Read a leaderboard: 10 row(s)".
+
+    The tool's own name and arguments go in the technical details.
+    """
     label = TOOL_LABELS.get(step.tool, step.tool)
     outcome = step.summary if step.ok else f"refused: {step.summary}"
-    return f"{number}. {label} (`{step.tool}`): {outcome}"
+    return f"{number}. {label}: {outcome}"
 
 
 def step_arguments(step: Step) -> str:

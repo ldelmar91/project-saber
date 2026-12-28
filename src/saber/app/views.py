@@ -171,6 +171,24 @@ def standings(con: duckdb.DuckDBPyConnection, period: Period, group_by: str = "d
     return metrics.standings(con, start, end, group_by=group_by)
 
 
+def wild_card_groups(rows: Rows) -> list[tuple[str, Rows]]:
+    """A league's teams split where the races are decided: the division leaders, the teams
+    holding a wild card, and the rest chasing one (each in wild-card order)."""
+    ordered = wild_card_order(rows)
+    groups = [
+        ("Division leaders", [row for row in ordered if row["is_division_leader"]]),
+        (
+            "Wild cards",
+            [r for r in ordered if not r["is_division_leader"] and r.get("holds_wild_card")],
+        ),
+        (
+            "Chasing a wild card",
+            [r for r in ordered if not r["is_division_leader"] and not r.get("holds_wild_card")],
+        ),
+    ]
+    return [(title, group) for title, group in groups if group]
+
+
 def wild_card_order(rows: Rows) -> Rows:
     """A league's teams as MLB.com lists them: division leaders, then the wild-card race."""
     leaders = [row for row in rows if row["is_division_leader"]]
@@ -740,6 +758,13 @@ def explanations(keys: list[str]) -> str:
     return "\n".join(_describe(entry) for entry in entries)
 
 
+def anchor(heading: str) -> str:
+    """The link target Streamlit gives a markdown heading: "Batting: Advanced" is
+    "batting-advanced"."""
+    words = "".join(char if char.isalnum() else " " for char in heading.lower()).split()
+    return "-".join(words)
+
+
 def glossary_sections() -> list[tuple[str, str]]:
     """(group, markdown) for the Glossary tab, leaving out terms only the agent uses."""
     sections: dict[str, list[str]] = {}
@@ -834,15 +859,25 @@ def _next_round(state: MutableMapping[str, Any]) -> None:
     state["table_round"] = state.get("table_round", 0) + 1
 
 
+# The page has two top tabs, Ask and Explore; Explore shows one of these views at a time.
+EXPLORE_VIEWS = ("Standings", "Leaders", "Teams", "Players", "Glossary")
+
+
+def open_view(state: MutableMapping[str, Any], view: str) -> None:
+    """Switch to the Explore tab and one of its views."""
+    state["main_tab"] = "Explore"
+    state["explore_view"] = view
+
+
 def show_player(
     state: MutableMapping[str, Any], player_id: str, came_from: tuple[str, str] | None = None
 ) -> None:
-    """Open a player's card on the Players tab.
+    """Open a player's card on the Players view.
 
-    `came_from` is (tab, label), such as ("Leaders", "Leaders"): the card's Back button.
+    `came_from` is (view, label), such as ("Leaders", "Leaders"): the card's Back button.
     """
     state["player"] = player_id
-    state["main_tab"] = "Players"
+    open_view(state, "Players")
     state["came_from"] = came_from
     _next_round(state)
 
@@ -850,14 +885,14 @@ def show_player(
 def show_team(state: MutableMapping[str, Any], team_id: str) -> None:
     """Open a team on the Teams tab."""
     state["team"] = team_id
-    state["main_tab"] = "Teams"
+    open_view(state, "Teams")
     _next_round(state)
 
 
 def go_back(state: MutableMapping[str, Any]) -> None:
-    """Return from a player card to the tab it was opened from."""
+    """Return from a player card to the view it was opened from."""
     if came_from := state.pop("came_from", None):
-        state["main_tab"] = came_from[0]
+        open_view(state, came_from[0])
 
 
 def picked_row(state: MutableMapping[str, Any], table_key: str) -> int | None:

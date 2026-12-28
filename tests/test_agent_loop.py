@@ -302,11 +302,13 @@ def test_importing_the_loop_does_not_import_the_sdk():
 # --- What the Ask tab shows ---------------------------------------------------------------
 
 
-def test_step_titles_name_the_tool_and_what_came_back():
+def test_step_titles_say_in_plain_words_what_was_done_and_what_came_back():
+    # The review found "Ran its own SQL (run_sql)" too technical; tool names are now in the
+    # technical details.
     ok = Step("leaders", {"stat": "home_runs"}, ok=True, summary="10 row(s)")
     refused = Step("run_sql", {"query": "select 1"}, ok=False, summary="Only SELECT")
-    assert chat.step_title(1, ok) == "1. Read a leaderboard (`leaders`): 10 row(s)"
-    assert chat.step_title(2, refused) == "2. Ran its own SQL (`run_sql`): refused: Only SELECT"
+    assert chat.step_title(1, ok) == "1. Read a leaderboard: 10 row(s)"
+    assert chat.step_title(2, refused) == "2. Searched the stats tables: refused: Only SELECT"
     assert chat.step_arguments(ok) == '{"stat": "home_runs"}'
     assert chat.step_arguments(refused) == ""  # the SQL is shown on its own
 

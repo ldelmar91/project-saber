@@ -27,6 +27,7 @@ from saber.metrics import Rows  # noqa: E402
 reload.stamp_modules(CODE_VERSION)
 DB_PATH = get_settings().db_path
 WIDE_COLUMNS = {"player_name", "team_name"}
+NARROW_WIDTHS = {"team_name": 136, "status": 78, "*": 42}  # pixels, for two tables side by side
 PINNED_COLUMNS = {"rank", "player_name", "team_name"}  # stay in view on a narrow screen
 
 
@@ -70,24 +71,29 @@ def show_table(
     opens: str | None = None,
     came_from: tuple[str, str] | None = None,
     say_how: bool = True,
+    footer: bool = True,
+    narrow: bool = False,
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
-    Every header has a tooltip; with `explained`, a "What do these mean?" button comes first.
+    Every header has a tooltip; with `explained`, a "What do these columns mean?" button sits
+    beside the source line under the table, listing only the columns shown.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
     (with `came_from` for its Back button) or that team's page. A player table also gets an
     "Open a player's card" picker under it, which works from the keyboard. `say_how=False`
-    leaves the "Tick the box" sentence to the caller, for a grid of small tables.
+    leaves the "Tick the box" sentence to the caller, for a grid of small tables, and
+    `footer=False` leaves it the whole source line. `narrow` sets tight column widths, for
+    two tables side by side.
     """
     if not rows:
         st.info("No rows for this choice.")
         return
     shown = views.columns(rows, layout, stat, hide, headers=headers)
-    if explained:
-        explain([column.name for column in shown])
     config = {}
     for column in shown:
-        width = "medium" if column.name in WIDE_COLUMNS else None
+        width: Any = "medium" if column.name in WIDE_COLUMNS else None
+        if narrow:
+            width = NARROW_WIDTHS.get(column.name, NARROW_WIDTHS["*"])
         pinned = True if column.name in PINNED_COLUMNS else None
         header = column.header or " "
         help_text = views.column_help(column.name)
@@ -125,15 +131,28 @@ def show_table(
     names = tuple(column.name for column in shown)
     if clickable and say_how:
         note = views.join_caption(note, TICK_NOTES[opens])
-    st.caption(views.join_caption(views.caption(rows, names), note))
+    if footer:
+        text = views.join_caption(views.caption(rows, names), note)
+        table_footer(text, names if explained else ())
     if clickable and opens == "player":
         _player_picker(f"{key}|picker", rows, came_from)
 
 
 TICK_NOTES = {
-    "player": "Tick the box at the left of a row to open that player's card on the Players tab",
-    "team": "Tick the box at the left of a row to open that team on the Teams tab",
+    "player": "Tick the box at the left of a row to open that player's card",
+    "team": "Tick the box at the left of a row to open that team's page",
 }
+
+
+def table_footer(text: str, explained: tuple[str, ...] | list[str] = ()) -> None:
+    """Under a table: its source line, then "What do these columns mean?" for `explained`.
+
+    The same place on every view, so the help is always next to what it explains.
+    """
+    footer = st.container(horizontal=True, vertical_alignment="center", gap="medium")
+    footer.caption(text, width="stretch")
+    if explained:
+        explain(list(explained), footer)
 
 
 def _open_row(
@@ -237,13 +256,33 @@ def _clear_quick_period() -> None:
     st.session_state.quick_period = None
 
 
+def bar_label(seasons: list[int]) -> str:
+    """The period bar's label when folded: the period the choices in it make, then "change".
+
+    Read from the session state, since the label is drawn before the widgets inside it.
+    """
+    state = st.session_state
+    season = state.get("season")
+    season = season if season in seasons else seasons[0]
+    kind = state.get("period_kind") or PERIOD_KINDS[0]
+    first, last = run("season_dates", season=season)
+    start, end, as_of = first, last, last
+    if state.get("dates_season") == season:
+        (start, end), as_of = state.date_range, state.as_of
+    period = views.make_period(
+        kind, season, first, last, start, as_of if kind != "Date range" else end
+    )
+    return f"{period.describe()} · change the season or dates"
+
+
 def choose_period() -> Period:
     """The period bar: a loaded season (latest by default), then the whole season, the season
     through a date, or a date range. Dates are picked with a slider or typed in boxes, kept in
     sync, and a range is always complete, so the page never waits on half a choice."""
-    bar = st.expander("Season and dates", expanded=True, key="period_bar")
+    seasons = run("seasons")
+    bar = st.expander(bar_label(seasons), expanded=False, key="period_bar")
     season_column, kind_column, quick_column = bar.columns([1, 2, 1])
-    season = season_column.selectbox("Season", run("seasons"), key="season", persist_state="page")
+    season = season_column.selectbox("Season", seasons, key="season", persist_state="page")
     first, last = run("season_dates", season=season)
     _remember_dates(season, first, last)
     quick = views.quick_periods(first, last, run("all_star_break", season=season))
@@ -253,6 +292,7 @@ def choose_period() -> Period:
         index=None,
         placeholder="Pick one",
         key="quick_period",
+        persist_state="page",
         on_change=_use_quick_period,
         args=(quick,),
         help="Sets the date range. The halves split at the All-Star break in the schedule; "
@@ -332,10 +372,14 @@ NO_GAMES = "No games were played in this period."
 TIE_RULE = "Ties are shown as ties; MLB's tiebreakers are not applied."
 
 
+# Two tables side by side have room for the race columns only; MLB shows everything.
+TWO_UP_HIDE = ("runs_scored", "runs_allowed", "run_differential", "streak")
+MORE_ON_MLB = "The MLB tab has every column"
+
+
 def standings_tab(period: Period) -> None:
-    """Division, League and MLB standings; ticking a team's row opens it on the Teams tab."""
+    """Division, League and MLB standings; ticking a team's row opens it on the Teams view."""
     state = st.session_state
-    explain(["status", *views.STANDINGS_LAYOUT])
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
     # A date range isn't a race to a finish, so it has no division or wild-card labels.
     race = not (period.by_dates and not period.as_of)
@@ -344,6 +388,7 @@ def standings_tab(period: Period) -> None:
         if not rows:
             st.info(NO_GAMES)
         notes = views.tie_notes(rows) if race else []
+        hide = ("league", "division", "status", "wild_card_games_behind", *TWO_UP_HIDE)
         for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
             for division_name in ("East", "Central", "West"):
                 group = [
@@ -352,49 +397,34 @@ def standings_tab(period: Period) -> None:
                 if group:
                     with column:
                         st.markdown(f"**{league_name} {division_name}**")
-                        show_table(
-                            group,
-                            views.STANDINGS_LAYOUT,
-                            headers=views.STANDINGS_HEADERS,
-                            hide=("league", "division", "status", "wild_card_games_behind"),
-                            key=views.table_key(
-                                state, "standings", league_name, division_name, period
-                            ),
-                            opens="team",
-                            say_how=False,
-                        )
+                        standings_table(group, hide, state, league_name, division_name, period)
         if rows:
-            st.caption(views.join_caption(*notes, TIE_RULE if notes else "", TICK_NOTES["team"]))
+            standings_footer(rows, hide, *notes, TIE_RULE if notes else "")
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
         if not rows:
             st.info(NO_GAMES)
+        notes = []
+        if race:
+            hide = ("league", "division", "games_behind", "last_10", *TWO_UP_HIDE)
+        else:
+            hide = ("league", "division", "status", "wild_card_games_behind", "last_10")
+            hide += TWO_UP_HIDE
         for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
             group = [r for r in rows if r["league"] == league_name]
             if not group:
                 continue
             with column:
-                if race:
-                    st.markdown(f"**{league_name}**: division leaders, then the wild-card race")
-                    show_table(
-                        views.wild_card_order(group),
-                        views.STANDINGS_LAYOUT,
-                        headers=views.STANDINGS_HEADERS,
-                        hide=("league", "division", "games_behind"),
-                        note=views.join_caption(*views.tie_notes(group), TIE_RULE),
-                        key=views.table_key(state, "standings", league_name, period),
-                        opens="team",
-                    )
-                else:
-                    st.markdown(f"**{league_name}**")
-                    show_table(
-                        group,
-                        views.STANDINGS_LAYOUT,
-                        headers=views.STANDINGS_HEADERS,
-                        hide=("league", "status", "wild_card_games_behind"),
-                        key=views.table_key(state, "standings", league_name, period),
-                        opens="team",
-                    )
+                st.markdown(f"**{league_name}**")
+                if not race:
+                    standings_table(group, hide, state, league_name, period)
+                    continue
+                notes += views.tie_notes(group)
+                for title, part in views.wild_card_groups(group):
+                    st.caption(title)
+                    standings_table(part, hide, state, league_name, title, period)
+        if rows:
+            standings_footer(rows, hide, *notes, TIE_RULE if race else "")
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
         if not rows:
@@ -405,9 +435,32 @@ def standings_tab(period: Period) -> None:
             views.STANDINGS_LAYOUT,
             hide=("division", "status", "wild_card_games_behind"),
             headers=views.STANDINGS_HEADERS,
+            explained=True,
             key=views.table_key(state, "standings", "MLB", period),
             opens="team",
         )
+
+
+def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: Any) -> None:
+    """One small standings table in a grid; the grid's footer says the source and how to use it."""
+    show_table(
+        rows,
+        views.STANDINGS_LAYOUT,
+        headers=views.STANDINGS_HEADERS,
+        hide=hide,
+        key=views.table_key(state, "standings", *key_parts),
+        opens="team",
+        say_how=False,
+        footer=False,
+        narrow=True,
+    )
+
+
+def standings_footer(rows: Rows, hide: tuple[str, ...], *notes: str) -> None:
+    """Under a grid of standings tables: source, notes, how to open a team, and the columns."""
+    shown = [c.name for c in views.columns(rows, views.STANDINGS_LAYOUT, hide=hide)]
+    text = views.join_caption(views.caption(rows), *notes, TICK_NOTES["team"], MORE_ON_MLB)
+    table_footer(text, shown)
 
 
 CATEGORY_CAPTIONS = (
@@ -449,8 +502,6 @@ def season_only_note(category: str, period: Period) -> bool:
 
 def leaders_tab(period: Period) -> None:
     side, category = side_and_category("leaders")
-    if season_only_note(category, period):
-        return
     stat_column, league_column, top_column = st.columns([2, 1, 1])
     stat = stat_column.selectbox(
         "Stat",
@@ -471,6 +522,8 @@ def leaders_tab(period: Period) -> None:
     limit = top_column.selectbox(
         "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
+    if season_only_note(category, period):  # the controls stay, so the user keeps their place
+        return
     st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(
         "leaders",
@@ -569,8 +622,34 @@ def players_tab(period: Period) -> None:
         filter_mode="contains",
     )
     if player_id is None:
+        st.info("Pick a player above, or open one from Leaders or Teams.")
+        top_players(period.season)
         return
     player_card(period, lines, player_id, choices[player_id])
+
+
+def top_players(season: int) -> None:
+    """Buttons for the season's top five in fWAR, so an empty Players view has a start."""
+    rows = run(
+        "leaders",
+        side="Batting",
+        category="Advanced",
+        period=Period(season),
+        stat="fwar",
+        limit=5,
+    )
+    if not rows:
+        return
+    st.caption(f"Or start with the top five in fWAR, {season} season (FanGraphs):")
+    row = st.container(horizontal=True)
+    for player in rows[:5]:
+        name = player["player_name"] or player["player_id"]
+        row.button(
+            f"{name} ({player.get('team_codes') or player.get('teams')})",
+            key=f"top_player|{player['player_id']}",
+            on_click=views.show_player,
+            args=(st.session_state, player["player_id"]),
+        )
 
 
 def player_card(period: Period, lines: dict, player_id: str, label: str) -> None:
@@ -597,7 +676,7 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         column.metric(name, value, help=views.stat_help(name))
     if tiles:
         st.caption(views.tiles_caption(tiles))
-    explain([key for category in CATEGORIES for key in views.LAYOUTS["lines", side, category]])
+    explained: list[str] = []
     for category in CATEGORIES:
         st.markdown(f"**{category}**")
         if category == "Advanced" and period.by_dates:
@@ -607,12 +686,12 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         if not rows:
             st.caption(f"No {category} {side.lower()} line for this period.")
             continue
-        show_table(
-            rows,
-            views.LAYOUTS["lines", side, category],
-            hide=("player_name",) if len(rows) > 1 else ("player_name", "teams"),
-            headers=views.SIDE_HEADERS,
-        )
+        hide = ("player_name",) if len(rows) > 1 else ("player_name", "teams")
+        layout = views.LAYOUTS["lines", side, category]
+        show_table(rows, layout, hide=hide, headers=views.SIDE_HEADERS)
+        explained += [c.name for c in views.columns(rows, layout, hide=hide)]
+    if explained:  # under the last table, where the other views put it
+        explain(explained)
     other = [s for s in SIDES if s not in sides and (s, "Standard") in mine]
     for other_side in other:
         did = "batted" if other_side == "Batting" else "pitched"
@@ -645,17 +724,20 @@ def card_buttons(teams: Rows) -> None:
         )
 
 
-def explain(keys: list[str]) -> None:
-    """A "What do these mean?" button listing the stats in a table; it works on phones too."""
+def explain(keys: list[str], where: Any = None) -> None:
+    """A "What do these columns mean?" button listing the stats among `keys`; it works on
+    phones too. `where` is the container to draw it in (the page by default)."""
     if text := views.explanations(keys):
-        with st.popover("What do these mean?"):
+        with (where or st).popover("What do these columns mean?"):
             st.markdown(text)
 
 
 def glossary_tab() -> None:
     """Every stat the dashboard shows, grouped as the tabs are, from context/glossary.md."""
     st.caption("What each stat means, a rough guide to what's good, and where it comes from.")
-    for group, text in views.glossary_sections():
+    sections = views.glossary_sections()
+    st.markdown(" · ".join(f"[{group}](#{views.anchor(group)})" for group, _ in sections))
+    for group, text in sections:
         st.markdown(f"##### {group}")
         st.markdown(text)
 
@@ -665,11 +747,20 @@ def make_agent() -> Agent:
     return Agent(DB_PATH)
 
 
+STARTERS = (
+    "Who led the AL in home runs?",
+    "How did Cal Raleigh hit in July?",
+    "Which team won the most one-run games?",
+    "What was Seattle's record after the All-Star break?",
+)
+
+
 def ask_tab() -> None:
     """Chat with the agent. Each reply lists the tools it used and the SQL behind it."""
     st.caption(
-        "Ask about the loaded seasons in plain words. Answers come from the same data as the "
-        "other tabs, and each one shows how it was found. The period above doesn't apply here."
+        "Ask about the loaded seasons in plain words. Answers come from the same data as "
+        "Explore, and each one shows how it was found. It can't predict games, and it has "
+        "regular-season stats only, no postseason."
     )
     if not chat.has_api_key():
         st.warning(
@@ -678,18 +769,30 @@ def ask_tab() -> None:
         )
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
-    if turns and st.button("New conversation", key="ask_reset"):
-        turns.clear()
-        history.clear()
+    if turns:
+        top = st.container(horizontal=True, vertical_alignment="center")
+        if top.button("New conversation", key="ask_reset"):
+            turns.clear()
+            history.clear()
+        top.caption("Follow-ups remember this conversation until you start a new one.")
 
-    for turn in turns:
-        show_turn(turn)
+    for number, turn in enumerate(turns):
+        show_turn(turn, number)
 
-    question = st.chat_input("Ask a question, such as: Who led the AL in home runs?")
+    question = None
+    if not turns:
+        st.caption("Try one of these, or ask your own below:")
+        starters = st.container(horizontal=True)
+        for number, text in enumerate(STARTERS):
+            if starters.button(text, key=f"ask_starter_{number}"):
+                question = text
+    question = st.chat_input("Ask a question, such as: Who led the AL in home runs?") or question
     if not question:
         return
+    with st.chat_message("user"):  # show the question at once, before the answer comes
+        st.markdown(question)
     turn: dict[str, Any] = {"question": question}
-    with st.spinner("Looking it up..."):
+    with st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."):
         try:
             answer = make_agent().ask(question, history)
         except Exception as error:  # an API failure: say so and keep the conversation
@@ -700,8 +803,9 @@ def ask_tab() -> None:
     st.rerun()  # draw the new turn above the question box, with the earlier ones
 
 
-def show_turn(turn: dict[str, Any]) -> None:
-    """One question and its reply, with the steps behind the reply folded away."""
+def show_turn(turn: dict[str, Any], number: int) -> None:
+    """One question and its reply, with the steps behind the reply folded away: plain steps
+    and their SQL first, the tools' names, arguments and token use behind a toggle."""
     with st.chat_message("user"):
         st.markdown(turn["question"])
     with st.chat_message("assistant"):
@@ -714,37 +818,64 @@ def show_turn(turn: dict[str, Any]) -> None:
         with st.expander(label, expanded=False):
             if not steps:
                 st.markdown("No data was looked up for this reply.")
-            for number, step in enumerate(steps, start=1):
-                st.markdown(chat.step_title(number, step))
-                if arguments := chat.step_arguments(step):
-                    st.code(arguments, language="json")
+            for step_number, step in enumerate(steps, start=1):
+                st.markdown(chat.step_title(step_number, step))
                 if step.sql:
-                    st.code(step.sql, language="sql")
-            st.caption(chat.usage_line(turn["usage"]))
+                    st.code(step.sql, language="sql", wrap_lines=True)
+            if st.toggle("Technical details", key=f"ask_details_{number}"):
+                for step_number, step in enumerate(steps, start=1):
+                    st.caption(f"{step_number}. Tool `{step.tool}`")
+                    if arguments := chat.step_arguments(step):
+                        st.code(arguments, language="json", wrap_lines=True)
+                st.caption(chat.usage_line(turn["usage"]))
+
+
+def site_header() -> None:
+    """The site's name, what it covers and how current it is (from the loaded games)."""
+    latest = run("seasons")[0]
+    _, through = run("season_dates", season=latest)
+    st.markdown("#### Saber")
+    st.caption(
+        "MLB standings, leaders, teams and players, with plain-English stat definitions, and "
+        f"a chat that answers questions about them. Data through {through:%b} {through.day}, "
+        f"{through.year}."
+    )
+
+
+EXPLORE_TABS = {
+    "Standings": standings_tab,
+    "Leaders": leaders_tab,
+    "Teams": teams_tab,
+    "Players": players_tab,
+}
+
+
+def explore_tab() -> None:
+    """The dashboard: one view at a time, chosen in a row of buttons, under the period bar."""
+    st.session_state.setdefault("explore_view", views.EXPLORE_VIEWS[0])
+    view = st.segmented_control(
+        "View",
+        views.EXPLORE_VIEWS,
+        required=True,
+        key="explore_view",
+        label_visibility="collapsed",
+    )
+    if view == "Glossary":
+        glossary_tab()
+        return
+    EXPLORE_TABS[view](choose_period())
 
 
 def main() -> None:
     st.set_page_config(page_title="Saber", layout="wide")
-    title = st.empty()
-    period = choose_period()
-    title.markdown(f"#### Saber · {period.describe()}")
-    standings, leaders, teams, players, ask, glossary = st.tabs(
-        ["Standings", "Leaders", "Teams", "Players", "Ask", "Glossary"],
-        key="main_tab",
-        on_change="rerun",
-    )
-    with standings:
-        standings_tab(period)
-    with leaders:
-        leaders_tab(period)
-    with teams:
-        teams_tab(period)
-    with players:
-        players_tab(period)
-    with ask:
-        ask_tab()
-    with glossary:
-        glossary_tab()
+    site_header()
+    ask, explore = st.tabs(["Ask", "Explore"], key="main_tab", on_change="rerun")
+    if ask.open:
+        with ask:
+            ask_tab()
+    if explore.open:
+        with explore:
+            explore_tab()
 
 
 main()

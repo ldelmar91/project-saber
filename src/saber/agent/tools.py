@@ -346,7 +346,8 @@ def rows_result(rows: metrics.Rows, **about: Any) -> dict[str, Any]:
 PERIOD_PROPERTIES = {
     "season": {
         "type": "integer",
-        "description": "A loaded season. Leave out for the latest season loaded.",
+        "description": "A loaded season. Leave out for the latest season loaded. Give a "
+        "season or start_date and end_date, never both: dates already fix the season.",
     },
     "start_date": {"type": "string", "description": "First date, YYYY-MM-DD, inclusive."},
     "end_date": {"type": "string", "description": "Last date, YYYY-MM-DD, inclusive."},

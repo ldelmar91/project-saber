@@ -2,7 +2,7 @@
 
 Questions the Tier 1 tools can't answer, each with the SQL the agent should write and what its answer must say. They show the patterns in `schema.md` at work. For standings, leaderboards and season or date-range lines, use the Tier 1 tools instead. Changes need human approval (CLAUDE.md).
 
-Status: **draft** for review (Dec 27, 2026).
+Status: **approved** (Dec 28, 2026), after the owner's first hands-on use.
 
 Each example is a single `select` against `analytics.*`. Player IDs come from the `find_player` tool first (Cal Raleigh is `ralec001`, Tarik Skubal `skubt001`); team IDs from `dim_teams` (Seattle is `SEA`). "This season" is `max(season)` in `season_sources`. A test runs every query here against the loaded database.
 
@@ -272,3 +272,153 @@ order by season, source
 ```
 
 **Say:** what each source holds for each loaded season, and any non-zero gap in plain words.
+
+## 12. Best stretch of N games
+**Question:** Who had the best 10-game stretch by OPS, qualified over those games?
+
+```sql
+with latest as (select max(season) as season from analytics.season_sources),
+games as (
+    select
+        b.player_id,
+        b.game_date,
+        g.game_number,
+        b.plate_appearances,
+        b.at_bats,
+        b.hits,
+        b.doubles,
+        b.triples,
+        b.home_runs,
+        b.walks,
+        b.hit_by_pitch,
+        b.sacrifice_flies
+    from analytics.fct_batting_game as b
+    join analytics.fct_games as g on g.game_id = b.game_id
+    join latest on b.season = latest.season
+    where b.plate_appearances > 0
+),
+windows as (
+    select
+        player_id,
+        game_date as first_date,
+        last_value(game_date) over w as last_date,
+        count(*) over w as games,
+        sum(plate_appearances) over w as plate_appearances,
+        sum(at_bats) over w as at_bats,
+        sum(hits) over w as hits,
+        sum(doubles) over w as doubles,
+        sum(triples) over w as triples,
+        sum(home_runs) over w as home_runs,
+        sum(walks) over w as walks,
+        sum(hit_by_pitch) over w as hit_by_pitch,
+        sum(sacrifice_flies) over w as sacrifice_flies
+    from games
+    window w as (
+        partition by player_id order by game_date, game_number
+        rows between current row and 9 following
+    )
+),
+rated as (
+    select
+        *,
+        (hits + walks + hit_by_pitch)
+            / nullif(at_bats + walks + hit_by_pitch + sacrifice_flies, 0)
+        + (hits + doubles + 2 * triples + 3 * home_runs) / nullif(at_bats, 0) as ops
+    from windows
+    where games = 10 and plate_appearances >= 31
+),
+best as (
+    select *, row_number() over (partition by player_id order by ops desc) as pick
+    from rated
+)
+select pl.player_name, b.first_date, b.last_date, b.plate_appearances, b.home_runs,
+    round(b.ops, 3) as ops
+from best as b
+join analytics.dim_players as pl on pl.player_id = b.player_id
+where b.pick = 1
+order by b.ops desc
+limit 10
+```
+
+**Say:** source Retrosheet; a stretch is 10 straight games in which the player batted, and "qualified" means 31 PA, the 3.1 per game rule applied to those 10 games. Each player's best stretch only, so one hot month doesn't fill the list. Give the first and last dates exactly as the result shows them. FanGraphs stats (wRC+, wOBA) can't be cut this way; offer OPS instead.
+
+## 13. A slump by a good player
+**Question:** Which generally good hitter had the worst slump?
+
+Neither "generally good" nor "slump" is in the glossary, so pick readings, state them, and answer: a good hitter is a qualified batter with a wRC+ of 115 or more for the season, and a slump is his worst 15-game OPS. Offer one other reading (a lower wRC+ bar, or a longer stretch) in a single line.
+
+```sql
+with latest as (select max(season) as season from analytics.season_sources),
+team_games as (
+    select max(n) as games
+    from (
+        select count(*) as n
+        from analytics.fct_team_game as tg
+        join latest on tg.season = latest.season
+        group by tg.team_id
+    )
+),
+good as (
+    select t.player_id, a.wrc_plus, sum(t.plate_appearances) as season_pa
+    from analytics.fct_batting_season_totals as t
+    join latest on t.season = latest.season
+    join analytics.fct_advanced_batting_season as a
+        on a.season = t.season and a.player_id = t.player_id
+    group by t.player_id, a.wrc_plus
+    having a.wrc_plus >= 115
+       and sum(t.plate_appearances) >= (select round(3.1 * games) from team_games)
+),
+games as (
+    select b.player_id, b.game_date, g.game_number, b.plate_appearances, b.at_bats, b.hits,
+        b.doubles, b.triples, b.home_runs, b.walks, b.hit_by_pitch, b.sacrifice_flies
+    from analytics.fct_batting_game as b
+    join analytics.fct_games as g on g.game_id = b.game_id
+    join latest on b.season = latest.season
+    join good on good.player_id = b.player_id
+    where b.plate_appearances > 0
+),
+windows as (
+    select
+        player_id,
+        game_date as first_date,
+        last_value(game_date) over w as last_date,
+        count(*) over w as games,
+        sum(plate_appearances) over w as plate_appearances,
+        sum(at_bats) over w as at_bats,
+        sum(hits) over w as hits,
+        sum(doubles) over w as doubles,
+        sum(triples) over w as triples,
+        sum(home_runs) over w as home_runs,
+        sum(walks) over w as walks,
+        sum(hit_by_pitch) over w as hit_by_pitch,
+        sum(sacrifice_flies) over w as sacrifice_flies
+    from games
+    window w as (
+        partition by player_id order by game_date, game_number
+        rows between current row and 14 following
+    )
+),
+rated as (
+    select
+        *,
+        (hits + walks + hit_by_pitch)
+            / nullif(at_bats + walks + hit_by_pitch + sacrifice_flies, 0)
+        + (hits + doubles + 2 * triples + 3 * home_runs) / nullif(at_bats, 0) as ops
+    from windows
+    where games = 15
+),
+worst as (
+    select *, row_number() over (partition by player_id order by ops) as pick
+    from rated
+)
+select pl.player_name, round(good.wrc_plus) as wrc_plus, w.first_date, w.last_date, w.plate_appearances,
+    round(w.ops, 3) as ops
+from worst as w
+join good on good.player_id = w.player_id
+join analytics.dim_players as pl on pl.player_id = w.player_id
+where w.pick = 1
+order by w.ops
+limit 10
+```
+
+**Say:** wRC+ from FanGraphs, the 15-game OPS from Retrosheet, season PA from Lahman (as `season_sources` names); both readings are your assumptions, in one line each, with the other reading offered once.

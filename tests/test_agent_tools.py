@@ -88,6 +88,14 @@ def test_leaders_description_lists_every_stat():
             assert stat in description
 
 
+def test_period_tools_say_season_or_dates_not_both():
+    """Regression: in the live check the agent sent a season and dates together to
+    player_lines, which the tool refuses. The schema says so up front."""
+    for name in ("standings", "leaders", "player_lines"):
+        season = tools.TOOLS_BY_NAME[name].input_schema["properties"]["season"]
+        assert "never both" in season["description"], name
+
+
 # --- Argument checks ----------------------------------------------------------------------
 
 

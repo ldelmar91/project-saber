@@ -14,6 +14,30 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### UX review build: drill paths, periods, layout (PRs #44, #45, #46)
+Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), each on its own branch and stacked: #44 `drill-paths` on `main`, #45 `periods-qualifiers` on #44, #46 `layout-and-chat` on #45. Each was checked in the browser on the 2025 data.
+
+**Decisions made (owner, this session)**
+1. First half / Second half split at the All-Star break found in the schedule: the longest July gap in the loaded games (`metrics.all_star_break`; 2025 gives Jul 13 / Jul 18). The data doesn't mark the break.
+2. The Teams qualifier comes from a new metric, `sql/metrics/18_team_qualifiers.sql` (`metrics.team_qualifiers`), so the 3.1 PA / 1 IP rule stays in SQL.
+
+**Done**
+- #44 drill paths: standings rows open the team on Teams; Teams starts empty instead of on Arizona; honest "Tick the box" captions; an "Open a player's card" picker under Leaders and Teams tables; ticks clear after a drill and tables are keyed by what they show; the card has "Back to ..." and a team-page button per team.
+- #45 periods and qualifiers: a Quick period box (months, halves, last 7/14/30 days from the last loaded game); the leaderboard minimum is a number above the table; a "Qualified only: 81+ PA" toggle on Teams (off by default); a line under the date boxes on typing and the allowed dates; team tiles say "(period)" over a date range; the "jun" case fixed.
+- #46 layout and chat: Ask and Explore top tabs (Ask first), Explore views in a segmented control, the period bar folded and named; a site line with "Data through"; "What do these columns mean?" under each table, listing the shown columns; narrow side-by-side standings that show GB, and League split into leaders, wild cards and the chase; Leaders keeps its controls for Advanced over dates; Players empty state with the top five in fWAR; Glossary section links; chat starters, a can't-do line, the question shown at once, a named spinner, and plain steps with technical details behind a toggle. The launcher skill knows the new tabs.
+- 617 tests pass, plus 151 data tests.
+
+**Not done or not checked**
+- No live chat question in the browser (API spend needs the owner's OK); the chat changes are tested with the fake agent.
+- #3's header sort (a re-sort keeps old ranks): Streamlit 1.69 can't turn header sorting off.
+- `context/metrics.md` doesn't describe `team_qualifiers` (context changes need approval; the agent doesn't use it).
+- Plan's "Not today": standings wording for W and L in the glossary, theme contrast, #15 for the agent tuning pass, #18 (and the Skubal row in batters' fWAR), Website-later items.
+
+**Next**
+1. Owner reviews #44, #45, #46; merge in that order with merge commits, retargeting each to `main`.
+2. Owner approves standings wording for W and L in `context/glossary.md` (finding #10).
+3. The M4 tuning pass (adds #15), then M5.
+
 ### 2026-12-28: M4 live check and dashboard launcher skill
 **Done**
 - #40, #41 and #42 merged. The owner added an API key to `.env` (with a Console spend limit).

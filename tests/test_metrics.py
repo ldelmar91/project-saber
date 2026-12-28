@@ -305,11 +305,15 @@ def test_standings_refuse_a_range_across_seasons(con):
 def test_season_dates_and_latest_season_come_from_loaded_games(con):
     with pytest.raises(ValueError, match="no games"):
         metrics.latest_season(con)
+    with pytest.raises(ValueError, match="no games"):
+        metrics.loaded_seasons(con)
+    add_game(con, "AAA202404010", date(2024, 4, 1), "AAA", "BBB", home_won=True)
     add_team(con, 2025, "AAA", "Alphas")
     add_team(con, 2025, "BBB", "Betas")
     add_game(con, "AAA202504010", date(2025, 4, 1), "AAA", "BBB", home_won=True)
     add_game(con, "AAA202509280", date(2025, 9, 28), "AAA", "BBB", home_won=True)
     assert metrics.latest_season(con) == 2025
+    assert metrics.loaded_seasons(con) == [2025, 2024]
     assert metrics.season_dates(con, 2025) == (date(2025, 4, 1), date(2025, 9, 28))
 
 

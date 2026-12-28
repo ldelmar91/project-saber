@@ -36,6 +36,16 @@ def latest_season(con: duckdb.DuckDBPyConnection) -> int:
     return season
 
 
+def loaded_seasons(con: duckdb.DuckDBPyConnection) -> list[int]:
+    """Return every season with games loaded, latest first."""
+    rows = con.execute(
+        "select distinct season from analytics.fct_games order by season desc"
+    ).fetchall()
+    if not rows:
+        raise ValueError("no games are loaded; run `uv run saber load` first")
+    return [season for (season,) in rows]
+
+
 def season_dates(con: duckdb.DuckDBPyConnection, season: int) -> tuple[date, date]:
     """Return the first and last game dates of a loaded season."""
     first, last = con.execute(

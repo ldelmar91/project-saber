@@ -8,11 +8,30 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Data done (Dec 15, 2026): all seven validation checks pass. Basic standings and season lines, planned for M2 (design doc §8), have no metric files yet; they are the first step of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | — |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: metric definitions approved (Dec 27, 2026) |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-27: M3 metric definitions
+**Done**
+- Wrote `context/metrics.md`: general rules, qualifying, standings, season lines, batting and pitching formulas, and the FanGraphs and Savant metrics. The owner approved it.
+
+**Decisions made**
+1. **Source priority** (design doc §4, brief version 7, CLAUDE.md rule 1). Lahman comes out months after a season, so Retrosheet fills the gap. Standings always come from Retrosheet. Player and team season totals prefer Lahman and fall back to Retrosheet game totals for a season Lahman doesn't fully cover. The choice is per season, so one answer never mixes sources, and the answer names its source.
+2. **Traded players qualify** on the most games played by any of their teams in the period (162 for a full season).
+3. **One qualifier for every rate stat**, FanGraphs and Savant included: 3.1 PA or 1 inning per team game.
+4. **FanGraphs leaderboards are MLB-wide only**, because FanGraphs combines a traded player's stints.
+
+**Open questions**
+- Fielding and `dim_teams` and `dim_players` have no Retrosheet fallback. Loading a season Lahman hasn't released (2026) needs them built from Retrosheet and the Chadwick Register first.
+
+**Next (M3)**
+1. Season lines and full standings in `sql/metrics/`, with tests. Season lines need the fallback from the start, even though 2025 always uses Lahman.
+2. Batting and pitching leaderboards, for the season and for date ranges.
+3. WAR, FIP, wRC+, xwOBA, average exit velocity and hard-hit rate.
+4. The small dashboard. Adding Streamlit needs the owner's approval.
 
 ### 2026-12-15: check 7 and the size report
 **Done**

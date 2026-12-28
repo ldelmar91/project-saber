@@ -14,6 +14,10 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-27: dashboard (in progress)
+**Decisions made**
+- The owner approved the three choices PR #31 flagged by merging it: Savant pitcher leaderboards rank lowest allowed first, Savant leaderboards take a league (counting only that league's pitches), and FanGraphs values are shown and tied at FanGraphs' own precision (fWAR one place, wOBA three, wRC+ whole, FIP two).
+
 ### 2026-12-27: FanGraphs and Savant metrics
 **Done**
 - Six metric files, `11_` to `16_` in `sql/metrics/`, each with a function in `src/saber/metrics.py`:
@@ -22,7 +26,7 @@ _Updated at the end of every session. Newest session first._
 - Qualifying uses the same counts as the other rate stats (season totals tables, or Retrosheet game tables for dates), and leaderboards add `counts_source` beside `source`.
 - Tests: 11 more fixture tests (two-way fWAR, the qualifiers, FIP ties at two places, sums before dividing, bunts and untracked balls, pitchers allowed, league pitches, date qualifying, bad roles). Data tests check Ohtani (9.4 fWAR = 7.5 + 1.9, .418 wOBA, 172 wRC+, .425 xwOBA, 94.9 mph, 58.7%), Arraez, Judge's 10.0 fWAR, Skenes's 2.36 FIP, that every FanGraphs row has a name and teams, and that season and whole-season date leaderboards agree for every Savant stat, role and league.
 
-**Decisions made (for the owner to confirm)**
+**Decisions made (approved when PR #31 was merged)**
 - Savant pitcher leaderboards rank lowest allowed first, and Savant leaderboards take a league (counting only that league's pitches), since every pitch has a team. Written into `context/metrics.md`.
 - FanGraphs values are shown and tied at FanGraphs' own precision: fWAR one place, wOBA three, wRC+ whole, FIP two.
 

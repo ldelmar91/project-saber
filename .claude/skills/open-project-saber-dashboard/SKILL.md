@@ -51,8 +51,11 @@ still loading. If the tabs never appear, check `preview_logs` with
 
 ## 4. Open the requested tab (if any)
 
-If the owner named a tab, `find` it by its label (Standings, Leaders, Teams,
-Players, Ask, Glossary) and click it with `computer` `left_click` by `ref`.
+The page has two top tabs, Ask (open first) and Explore. Standings, Leaders,
+Teams, Players and Glossary are buttons in a row under Explore. If the owner
+named one, `find` the Explore tab and click it with `computer` `left_click` by
+`ref`, then `find` the named button and click it the same way. For `ask`, the
+Ask tab is already open.
 
 ## 5. Show it
 

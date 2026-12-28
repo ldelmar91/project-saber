@@ -518,16 +518,22 @@ def db_path(tmp_path, monkeypatch):
     return path
 
 
-def page(tab: str = "Standings") -> AppTest:
-    """The page with one main tab open: only the open tab is drawn."""
+def page(view: str = "Standings") -> AppTest:
+    """The page open on Ask, or on one Explore view: only the open tab and view are drawn."""
     app = AppTest.from_file(str(APP), default_timeout=30)
-    app.session_state["main_tab"] = tab
+    return open_tab(app, view)
+
+
+def open_tab(app: AppTest, view: str) -> AppTest:
+    app.session_state["main_tab"] = "Ask" if view == "Ask" else "Explore"
+    if view != "Ask":
+        app.session_state["explore_view"] = view
     return app.run()
 
 
-def open_tab(app: AppTest, tab: str) -> AppTest:
-    app.session_state["main_tab"] = tab
-    return app.run()
+def period_bar(app: AppTest) -> str:
+    """The folded period bar's label, which names the period."""
+    return next(e.label for e in app.expander if "change the season or dates" in e.label)
 
 
 def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
@@ -535,12 +541,14 @@ def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     assert not app.exception
     assert app.selectbox(key="season").value == 2025  # the latest loaded season
     labels = [tab.label for tab in app.tabs]
-    main_tabs = [label for label in labels if label in {"Standings", "Leaders", "Teams", "Players"}]
-    assert main_tabs == ["Standings", "Leaders", "Teams", "Players"]
+    assert labels[:2] == ["Ask", "Explore"]
+    assert list(app.button_group(key="explore_view").options) == [
+        "Standings", "Leaders", "Teams", "Players", "Glossary"
+    ]  # fmt: skip
     assert {"Division", "League", "MLB"} <= set(labels)
     assert any("AL East" in text.value for text in app.markdown)
     assert any("Source: Retrosheet" in caption.value for caption in app.caption)
-    assert any("Saber · 2025 season" in text.value for text in app.markdown)
+    assert period_bar(app) == "2025 season · change the season or dates"
 
     open_tab(app, "Players").selectbox(key="player").select("batta001").run()
     assert not app.exception
@@ -560,10 +568,10 @@ def test_a_player_card_stacks_its_tables(db_path):
 
 def test_a_date_range_has_no_division_or_wild_card_labels(db_path):
     app = page()
-    assert any("wild-card race" in text.value for text in app.markdown)
+    assert any(caption.value == "Division leaders" for caption in app.caption)
     app.radio(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()
-    assert not any("wild-card race" in text.value for text in app.markdown)
+    assert not any(caption.value == "Division leaders" for caption in app.caption)
     assert not app.exception
 
 
@@ -572,7 +580,7 @@ def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
     app.radio(key="period_kind").set_value("Season as of").run()
     app.slider(key="as_of_slider").set_value(date(2025, 6, 1)).run()
     assert app.date_input(key="as_of_box").value == date(2025, 6, 1)
-    assert any("through Jun 1" in text.value for text in app.markdown)
+    assert period_bar(app).startswith("2025 season through Jun 1")
 
     app.radio(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
@@ -608,7 +616,7 @@ def test_dates_survive_switching_to_another_period_and_back(db_path):
     app.radio(key="period_kind").set_value("Date range").run()
     assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 5, 2))
     assert app.date_input(key="start_box").value == date(2025, 5, 1)
-    assert any("May 1 to May 2, 2025" in text.value for text in app.markdown)
+    assert period_bar(app).startswith("May 1 to May 2, 2025")
     app.radio(key="period_kind").set_value("Season as of").run()
     assert app.slider(key="as_of_slider").value == date(2025, 7, 31)
     assert app.date_input(key="as_of_box").value == date(2025, 7, 31)
@@ -686,11 +694,10 @@ def test_explanations_list_each_stat_once_in_table_order():
 def test_the_glossary_tab_shows_every_group_but_the_agents_terms(db_path):
     groups = [group for group, _ in views.glossary_sections()]
     assert groups[0] == "Batting: Standard" and "Terms" not in groups
-    app = page()
-    assert "Glossary" in [tab.label for tab in app.tabs]
-    assert any(
-        "Weighted runs created plus" in text.value for text in open_tab(app, "Glossary").markdown
-    )
+    app = page("Glossary")
+    assert any("Weighted runs created plus" in text.value for text in app.markdown)
+    assert any("[Batting: Standard](#batting-standard)" in text.value for text in app.markdown)
+    assert not app.expander  # no period bar: the glossary has no period
     assert not app.exception
 
 
@@ -790,18 +797,20 @@ def test_ticking_a_row_opens_that_player_and_remembers_where_from():
     state = {"leaders_table": {"selection": {"rows": [1], "columns": []}}, "main_tab": "Leaders"}
     assert views.picked_row(state, "leaders_table") == 1
     views.show_player(state, "bbb", ("Leaders", "Leaders"))
-    assert (state["player"], state["main_tab"]) == ("bbb", "Players")
+    assert (state["player"], state["main_tab"], state["explore_view"]) == (
+        "bbb", "Explore", "Players"
+    )  # fmt: skip
     assert state["came_from"] == ("Leaders", "Leaders")
     state["leaders_table"]["selection"]["rows"] = []  # a click that unticked the row
     assert views.picked_row(state, "leaders_table") is None
 
 
 def test_back_returns_to_the_tab_the_card_was_opened_from():
-    state = {"main_tab": "Players", "came_from": ("Teams", "Chicago Cubs")}
+    state = {"explore_view": "Players", "came_from": ("Teams", "Chicago Cubs")}
     views.go_back(state)
-    assert state == {"main_tab": "Teams"}
+    assert state == {"main_tab": "Explore", "explore_view": "Teams"}
     views.go_back(state)  # nothing to go back to
-    assert state == {"main_tab": "Teams"}
+    assert state == {"main_tab": "Explore", "explore_view": "Teams"}
 
 
 def test_opening_a_card_or_team_clears_every_tick():
@@ -815,7 +824,7 @@ def test_opening_a_card_or_team_clears_every_tick():
     assert views.table_key(state, "leaders_table", "home_runs", MAY) != key
     key = views.table_key(state, "standings", "AL", MAY)
     views.show_team(state, "CHN")
-    assert (state["team"], state["main_tab"]) == ("CHN", "Teams")
+    assert (state["team"], state["explore_view"]) == ("CHN", "Teams")
     assert views.table_key(state, "standings", "AL", MAY) != key
 
 
@@ -844,12 +853,13 @@ def test_a_cards_team_buttons_list_its_teams_busiest_first():
 
 def test_tables_say_truthfully_how_to_open_a_player_or_team(db_path):
     app = page("Leaders")
-    keys = {frame.key.split("|")[0] for frame in app.dataframe}
-    assert {"leaders_table", "standings"} <= keys
+    assert {frame.key.split("|")[0] for frame in app.dataframe} == {"leaders_table"}
     assert any("Tick the box at the left of a row to open that player's card" in c.value
                for c in app.caption)  # fmt: skip
-    assert any("open that team on the Teams tab" in c.value for c in app.caption)
     assert not any("Click a row" in c.value for c in app.caption)
+    app = open_tab(app, "Standings")
+    assert {frame.key.split("|")[0] for frame in app.dataframe} == {"standings"}
+    assert any("open that team's page" in c.value for c in app.caption)
     assert not app.exception
 
 
@@ -858,13 +868,13 @@ def test_the_picker_under_a_table_opens_the_card_and_back_returns(db_path):
     picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
     assert picker.label == "Open a player's card"
     picker.select("batta001").run()
-    assert app.session_state["main_tab"] == "Players"
+    assert app.session_state["explore_view"] == "Players"
     assert app.selectbox(key="player").value == "batta001"
     assert any("Ann Batter" in text.value for text in app.markdown)
+    app.button(key="card_back").click().run()
+    assert app.session_state["explore_view"] == "Leaders"
     picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
     assert picker.value is None  # emptied for next time
-    app.button(key="card_back").click().run()
-    assert app.session_state["main_tab"] == "Leaders"
     assert not app.exception
 
 
@@ -904,7 +914,7 @@ def test_teams_waits_for_a_pick_and_a_cards_team_button_opens_it(db_path):
     app.selectbox(key="player").select("batta001").run()
     assert not [b for b in app.button if b.key == "card_back"]  # not opened from a table
     app.button(key="card_team|AAA").click().run()
-    assert app.session_state["main_tab"] == "Teams"
+    assert app.session_state["explore_view"] == "Teams"
     assert app.selectbox(key="team").value == "AAA"
     assert not app.exception
 
@@ -953,6 +963,52 @@ def test_player_and_team_pickers_can_be_searched_by_code():
     assert views.teams(standings) == [("ANA", "Los Angeles Angels (LAA)")]
 
 
+def test_league_standings_split_at_the_wild_card_line():
+    rows = [
+        {"team_name": "A", "is_division_leader": True, "holds_wild_card": False,
+         "wild_card_rank": None},
+        {"team_name": "C", "is_division_leader": False, "holds_wild_card": False,
+         "wild_card_rank": 4},
+        {"team_name": "B", "is_division_leader": False, "holds_wild_card": True,
+         "wild_card_rank": 1},
+    ]  # fmt: skip
+    groups = [
+        (title, [r["team_name"] for r in part]) for title, part in views.wild_card_groups(rows)
+    ]
+    assert groups == [
+        ("Division leaders", ["A"]), ("Wild cards", ["B"]), ("Chasing a wild card", ["C"])
+    ]  # fmt: skip
+
+
+def test_glossary_links_use_the_headings_anchors():
+    assert views.anchor("Batting: Standard") == "batting-standard"
+    assert views.anchor("Statcast (ball tracking)") == "statcast-ball-tracking"
+
+
+def test_the_page_says_what_it_is_and_how_current(db_path):
+    app = page()
+    line = next(c.value for c in app.caption if c.value.startswith("MLB standings"))
+    assert line.endswith("Data through Sep 28, 2025.")  # the last loaded game, not today
+    assert app.session_state["main_tab"] == "Explore"
+    assert not app.exception
+
+
+def test_advanced_over_dates_keeps_the_leaderboard_controls(db_path):
+    # The review found the Stat, League and Top boxes vanished with the table.
+    app = page("Leaders")
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.radio(key="leaders_category").set_value("Advanced").run()
+    assert any("can't be cut by date" in info.value for info in app.info)
+    assert app.selectbox(key="leaders_top").value == 10
+    assert app.selectbox(key="leaders_stat_Batting_Advanced").value == "fwar"
+
+
+def test_an_empty_players_view_says_where_to_start(db_path):
+    app = page("Players")
+    assert any("open one from Leaders or Teams" in info.value for info in app.info)
+    assert not app.exception
+
+
 # ---- The Ask tab ----------------------------------------------------------------------------
 
 
@@ -995,7 +1051,11 @@ def test_the_ask_tab_answers_and_shows_how(db_path, fake_agent):
     assert fake_agent == ["How many games?"]
     assert any(text.value == "Answer to: How many games?" for text in app.markdown)
     assert [code.value for code in app.code] == ["select count(*) from analytics.fct_games"]
-    assert any("Ran its own SQL" in text.value for text in app.markdown)
+    assert any(text.value == "1. Searched the stats tables: 1 row(s)" for text in app.markdown)
+    assert not any("from cache" in caption.value for caption in app.caption)
+    app.toggle(key="ask_details_0").set_value(True).run()  # tools and tokens: on request
+    assert any("Tool `run_sql`" in caption.value for caption in app.caption)
+    assert '{"query": "select 1"}' not in [code.value for code in app.code]  # SQL shown once
     assert any("from cache" in caption.value for caption in app.caption)
 
 
@@ -1009,6 +1069,18 @@ def test_the_ask_tab_keeps_the_conversation_and_can_start_over(db_path, fake_age
     app.button(key="ask_reset").click().run()
     assert not [text.value for text in app.markdown if text.value.startswith("Answer to:")]
     assert app.session_state["ask_history"] == []
+
+
+def test_an_empty_chat_offers_starter_questions_and_says_what_it_cant_do(db_path, fake_agent):
+    app = page("Ask")
+    assert any("can't predict games" in c.value for c in app.caption)
+    assert app.button(key="ask_starter_0").label == "Who led the AL in home runs?"
+    app.button(key="ask_starter_0").click().run()
+    assert fake_agent == ["Who led the AL in home runs?"]
+    assert any(t.value == "Answer to: Who led the AL in home runs?" for t in app.markdown)
+    assert not [b for b in app.button if b.key.startswith("ask_starter")]  # only when empty
+    assert any("remember this conversation" in c.value for c in app.caption)
+    assert not app.exception
 
 
 def test_an_api_failure_shows_an_error_and_keeps_the_chat(db_path, fake_agent):

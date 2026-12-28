@@ -18,6 +18,7 @@ from saber.metrics import Rows
 
 DB_PATH = get_settings().db_path
 WIDE_COLUMNS = {"player_name", "team_name", "teams"}
+PINNED_COLUMNS = {"rank", "player_name", "team_name"}  # stay in view on a narrow screen
 
 
 def db_version() -> float:
@@ -46,30 +47,33 @@ def run(view: str, **kwargs: Any) -> Any:
 
 def show_table(
     rows: Rows,
+    layout: tuple[str, ...],
     stat: str | None = None,
     *,
     hide: tuple[str, ...] = (),
-    only: tuple[str, ...] = (),
     note: str = "",
+    side_headers: bool = False,
 ) -> None:
-    """A table sized to its rows, key stats first, then a caption naming its source."""
+    """A table sized to its rows, in its layout's order, then a caption naming its source."""
     if not rows:
         st.info("No rows for this choice.")
         return
-    shown = views.columns(rows, stat, hide, only)
+    shown = views.columns(rows, layout, stat, hide, side_headers=side_headers)
     config = {}
     for column in shown:
         width = "medium" if column.name in WIDE_COLUMNS else None
+        pinned = True if column.name in PINNED_COLUMNS else None
+        header = column.header or " "
         if column.is_text:
             config[column.name] = st.column_config.TextColumn(
-                column.header or " ", alignment="right", width=width
+                header, alignment="right", width=width, pinned=pinned
             )
         elif column.number_format:
             config[column.name] = st.column_config.NumberColumn(
-                column.header, format=column.number_format, width=width
+                header, format=column.number_format, width=width, pinned=pinned
             )
         else:
-            config[column.name] = st.column_config.Column(column.header or " ", width=width)
+            config[column.name] = st.column_config.Column(header, width=width, pinned=pinned)
     st.dataframe(
         views.display_rows(rows, shown),
         column_order=[column.name for column in shown],
@@ -127,7 +131,7 @@ def choose_period() -> Period:
     """The period bar: a loaded season (latest by default), then the whole season, the season
     through a date, or a date range. Dates are picked with a slider or typed in boxes, kept in
     sync, and a range is always complete, so the page never waits on half a choice."""
-    bar = st.container(border=True)
+    bar = st.expander("Season and dates", expanded=True, key="period_bar")
     season_column, kind_column = bar.columns([1, 3])
     season = season_column.selectbox("Season", run("seasons"), key="season", persist_state="page")
     first, last = run("season_dates", season=season)
@@ -199,48 +203,75 @@ def choose_period() -> Period:
 
 
 NO_GAMES = "No games were played in this period."
+TIE_RULE = "Ties are shown as ties; MLB's tiebreakers are not applied."
 
 
 def standings_tab(period: Period) -> None:
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
+    # A date range isn't a race to a finish, so it has no division or wild-card labels.
+    race = not (period.by_dates and not period.as_of)
     with division:
         rows = views.add_standings_columns(run("standings", period=period, group_by="division"))
         if not rows:
             st.info(NO_GAMES)
-        for league_name in ("AL", "NL"):
+        notes = views.tie_notes(rows) if race else []
+        for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
             for division_name in ("East", "Central", "West"):
                 group = [
                     r for r in rows if r["league"] == league_name and r["division"] == division_name
                 ]
                 if group:
-                    st.markdown(f"**{league_name} {division_name}**")
-                    show_table(
-                        group, hide=("league", "division", "status", "wild_card_games_behind")
-                    )
+                    with column:
+                        st.markdown(f"**{league_name} {division_name}**")
+                        show_table(
+                            group,
+                            views.STANDINGS_LAYOUT,
+                            hide=("league", "division", "status", "wild_card_games_behind"),
+                        )
+        if notes:
+            st.caption(views.join_caption(*notes, TIE_RULE))
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
         if not rows:
             st.info(NO_GAMES)
-        for league_name in ("AL", "NL"):
+        for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
             group = [r for r in rows if r["league"] == league_name]
-            if group:
-                st.markdown(f"**{league_name}**: division leaders, then the wild-card race")
-                show_table(
-                    views.wild_card_order(group),
-                    hide=("league", "games_behind"),
-                    note="Ties are shown as ties; MLB's tiebreakers are not applied.",
-                )
+            if not group:
+                continue
+            with column:
+                if race:
+                    st.markdown(f"**{league_name}**: division leaders, then the wild-card race")
+                    show_table(
+                        views.wild_card_order(group),
+                        views.STANDINGS_LAYOUT,
+                        hide=("league", "division", "games_behind"),
+                        note=views.join_caption(*views.tie_notes(group), TIE_RULE),
+                    )
+                else:
+                    st.markdown(f"**{league_name}**")
+                    show_table(
+                        group,
+                        views.STANDINGS_LAYOUT,
+                        hide=("league", "status", "wild_card_games_behind"),
+                    )
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
         if not rows:
             st.info(NO_GAMES)
             return
-        show_table(rows, hide=("division", "status", "wild_card_games_behind"))
+        show_table(
+            rows, views.STANDINGS_LAYOUT, hide=("division", "status", "wild_card_games_behind")
+        )
 
 
-def side_and_category(
-    prefix: str, period: Period, sides: tuple[str, ...] = SIDES
-) -> tuple[str, str]:
+CATEGORY_CAPTIONS = (
+    "Box-score counts",
+    "FanGraphs, adjusted for park and league",
+    "Ball tracking: how hard it was hit",
+)
+
+
+def side_and_category(prefix: str, sides: tuple[str, ...] = SIDES) -> tuple[str, str]:
     """Batting or Pitching, then Standard, Advanced or Statcast, as two rows of buttons."""
     left, right = st.columns([1, 2])
     side = sides[0]
@@ -249,7 +280,12 @@ def side_and_category(
             "Stats", sides, horizontal=True, key=f"{prefix}_side", persist_state="page"
         )
     category = right.radio(
-        "Type", CATEGORIES, horizontal=True, key=f"{prefix}_category", persist_state="page"
+        "Type",
+        CATEGORIES,
+        captions=CATEGORY_CAPTIONS,
+        horizontal=True,
+        key=f"{prefix}_category",
+        persist_state="page",
     )
     return side, category
 
@@ -266,7 +302,7 @@ def season_only_note(category: str, period: Period) -> bool:
 
 
 def leaders_tab(period: Period) -> None:
-    side, category = side_and_category("leaders", period)
+    side, category = side_and_category("leaders")
     if season_only_note(category, period):
         return
     stat_column, league_column, top_column = st.columns([2, 1, 1])
@@ -299,7 +335,9 @@ def leaders_tab(period: Period) -> None:
         league=league,
         limit=int(limit),
     )
-    show_table(rows, stat, only=views.ADVANCED_COLUMNS[side] if category == "Advanced" else ())
+    role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
+    note = "Ranked lowest first: lower is better." if views.lower_is_better(stat, role) else ""
+    show_table(rows, views.LAYOUTS["leaders", side, category], stat, note=note)
 
 
 def teams_tab(period: Period) -> None:
@@ -315,7 +353,7 @@ def teams_tab(period: Period) -> None:
         persist_state="page",
         filter_mode="contains",
     )
-    side, category = side_and_category("team", period)
+    side, category = side_and_category("team")
     if team_id is None or season_only_note(category, period):
         return
     rows = views.for_team(run("team_lines", period=period), team_id, side, category)
@@ -325,9 +363,10 @@ def teams_tab(period: Period) -> None:
         note = "Traded players' Advanced values cover every team they played for."
     show_table(
         rows,
+        views.LAYOUTS["lines", side, category],
         hide=() if category == "Advanced" else ("teams",),
-        only=views.ADVANCED_COLUMNS[side] if category == "Advanced" else (),
         note=note,
+        side_headers=True,
     )
 
 
@@ -349,36 +388,56 @@ def players_tab(period: Period) -> None:
     )
     if player_id is None:
         return
+    player_card(period, lines, player_id, choices[player_id])
+
+
+def player_card(period: Period, lines: dict, player_id: str, label: str) -> None:
+    """Headline numbers, then the Standard, Advanced and Statcast tables, one under another."""
     mine = views.lines_for(lines, player_id)
     role = run("roles", season=period.season).get(player_id, "batter")
-    st.markdown(f"### {choices[player_id]}")
+    st.markdown(f"### {label.split(' · ')[0]}")
     st.caption(f"{ROLE_LABELS[role]} · {period.describe()}")
-    if summary := views.fwar_summary(mine):
-        parts = [("fWAR", summary["fwar"])]
-        if role == "two_way":
-            parts += [("Pitching fWAR", summary["pitching_fwar"])]
-            parts += [("Batting fWAR", summary["batting_fwar"])]
-        for column, (label, value) in zip(st.columns(4), parts, strict=False):
-            column.metric(label, "-" if value is None else f"{value:.1f}")
     sides = views.card_sides(role, mine)
     if not sides:
         st.info("No lines for this period.")
         return
-    side, category = side_and_category("player", period, tuple(sides))
-    if not season_only_note(category, period):
-        rows = mine.get((side, category), [])
-        if rows:
-            hide = ("player_name", "teams", "season")
-            show_table(
-                rows, hide=hide, only=views.ADVANCED_COLUMNS[side] if category == "Advanced" else ()
-            )
-        else:
-            st.info(f"No {category} {side.lower()} line for this period.")
+    side = sides[0]
+    if len(sides) > 1:
+        side = st.radio("Stats", sides, horizontal=True, key="player_side", persist_state="page")
+    tiles = views.card_tiles(mine, side)
+    if role == "two_way" and (summary := views.fwar_summary(mine)):
+        own = summary[views.ADVANCED_SIDE_STAT[side]]
+        if own is not None:
+            tiles.insert(1, (f"{side} fWAR", f"{own:.1f}", views.SOURCE_NAMES["fangraphs"]))
+    for column, (name, value, _) in zip(st.columns(max(len(tiles), 4)), tiles, strict=False):
+        column.metric(name, value)
+    if tiles:
+        st.caption(views.tiles_caption(tiles))
+    team_lines = run("team_lines", period=period)
+    for category in CATEGORIES:
+        st.markdown(f"**{category}**")
+        if category == "Advanced" and period.by_dates:
+            st.caption("FanGraphs' season totals can't be cut by date. Choose Whole season.")
+            continue
+        rows = views.card_rows(mine, team_lines, player_id, side, category)
+        if not rows:
+            st.caption(f"No {category} {side.lower()} line for this period.")
+            continue
+        show_table(
+            rows,
+            views.LAYOUTS["lines", side, category],
+            hide=("player_name",) if len(rows) > 1 else ("player_name", "teams"),
+            side_headers=True,
+        )
     other = [s for s in SIDES if s not in sides and (s, "Standard") in mine]
     for other_side in other:
         did = "batted" if other_side == "Batting" else "pitched"
         with st.expander(f"Also {did}"):
-            show_table(mine[other_side, "Standard"], hide=("player_name", "teams", "season"))
+            show_table(
+                mine[other_side, "Standard"],
+                views.LAYOUTS["lines", other_side, "Standard"],
+                hide=("player_name", "teams"),
+            )
 
 
 def main() -> None:

@@ -102,8 +102,9 @@ def test_advanced_leaders_are_mlb_wide_and_season_only(calls):
 def test_stats_are_grouped_by_side_and_type_with_hr_and_era_first():
     assert views.LEADER_STATS["Batting", "Standard"][0] == "home_runs"
     assert views.LEADER_STATS["Pitching", "Standard"][0] == "earned_run_average"
-    assert views.LEADER_STATS["Batting", "Advanced"] == ("batting_fwar", "woba", "wrc_plus")
-    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fip")
+    # Total fWAR leads Batting, since "who leads in WAR" means total; Pitching leads with its own.
+    assert views.LEADER_STATS["Batting", "Advanced"] == ("fwar", "batting_fwar", "wrc_plus", "woba")
+    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fwar", "fip")
     every_stat = set(metrics.BATTING_LEADER_STATS) | set(metrics.PITCHING_LEADER_STATS)
     assert every_stat <= {s for stats in views.LEADER_STATS.values() for s in stats}
 
@@ -153,11 +154,28 @@ LINES = {
 
 
 def test_players_are_told_apart_by_id_not_name():
+    same_teams = {("Batting", "Standard"): [SMITH_1, SMITH_2 | {"teams": "Alphas"}]}
+    assert views.players(same_teams) == [
+        ("smitj001", "John Smith (Alphas) [smitj001]"),
+        ("smitj002", "John Smith (Alphas) [smitj002]"),
+    ]
+
+
+def test_player_labels_show_ids_only_when_name_and_teams_match():
+    # Regression: shared names showed an ID like "[garcl007]" even when their teams differed.
     assert views.players(LINES) == [
         ("adama001", "Ann Adams (Alphas, Betas)"),
-        ("smitj001", "John Smith (Alphas) [smitj001]"),
-        ("smitj002", "John Smith (Betas) [smitj002]"),
+        ("smitj001", "John Smith (Alphas)"),
+        ("smitj002", "John Smith (Betas)"),
     ]
+
+
+def test_accented_names_can_be_found_without_accents():
+    # Regression: typing "pena" didn't find Peña.
+    lines = {("Batting", "Standard"): [{"player_id": "penaj001", "player_name": "Jeremy Peña",
+                                        "teams": "Astros"}]}  # fmt: skip
+    assert views.players(lines) == [("penaj001", "Jeremy Peña (Astros) · Jeremy Pena")]
+    assert views.unaccented("Ramírez Suárez") == "Ramirez Suarez"
 
 
 def test_a_players_lines_keep_only_the_sides_he_played():
@@ -197,47 +215,75 @@ def test_a_team_lists_everyone_who_appeared_for_it_busiest_first():
 # ---- Display ------------------------------------------------------------------------------
 
 
-def test_columns_put_key_stats_first_and_hide_ids_sources_and_empty_columns():
+def test_lines_read_like_a_box_score_and_leave_out_empty_columns():
     row = {
         "player_id": "x", "player_name": "Ann", "teams": "Alphas", "games": 150, "runs": 90,
-        "home_runs": 30, "batting_average": 0.3, "fip": None, "new_thing": 1,
-        "source": "lahman", "qualifying_plate_appearances": 502,
+        "home_runs": 30, "batting_average": 0.3, "doubles": None, "source": "lahman",
+        "qualifying_plate_appearances": 502,
     }  # fmt: skip
-    shown = [c.name for c in views.columns([row])]
-    assert shown == [
-        "player_name", "teams", "batting_average", "home_runs", "games", "runs", "new_thing"
-    ]  # fmt: skip
-    assert [c.name for c in views.columns([row], hide=("teams",), only=("home_runs",))] == [
+    layout = views.LAYOUTS["lines", "Batting", "Standard"]
+    shown = [c.name for c in views.columns([row], layout)]
+    assert shown == ["player_name", "teams", "games", "runs", "home_runs", "batting_average"]
+    assert [c.name for c in views.columns([row], layout, hide=("teams",))][:2] == [
         "player_name",
-        "home_runs",
+        "games",
     ]
-    assert views.columns([]) == []
+    assert views.columns([], layout) == []
 
 
-def test_pitching_lines_lead_with_innings_and_era_and_standings_with_the_record():
+def test_statcast_counts_sit_beside_their_rates_and_pa_only_on_leaderboards():
+    leaders = views.LAYOUTS["leaders", "Batting", "Statcast"]
+    lines = views.LAYOUTS["lines", "Batting", "Statcast"]
+    assert leaders.index("hard_hit_balls") == leaders.index("hard_hit_rate") + 1
+    assert leaders[-1] == "plate_appearances" and "plate_appearances" not in lines
+    assert "plate_appearances" not in views.LAYOUTS["lines", "Batting", "Advanced"]
+    assert views.LAYOUTS["leaders", "Pitching", "Statcast"][-1] == "innings_pitched"
+
+
+def test_every_column_a_metric_returns_for_a_table_has_a_header():
+    for layout in [*views.LAYOUTS.values(), views.STANDINGS_LAYOUT]:
+        assert all(name in views.COLUMNS for name in layout)
+
+
+def test_pitching_lines_lead_with_the_record_and_standings_with_wins():
     pitching = {"wins": 10, "losses": 3, "innings_pitched": "187.2", "earned_run_average": 1.97}
-    assert [c.name for c in views.columns([pitching])][:2] == [
-        "innings_pitched",
-        "earned_run_average",
-    ]
+    layout = views.LAYOUTS["lines", "Pitching", "Standard"]
+    assert [c.name for c in views.columns([pitching], layout)] == [
+        "wins", "losses", "earned_run_average", "innings_pitched"
+    ]  # fmt: skip
     standings = {"team_name": "A", "streak": "W2", "wins": 9, "losses": 3, "games_behind": 0.0}
-    assert [c.name for c in views.columns([standings])] == [
+    assert [c.name for c in views.columns([standings], views.STANDINGS_LAYOUT)] == [
         "team_name", "wins", "losses", "games_behind", "streak"
     ]  # fmt: skip
 
 
-def test_a_leaderboard_puts_its_stat_right_after_the_names():
-    row = {"rank": 1, "player_name": "Cal", "teams": "M", "stat": "runs", "value": 9.0, "runs": 9}
-    row |= {"plate_appearances": 700, "home_runs": 60}
-    shown = views.columns([row], "runs")
+def test_a_leaderboard_puts_its_stat_right_after_the_names_and_marks_its_direction():
+    row = {"rank": 1, "player_name": "Cal", "teams": "M", "stat": "runs_batted_in", "value": 9}
+    row |= {"plate_appearances": 700, "home_runs": 60, "runs_batted_in": 9}
+    layout = views.LAYOUTS["leaders", "Batting", "Standard"]
+    shown = views.columns([row], layout, "runs_batted_in")
     assert [(c.name, c.header) for c in shown] == [
         ("rank", "Rank"),
         ("player_name", "Player"),
         ("teams", "Teams"),
-        ("runs", "R"),
+        ("runs_batted_in", "RBI ▼"),
         ("plate_appearances", "PA"),
         ("home_runs", "HR"),
     ]
+    era = {"rank": 1, "player_name": "Pat", "earned_run_average": 2.0}
+    pitching = views.LAYOUTS["leaders", "Pitching", "Standard"]
+    assert views.columns([era], pitching, "earned_run_average")[2].header == "ERA ▲"
+    allowed = {"rank": 1, "player_name": "Pat", "role": "pitcher", "xwoba": 0.25}
+    statcast = views.LAYOUTS["leaders", "Pitching", "Statcast"]
+    assert views.columns([allowed], statcast, "xwoba")[2].header == "xwOBA ▲"
+
+
+def test_a_sides_own_fwar_is_headed_fwar_in_its_table():
+    row = {"player_name": "Ann", "batting_fwar": 3.0, "wrc_plus": 140}
+    layout = views.LAYOUTS["lines", "Batting", "Advanced"]
+    assert [c.header for c in views.columns([row], layout, side_headers=True)] == [
+        "Player", "fWAR", "wRC+"
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -252,10 +298,53 @@ def test_a_leaderboard_puts_its_stat_right_after_the_names():
         (2.0, views.PLUS_GAMES, "2.0"),
         (None, views.THREE_PLACES, None),
         (60, None, 60),
+        (58.2, views.PERCENT, 58.2),  # Streamlit draws it as "58.2%"
     ],
 )
 def test_values_use_baseball_formats(value, number_format, shown):
     assert views.format_value(value, number_format) == shown
+
+
+def test_a_traded_players_card_shows_each_team_then_a_total():
+    lines = {("Batting", "Standard"): [ADAMS | {"plate_appearances": 400, "source": "lahman"}]}
+    team_lines = LINES
+    rows = views.card_rows(lines, team_lines, "adama001", "Batting", "Standard")
+    assert [(r["teams"], r["plate_appearances"]) for r in rows] == [
+        ("Alphas, Betas", 300), ("Alphas, Betas", 100), ("Total", 400)
+    ]  # fmt: skip
+    one_team = {("Batting", "Standard"): [SMITH_1 | {"plate_appearances": 600}]}
+    assert (
+        views.card_rows(one_team, team_lines, "smitj001", "Batting", "Standard")
+        == (one_team["Batting", "Standard"])
+    )
+
+
+def test_card_tiles_show_the_headline_numbers_the_period_has_and_their_sources():
+    mine = {
+        ("Batting", "Standard"): [{"on_base_plus_slugging": 1.014, "source": "lahman"}],
+        ("Batting", "Advanced"): [{"fwar": 9.4, "wrc_plus": 172, "source": "fangraphs"}],
+    }
+    tiles = views.card_tiles(mine, "Batting")
+    assert tiles == [
+        ("fWAR", "9.4", "FanGraphs"), ("wRC+", "172", "FanGraphs"), ("OPS", "1.014", "Lahman")
+    ]  # fmt: skip
+    # Regression: the card's fWAR numbers had no source.
+    assert views.tiles_caption(tiles) == "Source: fWAR and wRC+ from FanGraphs; OPS from Lahman."
+
+
+def test_a_tied_division_lead_is_explained():
+    rows = [
+        {"league": "AL", "division": "East", "team_name": "Yankees", "is_division_leader": True,
+         "tied": True},
+        {"league": "AL", "division": "East", "team_name": "Blue Jays",
+         "is_division_leader": True, "tied": True},
+        {"league": "AL", "division": "West", "team_name": "Mariners", "is_division_leader": True,
+         "tied": False},
+    ]  # fmt: skip
+    assert views.tie_notes(rows) == [
+        "Yankees and Blue Jays are tied for the AL East lead: one wins the division and the "
+        "other takes a wild-card spot."
+    ]
 
 
 def test_standings_rows_get_a_status_and_a_last_10_column():
@@ -370,6 +459,25 @@ def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     assert not app.exception
     assert any("Ann Batter" in text.value for text in app.markdown)
     assert any("Batter ·" in caption.value for caption in app.caption)
+
+
+def test_a_player_card_stacks_its_tables(db_path):
+    app = page()
+    app.selectbox(key="player").select("batta001").run()
+    headings = [text.value for text in app.markdown]
+    assert [h for h in headings if h in {"**Standard**", "**Advanced**", "**Statcast**"}] == [
+        "**Standard**", "**Advanced**", "**Statcast**"
+    ]  # fmt: skip
+    assert not app.exception
+
+
+def test_a_date_range_has_no_division_or_wild_card_labels(db_path):
+    app = page()
+    assert any("wild-card race" in text.value for text in app.markdown)
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()
+    assert not any("wild-card race" in text.value for text in app.markdown)
+    assert not app.exception
 
 
 def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):

@@ -8,6 +8,7 @@ metric, filters and orders its rows, and formats values for display.
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -33,17 +34,14 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         "earned_run_average",
         *(s for s in metrics.PITCHING_LEADER_STATS if s != "earned_run_average"),
     ),
-    ("Batting", "Advanced"): ("batting_fwar", "woba", "wrc_plus"),
-    ("Pitching", "Advanced"): ("pitching_fwar", "fip"),
+    ("Batting", "Advanced"): ("fwar", "batting_fwar", "wrc_plus", "woba"),
+    ("Pitching", "Advanced"): ("pitching_fwar", "fwar", "fip"),
     ("Batting", "Statcast"): metrics.SAVANT_LEADER_STATS,
     ("Pitching", "Statcast"): metrics.SAVANT_LEADER_STATS,
 }
 
-# Columns that belong to one side of a FanGraphs line, for tables of only that side.
-ADVANCED_COLUMNS = {
-    "Batting": ("batting_fwar", "woba", "wrc_plus", "plate_appearances"),
-    "Pitching": ("pitching_fwar", "fip", "outs_pitched"),
-}
+# The column that says a FanGraphs line has a value on that side.
+ADVANCED_SIDE_STAT = {"Batting": "batting_fwar", "Pitching": "pitching_fwar"}
 
 
 def connect_read_only(db_path: Path) -> duckdb.DuckDBPyConnection:
@@ -262,8 +260,7 @@ def side_rows(rows: Rows, side: str, category: str) -> Rows:
     A FanGraphs line covers both sides, so an Advanced table keeps rows with a value there.
     """
     if category == "Advanced":
-        main = ADVANCED_COLUMNS[side][0]
-        return [row for row in rows if row.get(main) is not None]
+        return [row for row in rows if row.get(ADVANCED_SIDE_STAT[side]) is not None]
     if category == "Statcast":
         return [row for row in rows if row.get("pitches")]
     if side == "Batting":
@@ -304,24 +301,33 @@ def has_traded_players(rows: Rows) -> bool:
 def players(lines_by_kind: dict[tuple[str, str], Rows]) -> list[tuple[str, str]]:
     """(player_id, label) for everyone with a line, sorted by name.
 
-    The label is "Name (teams)". Players are told apart by ID, never by name, so a name two
-    players share also shows the ID.
+    The label is "Name (teams)", plus the name without accents when it has any. Players are
+    told apart by ID, never by name: two players with the same name and teams also show it.
     """
     found: dict[str, tuple[str, str]] = {}
     for rows in lines_by_kind.values():
         for row in rows:
             name = row["player_name"] or row["player_id"]
             found.setdefault(row["player_id"], (name, row["teams"]))
-    name_counts: dict[str, int] = {}
-    for name, _ in found.values():
-        name_counts[name] = name_counts.get(name, 0) + 1
-    choices = []
+    label_counts: dict[str, int] = {}
+    labels = {}
     for player_id, (name, team_names) in found.items():
         label = f"{name} ({team_names})" if team_names else name
-        if name_counts[name] > 1:
-            label += f" [{player_id}]"
-        choices.append((player_id, label))
-    return sorted(choices, key=lambda choice: choice[1].casefold())
+        if (plain := unaccented(name)) != name:
+            label += f" · {plain}"  # so typing "Pena" finds Peña
+        labels[player_id] = label
+        label_counts[label] = label_counts.get(label, 0) + 1
+    choices = [
+        (player_id, f"{label} [{player_id}]" if label_counts[label] > 1 else label)
+        for player_id, label in labels.items()
+    ]
+    return sorted(choices, key=lambda choice: unaccented(choice[1]).casefold())
+
+
+def unaccented(text: str) -> str:
+    """Text without accents: "Peña" becomes "Pena"."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
 def lines_for(
@@ -349,6 +355,81 @@ def card_sides(role: str, player_lines_by_kind: dict[tuple[str, str], Rows]) -> 
     return [main] if main in has else sorted(has)
 
 
+def card_rows(
+    player_lines_by_kind: dict[tuple[str, str], Rows],
+    team_lines_by_kind: dict[tuple[str, str], Rows],
+    player_id: str,
+    side: str,
+    category: str,
+) -> Rows:
+    """A player card's rows for one table: a traded player gets a row per team, then a total.
+
+    Advanced (FanGraphs) rows can't be split by team, so they stay one row.
+    """
+    rows = player_lines_by_kind.get((side, category), [])
+    if category == "Advanced" or not rows:
+        return rows
+    all_rows = team_lines_by_kind.get((side, category), [])
+    by_team = [row for row in side_rows(all_rows, side, category) if row["player_id"] == player_id]
+    if len(by_team) < 2:
+        return rows
+    volume = VOLUME[side, category]
+    return [
+        *sorted(by_team, key=lambda row: -(row.get(volume) or 0)),
+        *({**row, "teams": "Total"} for row in rows),
+    ]
+
+
+VOLUME = {
+    ("Batting", "Standard"): "plate_appearances",
+    ("Pitching", "Standard"): "outs_pitched",
+    ("Batting", "Statcast"): "pitches",
+    ("Pitching", "Statcast"): "pitches",
+}
+# A card's headline numbers: (category, stat) for each side, shown above its tables.
+CARD_TILES = {
+    "Batting": (
+        ("Advanced", "fwar"),
+        ("Advanced", "wrc_plus"),
+        ("Standard", "on_base_plus_slugging"),
+        ("Statcast", "xwoba"),
+    ),
+    "Pitching": (
+        ("Advanced", "fwar"),
+        ("Standard", "earned_run_average"),
+        ("Advanced", "fip"),
+        ("Standard", "whip"),
+    ),
+}
+
+
+def card_tiles(
+    player_lines_by_kind: dict[tuple[str, str], Rows], side: str
+) -> list[tuple[str, str, str]]:
+    """(label, value, source) for a card's headline numbers that the period has."""
+    tiles = []
+    for category, stat in CARD_TILES[side]:
+        rows = player_lines_by_kind.get((side, category))
+        if not rows or rows[-1].get(stat) is None:
+            continue
+        row = rows[-1]  # the player's whole line (a total when split by team)
+        header, number_format = COLUMNS[stat]
+        value = format_value(row[stat], number_format)
+        if number_format in (TWO_PLACES, ONE_PLACE):
+            value = number_format % value
+        tiles.append((header, str(value), SOURCE_NAMES.get(row["source"], row["source"])))
+    return tiles
+
+
+def tiles_caption(tiles: list[tuple[str, str, str]]) -> str:
+    """Which source each headline number comes from: "Source: fWAR from FanGraphs; ..."."""
+    by_source: dict[str, list[str]] = {}
+    for label, _, source in tiles:
+        by_source.setdefault(source, []).append(label)
+    parts = [f"{' and '.join(labels)} from {source}" for source, labels in by_source.items()]
+    return f"Source: {'; '.join(parts)}." if parts else ""
+
+
 def fwar_summary(player_lines_by_kind: dict[tuple[str, str], Rows]) -> dict[str, Any] | None:
     """Total, batting and pitching fWAR from a player's FanGraphs line, if the period has one."""
     for side in SIDES:
@@ -366,10 +447,9 @@ GAMES_BEHIND = "games_behind"  # the leader shows "-", whole games show no ".0"
 PLUS_GAMES = "plus_games"  # negative means ahead: "+4.0"
 TWO_PLACES = "%.2f"
 ONE_PLACE = "%.1f"
-WHOLE = "%d"
+PERCENT = "%.1f%%"  # values are already percentages: 58.2
 
-# Header and format for each column, in the order tables show them: names, then the stat a
-# leaderboard ranks, then volume, then the key stats, then the rest.
+# Header and format for each column.
 COLUMNS: dict[str, tuple[str, str | None]] = {
     "rank": ("Rank", None),
     "status": ("", None),
@@ -395,6 +475,7 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "winning_percentage": ("Pct", THREE_PLACES),
     "games_behind": ("GB", GAMES_BEHIND),
     "wild_card_games_behind": ("WCGB", PLUS_GAMES),
+    "run_differential": ("Diff", None),
     "last_10": ("L10", None),
     "streak": ("Streak", None),
     "saves": ("SV", None),
@@ -405,8 +486,8 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "wrc_plus": ("wRC+", None),
     "fip": ("FIP", TWO_PLACES),
     "xwoba": ("xwOBA", THREE_PLACES),
-    "average_exit_velocity": ("Avg exit velo (mph)", ONE_PLACE),
-    "hard_hit_rate": ("Hard-hit %", ONE_PLACE),
+    "average_exit_velocity": ("EV (mph)", ONE_PLACE),
+    "hard_hit_rate": ("Hard-hit %", PERCENT),
     "games": ("G", None),
     "games_started": ("GS", None),
     "at_bats": ("AB", None),
@@ -424,32 +505,55 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "walks_allowed": ("BB", None),
     "pitches": ("Pitches", None),
     "balls_in_play": ("Balls in play", None),
-    "measured_balls_in_play": ("Measured", None),
     "hard_hit_balls": ("Hard hit", None),
-    "season": ("Season", WHOLE),
 }
-ORDER = {name: place for place, name in enumerate(COLUMNS)}
-# Kept in the rows but never shown: IDs, inputs to a formula, flags the status column says,
-# and what the caption says (source, qualifying minimums).
-HIDDEN = {
-    "player_id",
-    "team_id",
-    "stat",
-    "value",
-    "role",
-    "outs_pitched",
-    "expected_woba_denominator",
-    "is_division_leader",
-    "wild_card_rank",
-    "holds_wild_card",
-    "tied",
-    "last_10_wins",
-    "last_10_losses",
-    "qualifying_plate_appearances",
-    "qualifying_outs",
-    "counts_source",
-    "source",
-}
+# A stat picker's longer name, where the header is ambiguous out of its table.
+PICKER_LABELS = {"fwar": "fWAR (total)", "pitcher_strikeouts": "SO (strikeouts)"}
+# One side's own fWAR is just "fWAR" inside that side's table.
+SIDE_HEADERS = {"batting_fwar": "fWAR", "pitching_fwar": "fWAR"}
+
+NAMES = ("rank", "status", "player_name", "team_name", "teams")
+STATCAST = (
+    "xwoba", "average_exit_velocity", "hard_hit_rate", "hard_hit_balls", "balls_in_play", "pitches"
+)  # fmt: skip
+# The columns each table shows, in order. Leaderboards lead with the ranked stat and a short
+# set of key stats, with the sample size (PA or IP) where the qualifier needs it. Team and
+# player lines read like a box score: counts first, then rates.
+LAYOUTS: dict[tuple[str, str, str], tuple[str, ...]] = {
+    ("leaders", "Batting", "Standard"): (
+        "plate_appearances", "batting_average", "on_base_percentage", "slugging_percentage",
+        "on_base_plus_slugging", "home_runs", "runs_batted_in", "stolen_bases",
+    ),
+    ("lines", "Batting", "Standard"): (
+        "games", "plate_appearances", "at_bats", "runs", "hits", "doubles", "triples",
+        "home_runs", "runs_batted_in", "stolen_bases", "caught_stealing", "walks", "strikeouts",
+        "batting_average", "on_base_percentage", "slugging_percentage", "on_base_plus_slugging",
+    ),
+    ("leaders", "Pitching", "Standard"): (
+        "innings_pitched", "earned_run_average", "whip", "pitcher_strikeouts", "wins", "losses",
+        "saves", "games", "games_started",
+    ),
+    ("lines", "Pitching", "Standard"): (
+        "wins", "losses", "earned_run_average", "games", "games_started", "saves",
+        "innings_pitched", "hits_allowed", "runs_allowed", "earned_runs", "home_runs_allowed",
+        "walks_allowed", "pitcher_strikeouts", "whip",
+    ),
+    ("leaders", "Batting", "Advanced"): ("batting_fwar", "wrc_plus", "woba", "plate_appearances"),
+    ("lines", "Batting", "Advanced"): ("batting_fwar", "wrc_plus", "woba"),
+    ("leaders", "Pitching", "Advanced"): (
+        "pitching_fwar", "fip", "earned_run_average", "innings_pitched"
+    ),
+    ("lines", "Pitching", "Advanced"): ("pitching_fwar", "fip", "earned_run_average"),
+    ("leaders", "Batting", "Statcast"): (*STATCAST, "plate_appearances"),
+    ("lines", "Batting", "Statcast"): STATCAST,
+    ("leaders", "Pitching", "Statcast"): (*STATCAST, "innings_pitched"),
+    ("lines", "Pitching", "Statcast"): STATCAST,
+}  # fmt: skip
+STANDINGS_LAYOUT = (
+    "league", "division", "wins", "losses", "winning_percentage", "games_behind",
+    "wild_card_games_behind", "runs", "runs_allowed", "run_differential", "last_10", "streak",
+)  # fmt: skip
+LOWER_IS_BETTER = {"earned_run_average", "whip", "fip"}
 SOURCE_NAMES = {
     "lahman": "Lahman",
     "retrosheet": "Retrosheet",
@@ -471,36 +575,46 @@ class Column:
 
 
 def stat_label(stat: str) -> str:
-    """A stat's short name for a picker, such as "OPS" for on_base_plus_slugging."""
-    return COLUMNS.get(stat, (stat, None))[0]
+    """A stat's name for a picker, such as "OPS" for on_base_plus_slugging."""
+    return PICKER_LABELS.get(stat) or COLUMNS.get(stat, (stat, None))[0]
+
+
+def lower_is_better(stat: str, role: str | None = None) -> bool:
+    """ERA, WHIP and FIP rank lowest first, and so do Statcast stats a pitcher allowed."""
+    return stat in LOWER_IS_BETTER or (stat in metrics.SAVANT_LEADER_STATS and role == "pitcher")
 
 
 def columns(
-    rows: Rows, stat: str | None = None, hide: tuple[str, ...] = (), only: tuple[str, ...] = ()
+    rows: Rows,
+    layout: tuple[str, ...],
+    stat: str | None = None,
+    hide: tuple[str, ...] = (),
+    *,
+    side_headers: bool = False,
 ) -> list[Column]:
-    """The columns to show: key stats first, nothing empty in every row, nothing hidden.
+    """The columns to show: names, then the ranked stat, then the layout's columns in order.
 
-    A leaderboard (`stat` given) puts its stat right after the names. `only` keeps just those
-    stat columns plus the names (for one side of a FanGraphs line).
+    A column is left out when it's hidden or empty in every row. The ranked stat's header
+    says which way it's ranked: ▼ highest first, ▲ lowest first. With `side_headers`, a
+    side's own fWAR column is headed just "fWAR".
     """
     if not rows:
         return []
-    names = [name for name in rows[0] if name not in HIDDEN and name not in hide]
-    if only:
-        keep = {"rank", "player_name", "teams", "season", *only}
-        names = [name for name in names if name in keep]
-    names = [name for name in names if any(row.get(name) is not None for row in rows)]
-
-    def place(name: str) -> tuple[int, int]:
-        if name == stat:
-            return (ORDER["teams"], 1)  # right after the names
-        return (ORDER.get(name, len(ORDER)), 0)
-
-    names.sort(key=place)
-    return [
-        Column(name, *COLUMNS.get(name, (name.replace("_", " ").capitalize(), None)))
-        for name in names
+    wanted = [*NAMES, *([stat] if stat else []), *(name for name in layout if name != stat)]
+    names = [
+        name
+        for name in dict.fromkeys(wanted)
+        if name not in hide and any(row.get(name) is not None for row in rows)
     ]
+    shown = []
+    for name in names:
+        header, number_format = COLUMNS.get(name, (name.replace("_", " ").capitalize(), None))
+        if side_headers:
+            header = SIDE_HEADERS.get(name, header)
+        if name == stat:
+            header += " ▲" if lower_is_better(stat, _same(rows, "role")) else " ▼"
+        shown.append(Column(name, header, number_format))
+    return shown
 
 
 def format_value(value: Any, number_format: str | None) -> Any:
@@ -540,6 +654,21 @@ def add_standings_columns(rows: Rows) -> Rows:
         last_10 = f"{row['last_10_wins'] or 0}-{row['last_10_losses'] or 0}"
         shown.append({"status": status, **row, "last_10": last_10})
     return shown
+
+
+def tie_notes(rows: Rows) -> list[str]:
+    """A sentence for each division whose lead is tied, since only one co-leader wins it."""
+    leaders: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        if row.get("is_division_leader") and row.get("tied"):
+            division = (row["league"], row["division"])
+            leaders.setdefault(division, []).append(row["team_name"] or row["team_id"])
+    return [
+        f"{' and '.join(teams)} are tied for the {league} {division} lead: one wins the "
+        "division and the other takes a wild-card spot."
+        for (league, division), teams in leaders.items()
+        if len(teams) > 1
+    ]
 
 
 def describe_leaders(side: str, category: str, stat: str, league: str, period: Period) -> str:

@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import streamlit as st
 from streamlit import file_util
 from streamlit.testing.v1 import AppTest
 from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
@@ -399,3 +400,35 @@ def test_the_server_reloads_saber_modules_that_change(db_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", pythonpath)  # what the server sees
     for module in (metrics, views, cli):
         assert file_util.file_in_pythonpath(module.__file__), module.__name__
+
+
+def test_the_code_version_moves_when_a_file_changes(tmp_path):
+    (tmp_path / "metrics.py").write_text("")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "views.py").write_text("")
+    before = views.code_version(tmp_path)
+    os.utime(tmp_path / "app" / "views.py", (before + 60, before + 60))
+    assert views.code_version(tmp_path) == before + 60
+    assert views.code_version(tmp_path / "empty") == 0.0
+
+
+def test_cached_results_are_dropped_when_the_code_changes(db_path, monkeypatch):
+    # Regression: the cache was keyed on the database alone, so after saber.metrics changed
+    # the page kept showing rows the old code made.
+    st.cache_data.clear()
+    seen = []
+    real_seasons = views.seasons
+
+    def seasons(con):
+        seen.append(1)
+        return real_seasons(con)
+
+    monkeypatch.setattr(views, "seasons", seasons)
+    monkeypatch.setattr(views, "code_version", lambda: 1.0)
+    app = page()
+    app.run()
+    assert len(seen) == 1  # the second run used the cache
+    monkeypatch.setattr(views, "code_version", lambda: 2.0)
+    app.run()
+    assert len(seen) == 2
+    assert not app.exception

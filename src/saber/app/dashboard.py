@@ -26,15 +26,18 @@ def db_version() -> float:
 
 
 @st.cache_data(show_spinner=False)
-def _run(view: str, version: float, **kwargs: Any) -> Any:
+def _run(view: str, versions: tuple[float, float], **kwargs: Any) -> Any:
     with views.connect_read_only(DB_PATH) as con:
         return getattr(views, view)(con, **kwargs)
 
 
 def run(view: str, **kwargs: Any) -> Any:
-    """Call a saber.app.views function on a short read-only connection; stop the page on errors."""
+    """Call a saber.app.views function on a short read-only connection; stop the page on errors.
+
+    Results are cached until the database or the saber code changes.
+    """
     try:
-        return _run(view, db_version(), **kwargs)
+        return _run(view, (db_version(), views.code_version()), **kwargs)
     except FileNotFoundError as exc:
         st.error(str(exc))
     except duckdb.IOException as exc:

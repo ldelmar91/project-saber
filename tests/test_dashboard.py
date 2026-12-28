@@ -1,14 +1,18 @@
 """Tests for the dashboard: which metric each view calls, how rows are shown, and the page."""
 
+import os
+import sys
+import types
 from datetime import date
 from pathlib import Path
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
 
 from saber import metrics
-from saber.app import views
+from saber.app import reload, views
 from saber.app.views import Period
 from saber.db import connect, create_raw_tables
 from saber.transform import run_transforms
@@ -47,7 +51,6 @@ def test_each_period_choice_makes_its_period_and_describes_itself():
         "2025 season through Sep 1",
         "May 1 to May 31, 2025",
     ]
-    assert views.clamp(date(2024, 9, 1), FIRST, LAST) == FIRST
 
 
 # ---- Which metric each view calls ---------------------------------------------------------
@@ -103,8 +106,9 @@ def test_advanced_leaders_are_mlb_wide_and_season_only(calls):
 def test_stats_are_grouped_by_side_and_type_with_hr_and_era_first():
     assert views.LEADER_STATS["Batting", "Standard"][0] == "home_runs"
     assert views.LEADER_STATS["Pitching", "Standard"][0] == "earned_run_average"
-    assert views.LEADER_STATS["Batting", "Advanced"] == ("batting_fwar", "woba", "wrc_plus")
-    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fip")
+    # Total fWAR leads Batting, since "who leads in WAR" means total; Pitching leads with its own.
+    assert views.LEADER_STATS["Batting", "Advanced"] == ("fwar", "batting_fwar", "wrc_plus", "woba")
+    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fwar", "fip")
     every_stat = set(metrics.BATTING_LEADER_STATS) | set(metrics.PITCHING_LEADER_STATS)
     assert every_stat <= {s for stats in views.LEADER_STATS.values() for s in stats}
 
@@ -154,11 +158,28 @@ LINES = {
 
 
 def test_players_are_told_apart_by_id_not_name():
+    same_teams = {("Batting", "Standard"): [SMITH_1, SMITH_2 | {"teams": "Alphas"}]}
+    assert views.players(same_teams) == [
+        ("smitj001", "John Smith (Alphas) [smitj001]"),
+        ("smitj002", "John Smith (Alphas) [smitj002]"),
+    ]
+
+
+def test_player_labels_show_ids_only_when_name_and_teams_match():
+    # Regression: shared names showed an ID like "[garcl007]" even when their teams differed.
     assert views.players(LINES) == [
         ("adama001", "Ann Adams (Alphas, Betas)"),
-        ("smitj001", "John Smith (Alphas) [smitj001]"),
-        ("smitj002", "John Smith (Betas) [smitj002]"),
+        ("smitj001", "John Smith (Alphas)"),
+        ("smitj002", "John Smith (Betas)"),
     ]
+
+
+def test_accented_names_can_be_found_without_accents():
+    # Regression: typing "pena" didn't find Peña.
+    lines = {("Batting", "Standard"): [{"player_id": "penaj001", "player_name": "Jeremy Peña",
+                                        "teams": "Astros"}]}  # fmt: skip
+    assert views.players(lines) == [("penaj001", "Jeremy Peña (Astros) · Jeremy Pena")]
+    assert views.unaccented("Ramírez Suárez") == "Ramirez Suarez"
 
 
 def test_a_players_lines_keep_only_the_sides_he_played():
@@ -198,47 +219,75 @@ def test_a_team_lists_everyone_who_appeared_for_it_busiest_first():
 # ---- Display ------------------------------------------------------------------------------
 
 
-def test_columns_put_key_stats_first_and_hide_ids_sources_and_empty_columns():
+def test_lines_read_like_a_box_score_and_leave_out_empty_columns():
     row = {
         "player_id": "x", "player_name": "Ann", "teams": "Alphas", "games": 150, "runs": 90,
-        "home_runs": 30, "batting_average": 0.3, "fip": None, "new_thing": 1,
-        "source": "lahman", "qualifying_plate_appearances": 502,
+        "home_runs": 30, "batting_average": 0.3, "doubles": None, "source": "lahman",
+        "qualifying_plate_appearances": 502,
     }  # fmt: skip
-    shown = [c.name for c in views.columns([row])]
-    assert shown == [
-        "player_name", "teams", "batting_average", "home_runs", "games", "runs", "new_thing"
-    ]  # fmt: skip
-    assert [c.name for c in views.columns([row], hide=("teams",), only=("home_runs",))] == [
+    layout = views.LAYOUTS["lines", "Batting", "Standard"]
+    shown = [c.name for c in views.columns([row], layout)]
+    assert shown == ["player_name", "teams", "games", "runs", "home_runs", "batting_average"]
+    assert [c.name for c in views.columns([row], layout, hide=("teams",))][:2] == [
         "player_name",
-        "home_runs",
+        "games",
     ]
-    assert views.columns([]) == []
+    assert views.columns([], layout) == []
 
 
-def test_pitching_lines_lead_with_innings_and_era_and_standings_with_the_record():
+def test_statcast_counts_sit_beside_their_rates_and_pa_only_on_leaderboards():
+    leaders = views.LAYOUTS["leaders", "Batting", "Statcast"]
+    lines = views.LAYOUTS["lines", "Batting", "Statcast"]
+    assert leaders.index("hard_hit_balls") == leaders.index("hard_hit_rate") + 1
+    assert leaders[-1] == "plate_appearances" and "plate_appearances" not in lines
+    assert "plate_appearances" not in views.LAYOUTS["lines", "Batting", "Advanced"]
+    assert views.LAYOUTS["leaders", "Pitching", "Statcast"][-1] == "innings_pitched"
+
+
+def test_every_column_a_metric_returns_for_a_table_has_a_header():
+    for layout in [*views.LAYOUTS.values(), views.STANDINGS_LAYOUT]:
+        assert all(name in views.COLUMNS for name in layout)
+
+
+def test_pitching_lines_lead_with_the_record_and_standings_with_wins():
     pitching = {"wins": 10, "losses": 3, "innings_pitched": "187.2", "earned_run_average": 1.97}
-    assert [c.name for c in views.columns([pitching])][:2] == [
-        "innings_pitched",
-        "earned_run_average",
-    ]
+    layout = views.LAYOUTS["lines", "Pitching", "Standard"]
+    assert [c.name for c in views.columns([pitching], layout)] == [
+        "wins", "losses", "earned_run_average", "innings_pitched"
+    ]  # fmt: skip
     standings = {"team_name": "A", "streak": "W2", "wins": 9, "losses": 3, "games_behind": 0.0}
-    assert [c.name for c in views.columns([standings])] == [
+    assert [c.name for c in views.columns([standings], views.STANDINGS_LAYOUT)] == [
         "team_name", "wins", "losses", "games_behind", "streak"
     ]  # fmt: skip
 
 
-def test_a_leaderboard_puts_its_stat_right_after_the_names():
-    row = {"rank": 1, "player_name": "Cal", "teams": "M", "stat": "runs", "value": 9.0, "runs": 9}
-    row |= {"plate_appearances": 700, "home_runs": 60}
-    shown = views.columns([row], "runs")
+def test_a_leaderboard_puts_its_stat_right_after_the_names_and_marks_its_direction():
+    row = {"rank": 1, "player_name": "Cal", "teams": "M", "stat": "runs_batted_in", "value": 9}
+    row |= {"plate_appearances": 700, "home_runs": 60, "runs_batted_in": 9}
+    layout = views.LAYOUTS["leaders", "Batting", "Standard"]
+    shown = views.columns([row], layout, "runs_batted_in")
     assert [(c.name, c.header) for c in shown] == [
         ("rank", "Rank"),
         ("player_name", "Player"),
         ("teams", "Teams"),
-        ("runs", "R"),
+        ("runs_batted_in", "RBI ▼"),
         ("plate_appearances", "PA"),
         ("home_runs", "HR"),
     ]
+    era = {"rank": 1, "player_name": "Pat", "earned_run_average": 2.0}
+    pitching = views.LAYOUTS["leaders", "Pitching", "Standard"]
+    assert views.columns([era], pitching, "earned_run_average")[2].header == "ERA ▲"
+    allowed = {"rank": 1, "player_name": "Pat", "role": "pitcher", "xwoba": 0.25}
+    statcast = views.LAYOUTS["leaders", "Pitching", "Statcast"]
+    assert views.columns([allowed], statcast, "xwoba")[2].header == "xwOBA ▲"
+
+
+def test_a_sides_own_fwar_is_headed_fwar_in_its_table():
+    row = {"player_name": "Ann", "batting_fwar": 3.0, "wrc_plus": 140}
+    layout = views.LAYOUTS["lines", "Batting", "Advanced"]
+    assert [c.header for c in views.columns([row], layout, side_headers=True)] == [
+        "Player", "fWAR", "wRC+"
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -253,10 +302,53 @@ def test_a_leaderboard_puts_its_stat_right_after_the_names():
         (2.0, views.PLUS_GAMES, "2.0"),
         (None, views.THREE_PLACES, None),
         (60, None, 60),
+        (58.2, views.PERCENT, 58.2),  # Streamlit draws it as "58.2%"
     ],
 )
 def test_values_use_baseball_formats(value, number_format, shown):
     assert views.format_value(value, number_format) == shown
+
+
+def test_a_traded_players_card_shows_each_team_then_a_total():
+    lines = {("Batting", "Standard"): [ADAMS | {"plate_appearances": 400, "source": "lahman"}]}
+    team_lines = LINES
+    rows = views.card_rows(lines, team_lines, "adama001", "Batting", "Standard")
+    assert [(r["teams"], r["plate_appearances"]) for r in rows] == [
+        ("Alphas, Betas", 300), ("Alphas, Betas", 100), ("Total", 400)
+    ]  # fmt: skip
+    one_team = {("Batting", "Standard"): [SMITH_1 | {"plate_appearances": 600}]}
+    assert (
+        views.card_rows(one_team, team_lines, "smitj001", "Batting", "Standard")
+        == (one_team["Batting", "Standard"])
+    )
+
+
+def test_card_tiles_show_the_headline_numbers_the_period_has_and_their_sources():
+    mine = {
+        ("Batting", "Standard"): [{"on_base_plus_slugging": 1.014, "source": "lahman"}],
+        ("Batting", "Advanced"): [{"fwar": 9.4, "wrc_plus": 172, "source": "fangraphs"}],
+    }
+    tiles = views.card_tiles(mine, "Batting")
+    assert tiles == [
+        ("fWAR", "9.4", "FanGraphs"), ("wRC+", "172", "FanGraphs"), ("OPS", "1.014", "Lahman")
+    ]  # fmt: skip
+    # Regression: the card's fWAR numbers had no source.
+    assert views.tiles_caption(tiles) == "Source: fWAR and wRC+ from FanGraphs; OPS from Lahman."
+
+
+def test_a_tied_division_lead_is_explained():
+    rows = [
+        {"league": "AL", "division": "East", "team_name": "Yankees", "is_division_leader": True,
+         "tied": True},
+        {"league": "AL", "division": "East", "team_name": "Blue Jays",
+         "is_division_leader": True, "tied": True},
+        {"league": "AL", "division": "West", "team_name": "Mariners", "is_division_leader": True,
+         "tied": False},
+    ]  # fmt: skip
+    assert views.tie_notes(rows) == [
+        "Yankees and Blue Jays are tied for the AL East lead: one wins the division and the "
+        "other takes a wild-card spot."
+    ]
 
 
 def test_standings_rows_get_a_status_and_a_last_10_column():
@@ -281,15 +373,53 @@ def test_standings_rows_get_a_status_and_a_last_10_column():
 
 def test_the_caption_names_every_source_and_who_qualified():
     rows = [
-        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
-        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
-    ]
+        {"stat": "xwoba", "role": "pitcher", "source": "savant", "counts_source": "lahman",
+         "qualifying_plate_appearances": None, "qualifying_outs": 486},
+    ] * 2  # fmt: skip
     assert views.caption(rows) == (
-        "Source: Statcast, via Baseball Savant; PA and outs from Lahman. "
-        "Qualified: 486 outs or more"
+        "Source: Statcast, via Baseball Savant; innings from Lahman. Qualified: 162 IP or more."
     )
-    by_dates = [{"source": "retrosheet", "qualifying_plate_appearances": n} for n in (90, 93)]
-    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game"
+    by_dates = [
+        {"stat": "batting_average", "source": "retrosheet", "qualifying_plate_appearances": n}
+        for n in (90, 93)
+    ]
+    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game."
+
+
+@pytest.mark.parametrize(
+    ("stat", "role", "shown"),
+    [
+        ("home_runs", None, "Source: Lahman."),  # counting stats have no minimum
+        ("pitcher_strikeouts", None, "Source: Lahman."),
+        ("on_base_plus_slugging", None, "Source: Lahman. Qualified: 502 PA or more."),
+        ("earned_run_average", None, "Source: Lahman. Qualified: 162 IP or more."),
+        ("xwoba", "batter", "Source: Lahman. Qualified: 502 PA or more."),
+    ],
+)
+def test_only_rate_stats_show_their_own_minimum(stat, role, shown):
+    # Regression: HR said "Qualified: 502 PA" and pitching fWAR showed both minimums.
+    row = {"stat": stat, "role": role, "source": "lahman"}
+    row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
+    assert views.caption([row]) == shown
+
+
+def test_advanced_captions_name_only_the_minimum_that_applies():
+    row = {"source": "fangraphs", "counts_source": "lahman"}
+    row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
+    assert views.caption([row | {"stat": "pitching_fwar"}]) == (
+        "Source: FanGraphs; PA and innings from Lahman."
+    )
+    assert views.caption([row | {"stat": "fip"}]) == (
+        "Source: FanGraphs; innings from Lahman. Qualified: 162 IP or more."
+    )
+    assert views.innings(163) == "54.1"
+
+
+def test_caption_sentences_each_end_with_a_period():
+    # Regression: "Source: Retrosheet Ties are shown..." had no period between sentences.
+    assert views.join_caption("Source: Retrosheet.", "Ties are shown as ties", "") == (
+        "Source: Retrosheet. Ties are shown as ties."
+    )
 
 
 # ---- The page -----------------------------------------------------------------------------
@@ -335,6 +465,25 @@ def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     assert any("Batter ·" in caption.value for caption in app.caption)
 
 
+def test_a_player_card_stacks_its_tables(db_path):
+    app = page()
+    app.selectbox(key="player").select("batta001").run()
+    headings = [text.value for text in app.markdown]
+    assert [h for h in headings if h in {"**Standard**", "**Advanced**", "**Statcast**"}] == [
+        "**Standard**", "**Advanced**", "**Statcast**"
+    ]  # fmt: skip
+    assert not app.exception
+
+
+def test_a_date_range_has_no_division_or_wild_card_labels(db_path):
+    app = page()
+    assert any("wild-card race" in text.value for text in app.markdown)
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()
+    assert not any("wild-card race" in text.value for text in app.markdown)
+    assert not app.exception
+
+
 def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
     app = page()
     app.radio(key="period_kind").set_value("Season as of").run()
@@ -363,6 +512,64 @@ def test_changing_the_period_keeps_the_leaderboard_choices(db_path):
     assert any("AL pitchers, ERA, May 1 to Sep 28, 2025" in t.value for t in app.markdown)
 
 
+def test_dates_survive_switching_to_another_period_and_back(db_path):
+    # Regression: a hidden date control lost its value, so the slider and boxes went back to
+    # the whole season while the heading and the data still used the picked dates.
+    app = page()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.slider(key="as_of_slider").set_value(date(2025, 7, 31)).run()
+    app.radio(key="period_kind").set_value("Whole season").run()
+    app.radio(key="period_kind").set_value("Date range").run()
+    assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 5, 2))
+    assert app.date_input(key="start_box").value == date(2025, 5, 1)
+    assert any("May 1 to May 2, 2025" in text.value for text in app.markdown)
+    app.radio(key="period_kind").set_value("Season as of").run()
+    assert app.slider(key="as_of_slider").value == date(2025, 7, 31)
+    assert app.date_input(key="as_of_box").value == date(2025, 7, 31)
+    assert not app.exception
+
+
+def test_choices_survive_while_their_control_is_hidden(db_path):
+    # Regression: picking Advanced hid the League box, which reset it to MLB.
+    app = page()
+    app.selectbox(key="leaders_league").select("NL").run()
+    app.radio(key="leaders_category").set_value("Advanced").run()
+    app.radio(key="leaders_category").set_value("Standard").run()
+    assert app.selectbox(key="leaders_league").value == "NL"
+    # A period with no games hides the team picker; coming back reset the team and the type.
+    app.selectbox(key="team").select("BBB").run()
+    app.radio(key="team_category").set_value("Advanced").run()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    assert any("No team played" in info.value for info in app.info)
+    app.radio(key="period_kind").set_value("Whole season").run()
+    assert app.selectbox(key="team").value == "BBB"
+    assert app.radio(key="team_category").value == "Advanced"
+    assert not app.exception
+
+
+def test_standings_say_when_no_games_were_played(db_path):
+    # Regression: Division and League standings were blank for a period with no games.
+    app = page()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
+    assert sum("No games were played" in info.value for info in app.info) == 3
+
+
+def test_the_top_box_offers_only_valid_sizes(db_path):
+    # Regression: typing 500 left the box red at 500 while the table kept showing 10.
+    app = page()
+    top = app.selectbox(key="leaders_top")
+    assert (top.value, tuple(top.options)) == (10, ("5", "10", "25", "50", "100"))
+    top.select(25).run()
+    assert not app.exception
+
+
 def test_advanced_stats_say_they_are_season_only(db_path):
     app = page()
     app.radio(key="period_kind").set_value("Season as of").run()
@@ -373,3 +580,94 @@ def test_advanced_stats_say_they_are_season_only(db_path):
 def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
     monkeypatch.setenv("SABER_DB_PATH", str(tmp_path / "missing.duckdb"))
     assert "saber load" in page().error[0].value
+
+
+# ---- Code changes reach a running server ----------------------------------------------------
+
+
+@pytest.fixture
+def saber_modules():
+    """Put sys.modules' saber entries back as they were after the test, and keep them loaded."""
+    before = {name: m for name, m in sys.modules.items() if name.split(".")[0] == "saber"}
+    for module in before.values():  # loaded long ago: never stale during these tests
+        setattr(module, reload.STAMP, float("inf"))
+    yield before
+    for name in [name for name in sys.modules if name.split(".")[0] == "saber"]:
+        del sys.modules[name]
+    sys.modules.update(before)
+    for module in before.values():
+        delattr(module, reload.STAMP)
+
+
+def test_a_running_server_drops_saber_modules_older_than_their_files(db_path, saber_modules):
+    # Regression: Streamlit kept a saber.metrics loaded before PR #33 while it reloaded
+    # views.py, and the new views called the old metrics: "standings() got an unexpected
+    # keyword argument 'group_by'".
+    stale = types.ModuleType("saber.metrics")
+    stale.__dict__.update(metrics.__dict__)
+    stale.standings = lambda con, start_date, end_date: []  # the signature before PR #33
+    setattr(stale, reload.STAMP, 0.0)  # loaded before the files last changed
+    sys.modules["saber.metrics"] = stale
+    sys.modules["saber"].metrics = stale
+    for name in ("saber.app", "saber.app.views"):  # what Streamlit reloads on its own
+        del sys.modules[name]
+    app = page()
+    assert not app.exception
+    assert sys.modules["saber.metrics"] is not stale
+    assert any("AL East" in text.value for text in app.markdown)
+
+
+def test_modules_are_dropped_only_when_a_file_is_newer(tmp_path, monkeypatch):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("")
+    for name in ("fakepkg", "fakepkg.a", "fakepkgx"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    version = reload.forget_changed_modules("fakepkg", tmp_path, ())
+    assert version == reload.code_version(tmp_path) > 0
+    reload.stamp_modules(version, "fakepkg")
+    assert getattr(sys.modules["fakepkg.a"], reload.STAMP) == version
+    assert not hasattr(sys.modules["fakepkgx"], reload.STAMP)  # another package
+
+    assert reload.forget_changed_modules("fakepkg", tmp_path, ()) == version
+    assert "fakepkg.a" in sys.modules  # nothing changed, nothing dropped
+
+    os.utime(tmp_path / "pkg" / "a.py", (version + 60, version + 60))
+    assert reload.forget_changed_modules("fakepkg", tmp_path, ()) == version + 60
+    assert "fakepkg" not in sys.modules and "fakepkg.a" not in sys.modules
+    assert "fakepkgx" in sys.modules
+    assert reload.code_version(tmp_path / "empty") == 0.0
+
+
+def test_a_change_to_the_metric_sql_counts_as_a_code_change(tmp_path):
+    # Regression: only .py files were watched, so an edited metric query kept old cached rows.
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("")
+    (tmp_path / "sql").mkdir()
+    (tmp_path / "sql" / "01_x.sql").write_text("select 1")
+    before = reload.code_version(tmp_path / "pkg", ((tmp_path / "sql", "*.sql"),))
+    os.utime(tmp_path / "sql" / "01_x.sql", (before + 60, before + 60))
+    assert reload.code_version(tmp_path / "pkg", ((tmp_path / "sql", "*.sql"),)) == before + 60
+    assert reload.code_version(tmp_path / "pkg") < before + 60
+    assert (reload.REPO_DIR / "sql" / "metrics", "*.sql") in reload.WATCHED
+
+
+def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules, monkeypatch):
+    # Regression: the cache was keyed on the database alone, so after the saber code changed
+    # the page kept showing rows the old code made.
+    st.cache_data.clear()
+    seen = []
+    real_seasons = views.seasons
+
+    def seasons(con):
+        seen.append(1)
+        return real_seasons(con)
+
+    monkeypatch.setattr(views, "seasons", seasons)
+    monkeypatch.setattr(reload, "code_version", lambda folder=None, watched=(): 1.0)
+    app = page()
+    app.run()
+    assert len(seen) == 1  # the second run used the cache
+    monkeypatch.setattr(reload, "code_version", lambda folder=None, watched=(): 2.0)
+    app.run()
+    assert len(seen) == 2
+    assert not app.exception

@@ -1,6 +1,6 @@
 """Tests for the Tier 1 metrics in sql/metrics/, using tiny hand-made analytics rows."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -683,7 +683,7 @@ def test_savant_pitcher_leaders_rank_lowest_allowed_first(con):
         ("Quinn Pitcher", 0.3),
         ("Pat Pitcher", 0.5),
     ]
-    assert rows[0]["qualifying_outs"] == 486
+    assert (rows[0]["qualifying_outs"], rows[0]["innings_pitched"]) == (486, "162.0")
     assert metrics.savant_leaders(con, 2025, "xwoba", role="pitcher", league="AL") == []
 
 
@@ -730,3 +730,164 @@ def test_savant_metrics_refuse_an_unknown_role(con):
         metrics.savant_leaders(con, 2025, "xwoba", role="catcher")
     with pytest.raises(ValueError, match="unknown role"):
         metrics.savant_season_lines(con, 2025, 2025, role="fielder")
+
+
+def record(con, team, wins, losses, *, opponent="NNN", start=date(2025, 5, 1)):
+    """Give a team a record in home games against one opponent, a game a day."""
+    for n in range(wins + losses):
+        day = start + timedelta(days=n)
+        add_game(con, f"{team}{day:%Y%m%d}0", day, team, opponent, home_won=n < wins)
+
+
+def add_league(con, records):
+    """AL teams {team_id: (division, wins, losses)}, all playing an NL team."""
+    add_team(con, 2025, "NNN", "Nobodies", league="NL")
+    for team, (division, wins, losses) in records.items():
+        add_team(con, 2025, team, team, division=division)
+        record(con, team, wins, losses)
+    return metrics.standings(con, date(2025, 5, 1), date(2025, 9, 28), group_by="league")
+
+
+def test_standings_measure_games_behind_from_the_group_leader(con):
+    rows = add_league(con, {"EA1": ("East", 10, 2), "EA2": ("East", 9, 3), "WE1": ("West", 8, 4)})
+    by_team = {row["team_id"]: row["games_behind"] for row in rows}
+    assert (by_team["EA1"], by_team["EA2"], by_team["WE1"]) == (0, 1, 2)
+    division = metrics.standings(con, date(2025, 5, 1), date(2025, 9, 28))
+    assert one(division, team_id="WE1")["games_behind"] == 0
+    mlb = metrics.standings(con, date(2025, 5, 1), date(2025, 9, 28), group_by="mlb")
+    assert [row["team_id"] for row in mlb][:2] == ["EA1", "EA2"]
+    assert one(mlb, team_id="NNN")["games_behind"] == ((10 - 2) - (9 - 27)) / 2
+
+
+def test_the_top_three_non_leaders_hold_wild_cards(con):
+    rows = add_league(
+        con,
+        {
+            "EA1": ("East", 10, 2),
+            "EA2": ("East", 9, 3),
+            "EA3": ("East", 5, 7),
+            "WE1": ("West", 8, 4),
+            "WE2": ("West", 7, 5),
+            "WE3": ("West", 6, 6),
+        },
+    )
+    al = {row["team_id"]: row for row in rows if row["league"] == "AL"}
+    assert [t for t, row in al.items() if row["is_division_leader"]] == ["EA1", "WE1"]
+    race = {
+        t: (row["wild_card_rank"], row["holds_wild_card"], row["wild_card_games_behind"])
+        for t, row in al.items()
+        if not row["is_division_leader"]
+    }
+    assert race == {
+        "EA2": (1, True, -4),
+        "WE2": (2, True, -2),
+        "WE3": (3, True, -1),
+        "EA3": (4, False, 1),
+    }
+    assert al["EA1"]["wild_card_games_behind"] is None
+    assert not any(row["tied"] for row in al.values())
+
+
+def test_a_tied_division_lead_takes_a_wild_card_spot_and_ties_stay_ties(con):
+    rows = add_league(
+        con,
+        {
+            "EA1": ("East", 8, 4),
+            "EA2": ("East", 8, 4),  # tied for the East: one of them is really a wild card
+            "EA3": ("East", 6, 6),
+            "WE1": ("West", 9, 3),
+            "WE2": ("West", 7, 5),
+            "WE3": ("West", 6, 6),
+            "WE4": ("West", 2, 10),
+        },
+    )
+    al = {row["team_id"]: row for row in rows if row["league"] == "AL"}
+    assert al["EA1"]["tied"] and al["EA2"]["tied"] and not al["WE1"]["tied"]
+    race = {
+        t: (row["holds_wild_card"], row["wild_card_games_behind"], row["tied"])
+        for t, row in al.items()
+        if not row["is_division_leader"]
+    }
+    # Two spots left; EA3 and WE3 tie for the second, so both hold one and both are marked tied.
+    assert race == {
+        "WE2": (True, -5, False),
+        "EA3": (True, -4, True),
+        "WE3": (True, -4, True),
+        "WE4": (False, 4, False),
+    }
+
+
+def test_standings_refuse_an_unknown_group(con):
+    with pytest.raises(ValueError, match="unknown standings group"):
+        metrics.standings(con, date(2025, 5, 1), date(2025, 5, 2), group_by="conference")
+
+
+def test_batting_and_pitching_fwar_leaders_rank_one_side_each(con):
+    add_leaders_season(con)
+    advanced(con, "batta001", batting=(4.04, 0.38, 150.0), pitching=(1.98, 3.4))
+    advanced(con, "battb001", batting=(5.5, 0.35, 130.0))
+    advanced(con, "pitcp001", pitching=(2.5, 3.0))
+    build_season_tables(con)
+    batting = metrics.advanced_leaders(con, 2025, "batting_fwar")
+    pitching = metrics.advanced_leaders(con, 2025, "pitching_fwar")
+    assert [(r["player_name"], r["value"]) for r in batting] == [
+        ("Bo Batter", 5.5),
+        ("Ann Batter", 4.0),
+    ]
+    assert [(r["player_name"], r["value"], r["fwar"]) for r in pitching] == [
+        ("Pat Pitcher", 2.5, 2.5),
+        ("Ann Batter", 2.0, 6.0),
+    ]
+
+
+def test_statcast_lines_split_by_team(con):
+    add_leaders_season(con)
+    ball_in_play(con, date(2025, 5, 1), 100.0, 0.6)  # Alphas bat against the Gammas
+    ball_in_play(con, date(2025, 8, 1), 90.0, 0.2, teams=("BBB", "CCC"))  # traded to the Betas
+    whole = metrics.savant_season_lines(con, 2025, 2025)
+    assert [(r["teams"], r["xwoba"], r["team_id"]) for r in whole] == [("Alphas, Betas", 0.4, None)]
+    split = metrics.savant_season_lines(con, 2025, 2025, by_team=True)
+    assert [(r["team_id"], r["teams"], r["xwoba"]) for r in split] == [
+        ("AAA", "Alphas", 0.6),
+        ("BBB", "Betas", 0.2),
+    ]
+    pitchers = metrics.savant_lines_by_dates(
+        con, date(2025, 5, 1), date(2025, 8, 1), role="pitcher", by_team=True
+    )
+    assert [(r["team_id"], r["pitches"]) for r in pitchers] == [("CCC", 2)]
+
+
+def game_pitching(con, game_id, game_date, team_id, player, outs):
+    row = {"season": game_date.year, "game_id": game_id, "team_id": team_id}
+    row |= {"player_id": player, "game_date": game_date, "outs_pitched": outs}
+    insert(con, "fct_pitching_game", row)
+
+
+def appearances(con, player, season, *, batting_games=0, pa=5, pitching_games=0, outs=3):
+    for n in range(max(batting_games, pitching_games)):
+        day = date(season, 4, 1) + timedelta(days=n)
+        game_id = f"AAA{day:%Y%m%d}{player[-1]}"
+        if n < batting_games:
+            game_batting(con, game_id, day, "AAA", player, plate_appearances=pa)
+        if n < pitching_games:
+            game_pitching(con, game_id, day, "AAA", player, outs)
+
+
+def test_player_roles_follow_mlbs_two_way_rule(con):
+    appearances(con, "batta001", 2025, batting_games=20, pitching_games=20)  # 20 G, 60 outs
+    appearances(con, "battb001", 2025, batting_games=30, pitching_games=19)  # 57 outs: short
+    appearances(con, "pitcp001", 2025, batting_games=2, pitching_games=30)  # interleague PA
+    appearances(con, "pitcq001", 2024, batting_games=20, pitching_games=20)  # two-way last year
+    appearances(con, "pitcq001", 2025, pitching_games=3)
+    roles = {r["player_id"]: r["role"] for r in metrics.player_roles(con, 2025)}
+    assert roles == {
+        "batta001": "two_way",
+        "battb001": "batter",
+        "pitcp001": "pitcher",
+        "pitcq001": "two_way",
+    }
+
+
+def test_two_way_needs_games_with_three_plate_appearances(con):
+    appearances(con, "batta001", 2025, batting_games=40, pa=2, pitching_games=20)
+    assert metrics.player_roles(con, 2025)[0]["role"] == "batter"

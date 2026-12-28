@@ -10,7 +10,8 @@
 -- 3 * team_games. Those counts come from the season totals tables (counts_source names which)
 -- and team_games from fct_team_season_totals: the most games any of the player's counted teams
 -- played. A league leaderboard counts only pitches and stats for that league's teams.
--- Ties at the displayed precision share a rank.
+-- Ties at the displayed precision share a rank. Pitcher rows also show innings_pitched, for
+-- display only (487 outs show as 162.1).
 with counting_stints as (
     select b.player_id, b.source, b.plate_appearances as opportunities, tt.games as team_games
     from analytics.fct_batting_season_totals as b
@@ -101,6 +102,11 @@ select
     if($role = 'batter', r.qualifying_opportunities, null) as qualifying_plate_appearances,
     if($role = 'pitcher', r.opportunities, null) as outs_pitched,
     if($role = 'pitcher', r.qualifying_opportunities, null) as qualifying_outs,
+    if(
+        $role = 'pitcher',
+        (r.opportunities // 3)::varchar || '.' || (r.opportunities % 3)::varchar,
+        null
+    ) as innings_pitched,
     r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
     r.xwoba, r.average_exit_velocity, r.hard_hit_rate,
     r.counts_source,

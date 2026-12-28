@@ -2,7 +2,7 @@
 
 The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
 
-Status: **approved** (Dec 27, 2026), including the four decisions listed at the end.
+Status: **approved** (Dec 27, 2026), including the eight decisions listed at the end.
 
 ## General rules
 - **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`$first_season`, `$last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`$start_date`, `$end_date`). FanGraphs and Savant metrics come only from their own tables.
@@ -40,6 +40,16 @@ One row per team, grouped by league and division. Source: Retrosheet's `fct_team
 | Streak | `W3` or `L2`: the run of identical results ending with the team's last game. |
 
 Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders sort correctly. The division leader has the best Pct; with equal Pct, both show `-`. Tiebreakers for playoff seeding are out of scope.
+
+**Standings by group and the wild card (decision 5).** `standings` takes `$group_by`: `division` (the default, as above), `league` or `mlb`. GB is measured from the best record in that group, with the same formula. With `league`, rows also carry the wild-card race, as MLB.com shows it:
+
+| Column | Definition |
+|---|---|
+| Division leader | The team with the best record in its division. Teams tied for the lead are all leaders and are marked tied. One of them would really be a wild card, so each extra co-leader takes one of the three wild-card spots (2025 AL: the Yankees and Blue Jays tied at 94-68, leaving two spots). |
+| WC rank | The other teams in the league, ranked by Pct with `rank()`, so tied teams share a rank. The top three hold a wild card; every team tied for the last spot also holds one, marked tied. |
+| WCGB | For a wild-card team, games ahead of the best team without one, shown `+4.0`. For a team without one, games behind the last wild-card team. Same formula as GB. Division leaders show nothing. |
+
+Ties are shown as ties; MLB's tiebreakers (head-to-head first) are not applied, so a tie at the cutoff can list four wild-card teams.
 
 ## Season lines
 One row per player, or per player and team when split by team. Full seasons read `fct_batting_season_totals` and `fct_pitching_season_totals`, which hold Lahman's or Retrosheet's totals as `analytics.season_sources` says (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
@@ -103,7 +113,12 @@ Shown as FanGraphs shows them, and ranked at that precision: fWAR one place (`9.
 
 Metrics: `advanced_season_line` (one row per season and player: batting, pitching and total fWAR, wOBA, wRC+, FIP) and `advanced_leaders` (`$season`, `$stat`, `$limit`).
 
-## Savant metrics
+**Batting and pitching fWAR leaderboards (decision 6).** `advanced_leaders` also takes `batting_fwar` and `pitching_fwar`, ranked highest first with no qualifier, like `fwar`. Batting leaders use batting fWAR, pitching leaders pitching fWAR, so a two-way player appears on both; his total stays `fwar`, the sum of the two.
+
+**FanGraphs by team.** FanGraphs can't be split by team: a traded player's row covers every team he played for. A list of one team's players shows that full-season row, names all his teams, and says so.
+
+## Statcast metrics (from Baseball Savant)
+Statcast is MLB's tracking system; Baseball Savant is the MLB site that publishes its data, and our files come from there. The dashboard and the agent call these **Statcast** stats and name the source "Statcast, via Baseball Savant". The tables, metric names and `source = 'savant'` stay as they are.
 From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_id`). They work for seasons and date ranges, because every pitch has a date. Checked against Savant's leaderboards for every 2025 player (design doc §5).
 
 | Stat | Formula | Notes |
@@ -120,6 +135,18 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 
 Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savant_line_by_dates` (`$start_date`, `$end_date`, `$role`), `savant_leaders` (`$season`) and `savant_leaders_by_dates` (`$start_date`, `$end_date`), each leaderboard with `$role`, `$stat`, `$league` and `$limit`.
 
+**Statcast lines by team (decision 7).** Both line metrics take `$by_team`, like the batting and pitching lines: one row per player and team, where the team is the batting team for batters and the fielding team for pitchers.
+
+**Volume on pitcher leaderboards.** Statcast pitcher leaderboards also return `innings_pitched` (outs shown as whole innings plus thirds), so a reader can see how far past the qualifier each pitcher is.
+
+## Player roles
+**Decision 8.** Metric `player_roles` (`$season`): one row per player who appeared that season, with `role` = `two_way`, `pitcher` or `batter`. It decides which lines a player's card shows first; it is not a stat.
+
+- **Two-way** follows MLB's two-way player rule: at least 20 innings pitched (60 outs) and at least 20 games with 3 or more plate appearances, in that season or the season before (when it is loaded). In 2025 only Shohei Ohtani qualifies.
+- **Otherwise** a player is a pitcher if he pitched in more games than he had a plate appearance in, and a batter if not. Position players who pitched in a blowout (66 in 2025) are batters; pitchers who batted a few times in interleague games are pitchers.
+- Judged on the whole season, never on a date range, so a player's role doesn't change with the dates picked.
+- Source: the Retrosheet game tables, which count games with 3 or more PA. MLB counts games as a position player or DH; with the universal DH a pitcher rarely bats 3 times, so the two agree.
+
 ## Decisions for the owner
 1. **Source priority for season totals. Approved Dec 27, 2026** (design doc §4). Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. So:
    - **Standings always come from Retrosheet**, for full seasons too. Last 10, streak and "as of" dates need it anyway, and check 1 shows its records match Lahman's for all 30 teams in 2025.
@@ -130,3 +157,7 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 2. **Traded players' qualifying. Approved Dec 27, 2026.** The most games played by any of the player's teams in the period (162 for a full season, as MLB does).
 3. **One qualifier for every rate stat. Approved Dec 27, 2026.** FanGraphs and Savant included, so "qualified" means one thing everywhere.
 4. **FanGraphs leaderboards MLB-wide only. Approved Dec 27, 2026.** FanGraphs combines a traded player's stints and doesn't split its stats by league.
+5. **Standings by division, league and MLB, with the wild card. Approved Dec 27, 2026.** Ties shown as ties, no tiebreakers (owner's choice).
+6. **Batting and pitching fWAR leaderboards. Approved Dec 27, 2026.** Total fWAR stays.
+7. **Statcast naming and lines by team. Approved Dec 27, 2026.**
+8. **Player roles from MLB's two-way rule. Approved Dec 27, 2026.**

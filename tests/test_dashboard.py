@@ -14,7 +14,12 @@ from saber.db import connect, create_raw_tables
 from saber.transform import run_transforms
 
 APP = Path(views.__file__).with_name("dashboard.py")
+FIRST, LAST = date(2025, 3, 18), date(2025, 9, 28)
 START, END = date(2025, 5, 1), date(2025, 5, 31)
+MAY = Period(2025, START, END)
+
+
+# ---- Periods ------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -30,22 +35,35 @@ def test_a_period_refuses_bad_dates(kwargs, message):
         Period(2025, **kwargs)
 
 
-def test_a_period_describes_itself():
-    assert Period(2025).describe() == "2025 season"
-    assert Period(2025, START, END).describe() == "May 1 to May 31, 2025"
+def test_each_period_choice_makes_its_period_and_describes_itself():
+    whole = views.make_period("Whole season", 2025, FIRST, LAST, START, END)
+    as_of = views.make_period("Season as of", 2025, FIRST, LAST, START, date(2025, 9, 1))
+    dates = views.make_period("Date range", 2025, FIRST, LAST, START, END)
+    assert whole == Period(2025)
+    assert (as_of.start_date, as_of.end_date) == (FIRST, date(2025, 9, 1))
+    assert (dates.start_date, dates.end_date) == (START, END)
+    assert [p.describe() for p in (whole, as_of, dates)] == [
+        "2025 season",
+        "2025 season through Sep 1",
+        "May 1 to May 31, 2025",
+    ]
+    assert views.clamp(date(2024, 9, 1), FIRST, LAST) == FIRST
+
+
+# ---- Which metric each view calls ---------------------------------------------------------
 
 
 @pytest.fixture
 def calls(monkeypatch):
-    """Replace every metrics function with a fake that records its name and arguments."""
+    """Replace the metrics functions with fakes that record their name and arguments."""
     seen = []
     names = [name for name in dir(metrics) if name.endswith(("_leaders", "_lines", "_by_dates"))]
-    for name in [*names, "standings", "season_dates", "loaded_seasons"]:
+    for name in [*names, "standings", "season_dates", "loaded_seasons", "player_roles"]:
 
         def fake(con, *args, _name=name, **kwargs):
             seen.append((_name, args, kwargs))
             if _name == "season_dates":
-                return (date(2025, 3, 18), date(2025, 9, 28))
+                return (FIRST, LAST)
             return []
 
         monkeypatch.setattr(metrics, name, fake)
@@ -53,117 +71,228 @@ def calls(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("board", "period", "expected"),
+    ("side", "category", "period", "name", "args", "role"),
     [
-        ("Batting", Period(2025), ("batting_leaders", (2025, "home_runs"))),
-        (
-            "Batting",
-            Period(2025, START, END),
-            ("batting_leaders_by_dates", (START, END, "home_runs")),
-        ),
-        ("Pitching", Period(2025), ("pitching_leaders", (2025, "home_runs"))),
-        (
-            "Pitching",
-            Period(2025, START, END),
-            ("pitching_leaders_by_dates", (START, END, "home_runs")),
-        ),
-        ("Savant", Period(2025), ("savant_leaders", (2025, "home_runs"))),
-        (
-            "Savant",
-            Period(2025, START, END),
-            ("savant_leaders_by_dates", (START, END, "home_runs")),
-        ),
+        ("Batting", "Standard", Period(2025), "batting_leaders", (2025,), None),
+        ("Batting", "Standard", MAY, "batting_leaders_by_dates", (START, END), None),
+        ("Pitching", "Standard", Period(2025), "pitching_leaders", (2025,), None),
+        ("Pitching", "Standard", MAY, "pitching_leaders_by_dates", (START, END), None),
+        ("Batting", "Statcast", Period(2025), "savant_leaders", (2025,), "batter"),
+        ("Pitching", "Statcast", MAY, "savant_leaders_by_dates", (START, END), "pitcher"),
     ],
-)
-def test_each_leaderboard_calls_its_metric_with_the_choices(calls, board, period, expected):
-    views.leaders(None, board, period, "home_runs", league="AL", role="pitcher", limit=5)
-    name, args, kwargs = calls[0]
-    assert (name, args) == expected
-    assert kwargs["league"] == "AL"
-    assert kwargs["limit"] == 5
-    assert kwargs.get("role", "pitcher") == "pitcher"
+)  # fmt: skip
+def test_each_leaderboard_calls_its_metric_with_the_choices(
+    calls, side, category, period, name, args, role
+):
+    views.leaders(None, side, category, period, "xwoba", league="AL", limit=5)
+    called, called_args, kwargs = calls[0]
+    assert (called, called_args) == (name, (*args, "xwoba"))
+    assert (kwargs["league"], kwargs["limit"], kwargs.get("role")) == ("AL", 5, role)
 
 
-def test_fangraphs_leaders_are_mlb_wide_and_season_only(calls):
-    views.leaders(None, "FanGraphs", Period(2025), "fwar", league="AL", limit=3)
-    assert calls == [("advanced_leaders", (2025, "fwar"), {"limit": 3})]
-    assert views.leagues("FanGraphs") == ("MLB",)
+def test_advanced_leaders_are_mlb_wide_and_season_only(calls):
+    views.leaders(None, "Pitching", "Advanced", Period(2025), "pitching_fwar", league="AL", limit=3)
+    assert calls == [("advanced_leaders", (2025, "pitching_fwar"), {"limit": 3})]
+    assert views.leagues("Advanced") == ("MLB",)
     with pytest.raises(ValueError, match="whole seasons only"):
-        views.leaders(None, "FanGraphs", Period(2025, START, END), "fwar")
-    with pytest.raises(ValueError, match="unknown board"):
-        views.leaders(None, "Fielding", Period(2025), "errors")
+        views.leaders(None, "Batting", "Advanced", Period(2025, START, END), "woba")
+    with pytest.raises(ValueError, match="unknown leaderboard"):
+        views.leaders(None, "Fielding", "Standard", Period(2025), "errors")
 
 
-def test_season_standings_use_the_loaded_seasons_dates(calls):
-    views.standings(None, Period(2025))
+def test_stats_are_grouped_by_side_and_type_with_hr_and_era_first():
+    assert views.LEADER_STATS["Batting", "Standard"][0] == "home_runs"
+    assert views.LEADER_STATS["Pitching", "Standard"][0] == "earned_run_average"
+    assert views.LEADER_STATS["Batting", "Advanced"] == ("batting_fwar", "woba", "wrc_plus")
+    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fip")
+    every_stat = set(metrics.BATTING_LEADER_STATS) | set(metrics.PITCHING_LEADER_STATS)
+    assert every_stat <= {s for stats in views.LEADER_STATS.values() for s in stats}
+
+
+def test_standings_use_the_seasons_dates_and_the_group(calls):
+    views.standings(None, Period(2025), "league")
     views.standings(None, Period(2025, START, END))
-    standings_calls = [args for name, args, _ in calls if name == "standings"]
-    assert standings_calls == [(date(2025, 3, 18), date(2025, 9, 28)), (START, END)]
+    standings_calls = [(args, kwargs) for name, args, kwargs in calls if name == "standings"]
+    assert standings_calls == [
+        ((FIRST, LAST), {"group_by": "league"}),
+        ((START, END), {"group_by": "division"}),
+    ]
 
 
-def test_player_lines_leave_out_fangraphs_for_date_ranges(calls):
-    assert set(views.player_lines(None, Period(2025))) == set(views.LINE_KINDS)
-    by_dates = views.player_lines(None, Period(2025, START, END))
-    assert "FanGraphs" not in by_dates
-    assert {name for name, _, _ in calls} >= {"savant_lines_by_dates", "batting_lines_by_dates"}
+def test_lines_leave_out_advanced_for_dates_and_split_by_team(calls):
+    season = views.lines(None, Period(2025))
+    assert set(season) == {(side, cat) for side in views.SIDES for cat in views.CATEGORIES}
+    by_dates = views.team_lines(None, Period(2025, START, END))
+    assert ("Batting", "Advanced") not in by_dates
+    assert all(kwargs.get("by_team") for name, _, kwargs in calls if name.endswith("by_dates"))
 
 
+# ---- Players and teams --------------------------------------------------------------------
+
+SMITH_1 = {"player_id": "smitj001", "player_name": "John Smith", "teams": "Alphas"}
+SMITH_2 = {"player_id": "smitj002", "player_name": "John Smith", "teams": "Betas"}
+ADAMS = {"player_id": "adama001", "player_name": "Ann Adams", "teams": "Alphas, Betas"}
 LINES = {
-    "Batting": [
-        {"player_id": "smitj001", "player_name": "John Smith", "teams": "Alphas"},
-        {"player_id": "smitj002", "player_name": "John Smith", "teams": "Betas"},
-        {"player_id": "adama001", "player_name": "Ann Adams", "teams": "Alphas"},
+    ("Batting", "Standard"): [
+        SMITH_1 | {"team_id": "AAA", "plate_appearances": 600},
+        SMITH_2 | {"team_id": "BBB", "plate_appearances": 2},
+        ADAMS | {"team_id": "AAA", "plate_appearances": 100},
+        ADAMS | {"team_id": "BBB", "plate_appearances": 300},
     ],
-    "Pitching": [{"player_id": "smitj002", "player_name": "John Smith", "teams": "Betas"}],
-    "FanGraphs": [],
+    ("Pitching", "Standard"): [
+        SMITH_2 | {"team_id": "BBB", "games": 30, "outs_pitched": 500},
+        SMITH_1 | {"team_id": "AAA", "games": 0, "outs_pitched": 0},  # a batting-only row
+    ],
+    ("Batting", "Advanced"): [
+        SMITH_1 | {"batting_fwar": 3.0, "pitching_fwar": None, "fwar": 3.0},
+        ADAMS | {"batting_fwar": 1.0, "pitching_fwar": None, "fwar": 1.0},
+    ],
+    ("Pitching", "Advanced"): [SMITH_2 | {"batting_fwar": None, "pitching_fwar": 2.0, "fwar": 2.0}],
+    ("Batting", "Statcast"): [SMITH_1 | {"team_id": "AAA", "pitches": 2000}],
+    ("Pitching", "Statcast"): [],
 }
 
 
 def test_players_are_told_apart_by_id_not_name():
     assert views.players(LINES) == [
-        ("adama001", "Ann Adams (Alphas)"),
+        ("adama001", "Ann Adams (Alphas, Betas)"),
         ("smitj001", "John Smith (Alphas) [smitj001]"),
         ("smitj002", "John Smith (Betas) [smitj002]"),
     ]
 
 
-def test_a_players_lines_leave_out_kinds_they_have_none_of():
-    assert list(views.lines_for(LINES, "smitj002")) == ["Batting", "Pitching"]
-    assert list(views.lines_for(LINES, "adama001")) == ["Batting"]
+def test_a_players_lines_keep_only_the_sides_he_played():
+    assert list(views.lines_for(LINES, "smitj002")) == [
+        ("Batting", "Standard"),
+        ("Pitching", "Standard"),
+        ("Pitching", "Advanced"),
+    ]
+    smith = views.lines_for(LINES, "smitj001")
+    assert ("Pitching", "Standard") not in smith  # no outs and no games
+    assert views.fwar_summary(smith) == {"fwar": 3.0, "batting_fwar": 3.0, "pitching_fwar": None}
 
 
-def test_columns_hide_ids_and_columns_empty_in_every_row():
-    rows = [
-        {"player_id": "x", "player_name": "Ann", "fip": None, "new_thing": 1},
-        {"player_id": "y", "player_name": "Bo", "fip": None, "new_thing": 2},
+def test_cards_show_the_main_side_first_and_both_only_for_two_way_players():
+    both = {("Batting", "Standard"): [{}], ("Pitching", "Standard"): [{}]}
+    assert views.card_sides("two_way", both) == ["Pitching", "Batting"]
+    assert views.card_sides("pitcher", both) == ["Pitching"]
+    assert views.card_sides("batter", both) == ["Batting"]
+    assert views.card_sides("pitcher", {("Batting", "Standard"): [{}]}) == ["Batting"]
+
+
+def test_a_team_lists_everyone_who_appeared_for_it_busiest_first():
+    batting = views.for_team(LINES, "BBB", "Batting", "Standard")
+    assert [(r["player_id"], r["plate_appearances"]) for r in batting] == [
+        ("adama001", 300),
+        ("smitj002", 2),
     ]
-    assert [(c.name, c.header) for c in views.columns(rows)] == [
-        ("player_name", "Player"),
-        ("new_thing", "New thing"),
+    assert [r["player_id"] for r in views.for_team(LINES, "AAA", "Pitching", "Standard")] == []
+    advanced = views.for_team(LINES, "BBB", "Batting", "Advanced")
+    assert [r["player_id"] for r in advanced] == ["adama001"]  # smitj002 has no batting fWAR
+    assert views.has_traded_players(advanced)
+    assert [r["player_id"] for r in views.for_team(LINES, "AAA", "Batting", "Statcast")] == [
+        "smitj001"
     ]
-    assert [c.name for c in views.columns(rows, hide=("player_name",))] == ["new_thing"]
+
+
+# ---- Display ------------------------------------------------------------------------------
+
+
+def test_columns_put_key_stats_first_and_hide_ids_sources_and_empty_columns():
+    row = {
+        "player_id": "x", "player_name": "Ann", "teams": "Alphas", "games": 150, "runs": 90,
+        "home_runs": 30, "batting_average": 0.3, "fip": None, "new_thing": 1,
+        "source": "lahman", "qualifying_plate_appearances": 502,
+    }  # fmt: skip
+    shown = [c.name for c in views.columns([row])]
+    assert shown == [
+        "player_name", "teams", "batting_average", "home_runs", "games", "runs", "new_thing"
+    ]  # fmt: skip
+    assert [c.name for c in views.columns([row], hide=("teams",), only=("home_runs",))] == [
+        "player_name",
+        "home_runs",
+    ]
     assert views.columns([]) == []
 
 
-def test_a_leaderboard_shows_its_stat_once_where_value_is():
-    row = {"rank": 1, "stat": "home_runs", "value": 60.0, "games": 159, "home_runs": 60}
-    shown = views.columns([row], "home_runs")
+def test_pitching_lines_lead_with_innings_and_era_and_standings_with_the_record():
+    pitching = {"wins": 10, "losses": 3, "innings_pitched": "187.2", "earned_run_average": 1.97}
+    assert [c.name for c in views.columns([pitching])][:2] == [
+        "innings_pitched",
+        "earned_run_average",
+    ]
+    standings = {"team_name": "A", "streak": "W2", "wins": 9, "losses": 3, "games_behind": 0.0}
+    assert [c.name for c in views.columns([standings])] == [
+        "team_name", "wins", "losses", "games_behind", "streak"
+    ]  # fmt: skip
+
+
+def test_a_leaderboard_puts_its_stat_right_after_the_names():
+    row = {"rank": 1, "player_name": "Cal", "teams": "M", "stat": "runs", "value": 9.0, "runs": 9}
+    row |= {"plate_appearances": 700, "home_runs": 60}
+    shown = views.columns([row], "runs")
     assert [(c.name, c.header) for c in shown] == [
         ("rank", "Rank"),
+        ("player_name", "Player"),
+        ("teams", "Teams"),
+        ("runs", "R"),
+        ("plate_appearances", "PA"),
         ("home_runs", "HR"),
-        ("games", "G"),
-    ]
-    row = {"rank": 1, "stat": "fip", "value": 2.36}  # no column of its own
-    assert [(c.name, c.header, c.number_format) for c in views.columns([row], "fip")] == [
-        ("rank", "Rank", None),
-        ("value", "FIP", "%.2f"),
     ]
 
 
-def test_the_caption_names_every_source():
-    rows = [{"source": "fangraphs", "counts_source": "lahman"}, {"source": "fangraphs"}]
-    assert views.sources(rows) == "Source: fangraphs; PA and outs from lahman"
-    assert views.sources([{"source": "retrosheet"}]) == "Source: retrosheet"
+@pytest.mark.parametrize(
+    ("value", "number_format", "shown"),
+    [
+        (0.331, views.THREE_PLACES, ".331"),
+        (1.036, views.THREE_PLACES, "1.036"),
+        (0.0, views.GAMES_BEHIND, "-"),
+        (3.0, views.GAMES_BEHIND, "3"),
+        (3.5, views.GAMES_BEHIND, "3.5"),
+        (-4.0, views.PLUS_GAMES, "+4.0"),
+        (2.0, views.PLUS_GAMES, "2.0"),
+        (None, views.THREE_PLACES, None),
+        (60, None, 60),
+    ],
+)
+def test_values_use_baseball_formats(value, number_format, shown):
+    assert views.format_value(value, number_format) == shown
+
+
+def test_standings_rows_get_a_status_and_a_last_10_column():
+    rows = [
+        {"team_name": "B", "is_division_leader": False, "wild_card_rank": 2, "tied": True,
+         "holds_wild_card": True, "last_10_wins": 6, "last_10_losses": 4},
+        {"team_name": "C", "is_division_leader": False, "wild_card_rank": 1, "tied": False,
+         "holds_wild_card": True, "last_10_wins": 7, "last_10_losses": 3},
+        {"team_name": "A", "is_division_leader": True, "wild_card_rank": None, "tied": False,
+         "holds_wild_card": False, "last_10_wins": 8, "last_10_losses": 2},
+        {"team_name": "D", "is_division_leader": False, "wild_card_rank": 4, "tied": False,
+         "holds_wild_card": False, "last_10_wins": 1, "last_10_losses": 9},
+    ]  # fmt: skip
+    shown = views.add_standings_columns(views.wild_card_order(rows))
+    assert [(r["team_name"], r["status"], r["last_10"]) for r in shown] == [
+        ("A", "Div", "8-2"),
+        ("C", "WC1", "7-3"),
+        ("B", "WC2 (tied)", "6-4"),
+        ("D", "", "1-9"),
+    ]
+
+
+def test_the_caption_names_every_source_and_who_qualified():
+    rows = [
+        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
+        {"source": "savant", "counts_source": "lahman", "qualifying_outs": 486},
+    ]
+    assert views.caption(rows) == (
+        "Source: Statcast, via Baseball Savant; PA and outs from Lahman. "
+        "Qualified: 486 outs or more"
+    )
+    by_dates = [{"source": "retrosheet", "qualifying_plate_appearances": n} for n in (90, 93)]
+    assert views.caption(by_dates) == "Source: Retrosheet. Qualified: 3.1 PA per team game"
+
+
+# ---- The page -----------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -184,27 +313,63 @@ def db_path(tmp_path, monkeypatch):
     return path
 
 
+def page() -> AppTest:
+    return AppTest.from_file(str(APP), default_timeout=30).run()
+
+
 def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app = page()
     assert not app.exception
-    assert app.sidebar.selectbox[0].value == 2025  # the latest loaded season
-    assert [tab.label for tab in app.tabs] == ["Standings", "Leaders", "Players"]
+    assert app.selectbox(key="season").value == 2025  # the latest loaded season
+    labels = [tab.label for tab in app.tabs]
+    main_tabs = [label for label in labels if label in {"Standings", "Leaders", "Teams", "Players"}]
+    assert main_tabs == ["Standings", "Leaders", "Teams", "Players"]
+    assert {"Division", "League", "MLB"} <= set(labels)
     assert any("AL East" in text.value for text in app.markdown)
-    assert any("Source: retrosheet" in caption.value for caption in app.caption)
+    assert any("Source: Retrosheet" in caption.value for caption in app.caption)
+    assert any("Saber · 2025 season" in text.value for text in app.markdown)
 
-    player = next(box for box in app.selectbox if box.label == "Player")
-    player.select("batta001").run()
+    app.selectbox(key="player").select("batta001").run()
     assert not app.exception
-    assert any("Ann Batter" in header.value for header in app.subheader)
+    assert any("Ann Batter" in text.value for text in app.markdown)
+    assert any("Batter ·" in caption.value for caption in app.caption)
 
-    show = next(radio for radio in app.sidebar.radio if radio.label == "Show")
-    show.set_value("Date range").run()
+
+def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
+    app = page()
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.slider(key="as_of_slider").set_value(date(2025, 6, 1)).run()
+    assert app.date_input(key="as_of_box").value == date(2025, 6, 1)
+    assert any("through Jun 1" in text.value for text in app.markdown)
+
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 9, 28))
+    app.date_input(key="end_box").set_value(date(2025, 4, 20)).run()  # before the start
+    assert app.slider(key="range_slider").value == (date(2025, 4, 20), date(2025, 4, 20))
     assert not app.exception
-    next(radio for radio in app.radio if radio.label == "Leaderboard").set_value("FanGraphs").run()
-    assert any("season totals only" in info.value for info in app.info)
+
+
+def test_changing_the_period_keeps_the_leaderboard_choices(db_path):
+    # Regression: picking dates used to stop the page, which reset the tabs and the controls.
+    app = page()
+    app.radio(key="leaders_side").set_value("Pitching").run()
+    app.selectbox(key="leaders_league").select("AL").run()
+    app.radio(key="period_kind").set_value("Date range").run()
+    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
+    assert not app.exception
+    assert app.radio(key="leaders_side").value == "Pitching"
+    assert app.selectbox(key="leaders_league").value == "AL"
+    assert any("AL pitchers, ERA, May 1 to Sep 28, 2025" in t.value for t in app.markdown)
+
+
+def test_advanced_stats_say_they_are_season_only(db_path):
+    app = page()
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.radio(key="leaders_category").set_value("Advanced").run()
+    assert any("can't be cut by date" in info.value for info in app.info)
 
 
 def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
     monkeypatch.setenv("SABER_DB_PATH", str(tmp_path / "missing.duckdb"))
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
-    assert "saber load" in app.error[0].value
+    assert "saber load" in page().error[0].value

@@ -95,14 +95,28 @@ def pitching_lines_by_dates(
     return run_metric(con, "pitching_line_by_dates", params)
 
 
-def standings(con: duckdb.DuckDBPyConnection, start_date: date, end_date: date) -> Rows:
+STANDINGS_GROUPS = ("division", "league", "mlb")
+
+
+def standings(
+    con: duckdb.DuckDBPyConnection,
+    start_date: date,
+    end_date: date,
+    *,
+    group_by: str = "division",
+) -> Rows:
     """Standings between two dates in one season, with games behind, last 10 and streak.
 
-    For a full season, pass season_dates(con, season).
+    group_by sets who games behind is measured from: the division, league or MLB leader. Every
+    row also carries the wild-card race. For a full season, pass season_dates(con, season).
     """
     if start_date.year != end_date.year:
         raise ValueError("standings cover one season: both dates must be in the same year")
-    return run_metric(con, "standings", {"start_date": start_date, "end_date": end_date})
+    if group_by not in STANDINGS_GROUPS:
+        choices = ", ".join(STANDINGS_GROUPS)
+        raise ValueError(f"unknown standings group {group_by!r}; choose from {choices}")
+    params = {"start_date": start_date, "end_date": end_date, "group_by": group_by}
+    return run_metric(con, "standings", params)
 
 
 def team_season_lines(con: duckdb.DuckDBPyConnection, first_season: int, last_season: int) -> Rows:
@@ -187,7 +201,7 @@ def pitching_leaders_by_dates(
     return run_metric(con, "pitching_leaders_by_dates", params)
 
 
-ADVANCED_LEADER_STATS = ("fwar", "woba", "wrc_plus", "fip")
+ADVANCED_LEADER_STATS = ("fwar", "batting_fwar", "pitching_fwar", "woba", "wrc_plus", "fip")
 SAVANT_LEADER_STATS = ("xwoba", "average_exit_velocity", "hard_hit_rate")
 ROLES = ("batter", "pitcher")
 
@@ -214,7 +228,8 @@ def advanced_leaders(
 ) -> Rows:
     """The top players in a season for one FanGraphs stat, MLB-wide only, ties included.
 
-    fWAR has no minimum; wOBA and wRC+ need qualified batters, FIP qualified pitchers.
+    fWAR (total, batting or pitching) has no minimum; wOBA and wRC+ need qualified batters,
+    FIP qualified pitchers.
     """
     params = _leader_params(stat, ADVANCED_LEADER_STATS, "MLB", limit) | {"season": season}
     del params["league"]
@@ -222,21 +237,34 @@ def advanced_leaders(
 
 
 def savant_season_lines(
-    con: duckdb.DuckDBPyConnection, first_season: int, last_season: int, *, role: str = "batter"
+    con: duckdb.DuckDBPyConnection,
+    first_season: int,
+    last_season: int,
+    *,
+    role: str = "batter",
+    by_team: bool = False,
 ) -> Rows:
-    """xwOBA, average exit velocity and hard-hit rate for whole seasons, from Savant's pitches.
+    """Statcast xwOBA, average exit velocity and hard-hit rate for whole seasons.
 
-    role="batter" for a batter's own contact, role="pitcher" for what a pitcher allowed.
+    role="batter" for a batter's own contact, role="pitcher" for what a pitcher allowed. With
+    by_team, one row per player and team (the batting team, or the pitcher's own team).
     """
-    params = {"first_season": first_season, "last_season": last_season} | _check_role(role)
+    params = {"first_season": first_season, "last_season": last_season, "by_team": by_team}
+    params |= _check_role(role)
     return run_metric(con, "savant_season_line", params)
 
 
 def savant_lines_by_dates(
-    con: duckdb.DuckDBPyConnection, start_date: date, end_date: date, *, role: str = "batter"
+    con: duckdb.DuckDBPyConnection,
+    start_date: date,
+    end_date: date,
+    *,
+    role: str = "batter",
+    by_team: bool = False,
 ) -> Rows:
-    """xwOBA, average exit velocity and hard-hit rate between two dates, inclusive."""
-    params = {"start_date": start_date, "end_date": end_date} | _check_role(role)
+    """Statcast xwOBA, average exit velocity and hard-hit rate between two dates, inclusive."""
+    params = {"start_date": start_date, "end_date": end_date, "by_team": by_team}
+    params |= _check_role(role)
     return run_metric(con, "savant_line_by_dates", params)
 
 
@@ -268,3 +296,11 @@ def savant_leaders_by_dates(
     params = _leader_params(stat, SAVANT_LEADER_STATS, league, limit) | _check_role(role)
     params |= {"start_date": start_date, "end_date": end_date}
     return run_metric(con, "savant_leaders_by_dates", params)
+
+
+def player_roles(con: duckdb.DuckDBPyConnection, season: int) -> Rows:
+    """Each player's role in a season: two_way (MLB's rule), pitcher or batter.
+
+    It decides which of a player's lines come first; it is not a stat. Always the whole season.
+    """
+    return run_metric(con, "player_roles", {"season": season})

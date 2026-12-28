@@ -1,7 +1,8 @@
-"""The Streamlit dashboard: standings, leaderboards, teams and player cards.
+"""The Streamlit dashboard: standings, leaderboards, teams, player cards and the Ask chat.
 
 Run it with `uv run saber dashboard`. This file only draws widgets; saber.app.views decides
-which saber.metrics function to call, and every number comes from one.
+which saber.metrics function to call, and every number comes from one. The Ask tab hands
+questions to saber.agent.loop.Agent; saber.app.chat formats its steps.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ from saber.app import reload
 # Before the other saber imports: a running server must not mix old and new saber modules.
 CODE_VERSION = reload.forget_changed_modules()
 
-from saber.app import views  # noqa: E402
+from saber.agent.loop import Agent, describe_api_error  # noqa: E402
+from saber.app import chat, views  # noqa: E402
 from saber.app.views import CATEGORIES, PERIOD_KINDS, SIDES, Period  # noqa: E402
 from saber.config import get_settings  # noqa: E402
 from saber.metrics import Rows  # noqa: E402
@@ -518,13 +520,76 @@ def glossary_tab() -> None:
         st.markdown(text)
 
 
+def make_agent() -> Agent:
+    """A new agent for each question, so edits to context/ apply at once. Tests replace it."""
+    return Agent(DB_PATH)
+
+
+def ask_tab() -> None:
+    """Chat with the agent. Each reply lists the tools it used and the SQL behind it."""
+    st.caption(
+        "Ask about the loaded seasons in plain words. Answers come from the same data as the "
+        "other tabs, and each one shows how it was found. The period above doesn't apply here."
+    )
+    if not chat.has_api_key():
+        st.warning(
+            "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "
+            "`saber dashboard` to use the chat."
+        )
+    turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
+    history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
+    if turns and st.button("New conversation", key="ask_reset"):
+        turns.clear()
+        history.clear()
+
+    for turn in turns:
+        show_turn(turn)
+
+    question = st.chat_input("Ask a question, such as: Who led the AL in home runs?")
+    if not question:
+        return
+    turn: dict[str, Any] = {"question": question}
+    with st.spinner("Looking it up..."):
+        try:
+            answer = make_agent().ask(question, history)
+        except Exception as error:  # an API failure: say so and keep the conversation
+            turn["error"] = describe_api_error(error)
+        else:
+            turn |= {"text": answer.text, "steps": answer.steps, "usage": answer.usage}
+    turns.append(turn)
+    st.rerun()  # draw the new turn above the question box, with the earlier ones
+
+
+def show_turn(turn: dict[str, Any]) -> None:
+    """One question and its reply, with the steps behind the reply folded away."""
+    with st.chat_message("user"):
+        st.markdown(turn["question"])
+    with st.chat_message("assistant"):
+        if "error" in turn:
+            st.error(turn["error"])
+            return
+        st.markdown(turn["text"])
+        steps = turn["steps"]
+        label = f"How this was found ({len(steps)} step{'s' if len(steps) != 1 else ''})"
+        with st.expander(label, expanded=False):
+            if not steps:
+                st.markdown("No data was looked up for this reply.")
+            for number, step in enumerate(steps, start=1):
+                st.markdown(chat.step_title(number, step))
+                if arguments := chat.step_arguments(step):
+                    st.code(arguments, language="json")
+                if step.sql:
+                    st.code(step.sql, language="sql")
+            st.caption(chat.usage_line(turn["usage"]))
+
+
 def main() -> None:
     st.set_page_config(page_title="Saber", layout="wide")
     title = st.empty()
     period = choose_period()
     title.markdown(f"#### Saber · {period.describe()}")
-    standings, leaders, teams, players, glossary = st.tabs(
-        ["Standings", "Leaders", "Teams", "Players", "Glossary"],
+    standings, leaders, teams, players, ask, glossary = st.tabs(
+        ["Standings", "Leaders", "Teams", "Players", "Ask", "Glossary"],
         key="main_tab",
         on_change="rerun",
     )
@@ -536,6 +601,8 @@ def main() -> None:
         teams_tab(period)
     with players:
         players_tab(period)
+    with ask:
+        ask_tab()
     with glossary:
         glossary_tab()
 

@@ -9,7 +9,7 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: plan approved; PR 1 of 3 (context library, #40) in review; PR 2 (SQL guard and tools) built |
+| M4 Agent and context library | 🚧 In progress: all three PRs built (#40 context library, #41 guard and tools, PR 3 loop and Ask tab); not yet tried with a real API key; tuning comes after the owner uses it |
 | M5 Golden-set eval and README | — |
 
 ## Session log
@@ -42,10 +42,23 @@ _Updated at the end of every session. Newest session first._
 - `find_player` first matched with LIKE, so `%` acted as a wildcard; it now matches plain text.
 - PR 2 is stacked on PR 1. Merge PR 1 with a merge commit (not squash), or PR 2 needs `main` merged in afterwards, as happened with #36.
 
+- PR 3 (branch `m4-agent-loop`, stacked on PR 2): added the `anthropic` SDK (2.25.0).
+  - `src/saber/agent/prompt.py`: the system prompt, `agent.md` after its `---` line, then the four reference files whole, each in a `<context_file>` tag. About 70,000 characters, cached.
+  - `src/saber/agent/loop.py`: `Agent.ask(question, history)`. Sonnet 5.5 at low effort with the refusal fallback; caches the prompt and the conversation; runs each tool call through `call_tool` and records it (with its SQL) as a `Step`; at 8 tool calls it says so and asks for an answer with tools off; parallel calls past the budget are refused, not run; on an API failure the history is put back. `SABER_AGENT_MODEL` switches the model (`.env.example`).
+  - Ask tab in the dashboard (between Players and Glossary): chat history for the browser session, "New conversation", and under each reply a folded "How this was found" list of steps with their arguments, SQL and token use. It warns when no key is set, and API failures show as a plain message.
+  - Tests: `tests/test_agent_loop.py` (25, fake client, no API calls) and four Ask tab tests in `tests/test_dashboard.py` with a fake agent. 596 tests pass.
+  - Checked in the browser: the tab, the no-key warning and an error reply. Not checked: a real answer, because `.env` has no key yet.
+
+**Notes**
+- The owner chose to finish the agent end to end and tune its context after using it, so the three `context/` drafts stay marked draft until then.
+- Importing the `anthropic` SDK takes about 5 seconds here, which made the dashboard's first load slow; the loop now imports it only when a question is asked (a test checks).
+- Streamlit drew a new reply below the question box; the tab now reruns after each answer so the chat reads top to bottom.
+
 **Next**
-1. Owner reviews the three drafts in #40; mark them approved, then merge it.
-2. Open PR 2 once #40 is merged (or now, based on its branch).
-3. PR 3: add the `anthropic` SDK, the loop, the Ask tab, then a few real questions by hand with the owner's OK.
+1. Owner adds `ANTHROPIC_API_KEY` to `.env` (with a Console spend limit), then a few real questions by hand to check the whole path.
+2. Owner uses the Ask tab; a tuning pass on `context/agent.md`, `examples.md` and the tools follows from what they see. Mark the drafts approved when they're happy.
+3. Merge #40, then #41, then PR 3, each with a merge commit.
+4. M5: the golden set, Sonnet against Haiku, and the README.
 
 ### 2026-12-27: dashboard round 3 (before M4)
 Merged as three stacked PRs: #36 (bugs, layout and the stale-server fix), #37 (glossary) and #38 (metrics). #36 was squash-merged, so `main` was merged into the other two branches to clear the conflict that left; a merge commit avoids that for stacked PRs. The stale-server fix came from a separate session (owner approved).

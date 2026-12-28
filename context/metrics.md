@@ -5,7 +5,7 @@ The Tier 1 metrics: what each one means, its formula, its source and who qualifi
 Status: **approved** (Dec 27, 2026), including the four decisions listed at the end.
 
 ## General rules
-- **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`:first_season`, `:last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`:start_date`, `:end_date`). FanGraphs and Savant metrics come only from their own tables.
+- **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`$first_season`, `$last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`$start_date`, `$end_date`). FanGraphs and Savant metrics come only from their own tables.
 - **"This season"** is the latest season loaded, never today's date.
 - **Rates come from summed counts**, never from averaging per-game or per-stint rates. Sum each count on its own, because a blank in one column must not drop the row (design doc §5).
 - **Divide safely.** A rate with a zero denominator is null, not zero, and null rates never rank.
@@ -22,7 +22,7 @@ Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (
 | Batters | 3.1 plate appearances per team game | 502 PA |
 | Pitchers | 1 inning (3 outs) per team game | 162 IP (486 outs) |
 
-- **Team games** are the games the player's team actually played: `fct_team_season.games` for a season, and the team's games between `:start_date` and `:end_date` in `fct_team_game` for a range. Never assume 162 (short seasons such as 2020).
+- **Team games** are the games the player's team actually played: `fct_team_season.games` for a season, and the team's games between `$start_date` and `$end_date` in `fct_team_game` for a range. Never assume 162 (short seasons such as 2020).
 - **Traded players** (decision 2, approved). MLB requires the full minimum however many teams a player was on, so use the most games played by any of the player's teams in the period. For a full season that is 162, matching MLB.
 - Round the batting threshold to the nearest whole PA, as MLB does: a batter needs `plate_appearances >= round(3.1 * team_games)` (502.2 becomes 502). A pitcher needs `outs_pitched >= 3 * team_games`.
 - The same rules qualify the FanGraphs and Savant rate stats (wRC+, wOBA, FIP, xwOBA, exit velocity, hard-hit rate), so one list of qualified players serves every leaderboard (decision 3, approved). Savant's own leaderboards use other minimums, so its top 10 may differ from ours.

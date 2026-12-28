@@ -19,7 +19,7 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 
 ## Layout
 - `src/saber/` Python package; `cli.py` is the `saber` entry point; `config.py` holds settings.
-- `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries take `:start_date` and `:end_date`, or `:first_season` and `:last_season` when they read the season tables.
+- `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries use DuckDB named parameters: they take `$start_date` and `$end_date`, or `$first_season` and `$last_season` when they read the season tables.
 - `reference/` small hand-made CSVs, such as ID matches that need a person. Never stats.
 - `context/` agent context library (markdown). Changes need human approval.
 - `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5).

@@ -304,3 +304,35 @@ def player_roles(con: duckdb.DuckDBPyConnection, season: int) -> Rows:
     It decides which of a player's lines come first; it is not a stat. Always the whole season.
     """
     return run_metric(con, "player_roles", {"season": season})
+
+
+def team_qualifiers(con: duckdb.DuckDBPyConnection, start_date: date, end_date: date) -> Rows:
+    """Each team's games between two dates, with the PA and outs a player needs to qualify."""
+    params = {"start_date": start_date, "end_date": end_date}
+    return run_metric(con, "team_qualifiers", params)
+
+
+def all_star_break(con: duckdb.DuckDBPyConnection, season: int) -> tuple[date, date] | None:
+    """The last game date before the All-Star break and the first one after it, or None.
+
+    The loaded data doesn't mark the break, so it's the longest run of days without a game
+    that starts in July (at least two empty days; the break has three or four).
+    """
+    row = con.execute(
+        """
+        with dates as (
+            select distinct game_date from analytics.fct_games where season = ?
+        ),
+        gaps as (
+            select game_date as before, lead(game_date) over (order by game_date) as after
+            from dates
+        )
+        select before, after
+        from gaps
+        where month(before) = 7 and after - before >= 3
+        order by after - before desc, before
+        limit 1
+        """,
+        [season],
+    ).fetchone()
+    return (row[0], row[1]) if row else None

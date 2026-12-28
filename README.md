@@ -18,6 +18,7 @@ uv run saber fetch      # download Retrosheet, Chadwick, FanGraphs and Savant fi
 uv run saber load       # load cached files into DuckDB (download Lahman by hand first: docs/DOWNLOADS.md)
 uv run saber transform  # rebuild staging and analytics tables (load also does this)
 uv run saber size       # measure each source's download size, load time and database size
+uv run saber dashboard  # open the standings, leaders and player lines dashboard
 uv run pytest           # run tests
 ```
 

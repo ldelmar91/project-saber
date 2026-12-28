@@ -8,15 +8,33 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | In progress: every Tier 1 metric done, FanGraphs and Savant included (Dec 27, 2026); the dashboard is next |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | Done once the dashboard PR merges: every Tier 1 metric (Dec 27, 2026) and a Streamlit dashboard |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
 
-### 2026-12-27: dashboard (in progress)
+### 2026-12-27: dashboard
+**Done**
+- Added Streamlit (owner approved the dependency). `uv run saber dashboard` opens it at http://localhost:8501 (`--no-browser`, `--port`).
+- `src/saber/app/dashboard.py` draws the page; `src/saber/app/views.py` picks which `saber.metrics` function each view calls and how its columns are shown. Nothing in the app writes SQL.
+- Sidebar: a loaded season (latest by default, from the new `metrics.loaded_seasons`), then the whole season or a date range inside it (defaults to the season's first and last game). Tabs:
+  - Standings by division.
+  - Leaders: batting, pitching, FanGraphs and Savant (batters or pitchers allowed), by stat, league and how many. FanGraphs is season only and MLB-wide; picking it with a date range says so.
+  - Players: pick a player (by ID; shared names show the ID) to see their batting, pitching, FanGraphs and Savant lines.
+- Every table has a caption naming its source (and where PA and outs came from).
+- The app opens the database read-only, one short connection per query, so it never blocks `saber load`. Results are cached until the database file changes.
+- Tests: `tests/test_dashboard.py`, 20 tests: each leaderboard calls its metric with the choices, FanGraphs refuses dates, standings use the season's dates, players are told apart by ID, column rules, captions, and Streamlit's `AppTest` runs the whole page on a small database file and on a missing one. Checked by hand in the browser on the 2025 data.
+- `.claude/launch.json` lets the desktop app's browser pane start the dashboard.
+
 **Decisions made**
 - The owner approved the three choices PR #31 flagged by merging it: Savant pitcher leaderboards rank lowest allowed first, Savant leaderboards take a league (counting only that league's pitches), and FanGraphs values are shown and tied at FanGraphs' own precision (fWAR one place, wOBA three, wRC+ whole, FIP two).
+- The owner approved Streamlit, as the brief planned. It brings pandas, pyarrow and others into `uv.lock`.
+- Team season lines are not in the dashboard; the owner's list was standings, leaderboards and player lines.
+
+**Next**
+1. Owner review, then a PR for the dashboard; M3 is done when it merges.
+2. M4: the agent and context library. The chat goes in `src/saber/app/` beside the dashboard.
 
 ### 2026-12-27: FanGraphs and Savant metrics
 **Done**

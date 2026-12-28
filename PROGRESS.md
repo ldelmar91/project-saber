@@ -8,14 +8,35 @@ _Updated at the end of every session. Newest session first._
 | M0 Repo, env, CLAUDE.md | ✅ Done (Dec 11, 2026) |
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
-| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | Done once the dashboard PR merges: every Tier 1 metric (Dec 27, 2026) and a Streamlit dashboard |
+| M3 Leaderboards, remaining Tier 1 metrics and small dashboard | Done once the dashboard tweaks PR merges: every Tier 1 metric and the Streamlit dashboard (PR #32, Dec 27, 2026) |
 | M4 Agent and context library | — |
 | M5 Golden-set eval and README | — |
 
 ## Session log
 
-### 2026-12-27: dashboard tweaks (planning)
-PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`; no code yet.
+### 2026-12-27: dashboard tweaks
+PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`.
+
+**Done**
+- Metrics (definitions approved as decisions 5 to 8 in `context/metrics.md`):
+  - `standings` takes `group_by` (division, league or MLB) and every row carries the wild-card race: division leader, wild-card rank, whether the team holds a spot, wild-card games behind and a `tied` flag. A tied division lead takes one wild-card spot, because one co-leader is really a wild card (2025 AL: Yankees and Blue Jays).
+  - `advanced_leaders` ranks `batting_fwar` and `pitching_fwar` too.
+  - Statcast lines take `by_team`; Statcast pitcher leaderboards add `innings_pitched`.
+  - New `player_roles` metric (MLB's two-way rule; only Ohtani in 2025).
+- Dashboard:
+  - A period bar above the tabs: season, then Whole season, Season as of or Date range. A date slider and MM/DD/YYYY date boxes stay in sync, and a range is always complete.
+  - Tabs: Standings (Division, League with the wild card, MLB), Leaders, Teams and Players. Leaders, Teams and player cards pick Batting or Pitching, then Standard, Advanced or Statcast. Advanced says it's season only when a date period is picked.
+  - Player cards: total fWAR above pitching and batting fWAR; two-way players can switch sides, pitching first; anyone else sees their main side, with the other folded under "Also batted" or "Also pitched".
+  - From the user review: key stats first, no columns repeating a value (source and qualifying minimums moved into the caption), `.331`-style rates, "-" for leaders, L10 as "7-3", tables sized to their rows, HR and ERA as default stats, each board remembers its stat, a smaller header with the period, wider name columns, and player and team search by substring.
+  - Fixed the date-picking bugs: the page no longer stops while half a range is picked, so the tabs and controls keep their state.
+- Tests: 9 metric fixture tests, 3 data tests (2025 wild-card ties, Ohtani the only two-way player, Statcast by team adds up) and a rewritten `tests/test_dashboard.py` (37 tests, including the slider sync and a regression test for the date bug). 319 tests and 148 data tests pass. Checked by hand in the browser on 2025.
+
+**Notes**
+- A dashboard server started before a change to `metrics.py` keeps the old code (Streamlit reloads only the page's own folder). Restart `saber dashboard` after pulling.
+
+**Not done (owner agreed)**
+- Keeping choices in the URL for bookmarks (Streamlit's `bind="query-params"` could do it later).
+- Team abbreviations (every metric returns full names; `dim_teams.bbref_team_id` has them).
 
 **Decisions made (owner)**
 - Period: Whole season, Season as of (one end date) and Date range, with Streamlit's date slider kept in sync with separate start and end date boxes.
@@ -26,9 +47,9 @@ PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`;
 - A Teams tab between Leaders and Players: pick a team, Batting or Pitching, then a stat type, and see every player who appeared for that team in the period. Traded players' Advanced values cover every team, with a note.
 - FanGraphs stays season only: its values are published season totals and can't be cut by date.
 
-**In progress**
-- Draft definitions in `context/metrics.md` (decisions 5 to 8), waiting for owner approval.
-- A separate session is reviewing the dashboard as a user; its suggestions are folded in before building.
+**Next**
+1. Owner review, then a PR for the tweaks. M3 is done when it merges.
+2. M4: the agent and context library.
 
 ### 2026-12-27: dashboard
 **Done**

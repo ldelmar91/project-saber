@@ -23,7 +23,7 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 - `reference/` small hand-made CSVs, such as ID matches that need a person. Never stats.
 - `context/` agent context library (markdown). Changes need human approval. Stat definitions live only in `context/glossary.md`: the dashboard and the agent read it, and nothing repeats it.
 - `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5).
-- `data/` gitignored raw cache and `saber.duckdb`.
+- `data/` gitignored raw cache, `saber.duckdb` and saved Ask chats (`data/chats/`, never committed).
 
 ## Hard rules
 1. **Every stat has one named source** (design doc §4): Lahman for season totals (falling back to Retrosheet, per season, when Lahman does not cover it), Retrosheet for standings, games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. Other sources only check it. The MLB Stats API is not used until live data is needed, with one exception: its cached schedule matches game IDs, and never supplies a stat. Nothing hardcodes "today": "this season" means the latest loaded season, and code never calls `date.today()` or `datetime.now()`. (ruff's `DTZ` rules flag naive `now()` and `today()`.)

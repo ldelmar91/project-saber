@@ -515,6 +515,7 @@ def db_path(tmp_path, monkeypatch):
         lahman_batting(con, 2025, "AAA", 1, league="AL", home_runs=12)
         build_season_tables(con)
     monkeypatch.setenv("SABER_DB_PATH", str(path))
+    monkeypatch.setenv("SABER_DATA_DIR", str(tmp_path / "data"))  # saved chats go here
     return path
 
 
@@ -1066,7 +1067,7 @@ def test_the_ask_tab_keeps_the_conversation_and_can_start_over(db_path, fake_age
     replies = [text.value for text in app.markdown if text.value.startswith("Answer to:")]
     assert replies == ["Answer to: First?", "Answer to: Second?"]
     assert len(app.session_state["ask_history"]) == 4
-    app.button(key="ask_reset").click().run()
+    app.sidebar.button(key="ask_new_chat").click().run()
     assert not [text.value for text in app.markdown if text.value.startswith("Answer to:")]
     assert app.session_state["ask_history"] == []
 
@@ -1100,3 +1101,84 @@ def test_the_ask_tab_says_when_no_api_key_is_set(db_path, monkeypatch):
     app = page("Ask")
     assert any("ANTHROPIC_API_KEY" in warning.value for warning in app.warning)
     assert not app.exception
+
+
+# ---- Saved chats ----------------------------------------------------------------------------
+
+
+def saved_chats(db_path):
+    """The chats saved under the test's data folder (set by the db_path fixture)."""
+    from saber.app import history
+
+    return history.list_chats(db_path.parent / "data" / "chats")
+
+
+def replies(app: AppTest) -> list[str]:
+    return [text.value for text in app.markdown if text.value.startswith("Answer to:")]
+
+
+def test_each_answer_saves_the_chat_titled_from_its_first_question(db_path, fake_agent):
+    app = page("Ask")
+    assert any("saved here" in caption.value for caption in app.sidebar.caption)
+    app.chat_input[0].set_value("First?").run()
+    app.chat_input[0].set_value("Second?").run()
+    chats = saved_chats(db_path)
+    assert [chat["title"] for chat in chats] == ["First?"]  # one chat, saved twice
+    assert app.sidebar.button(key=f"ask_open_{chats[0]['id']}").label == "First?"
+    assert any(caption.value == "Today" for caption in app.sidebar.caption)
+
+
+def test_a_reopened_chat_shows_its_turns_and_takes_follow_ups(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("First?").run()
+    chat_id = saved_chats(db_path)[0]["id"]
+
+    app = page("Ask")  # a reload: a new browser session
+    assert replies(app) == []
+    app.sidebar.button(key=f"ask_open_{chat_id}").click().run()
+    assert replies(app) == ["Answer to: First?"]
+    assert [code.value for code in app.code] == ["select count(*) from analytics.fct_games"]
+    assert len(app.session_state["ask_history"]) == 2
+    app.chat_input[0].set_value("Follow-up?").run()
+    assert replies(app) == ["Answer to: First?", "Answer to: Follow-up?"]
+    assert len(app.session_state["ask_history"]) == 4  # the follow-up saw the old history
+    assert [chat["id"] for chat in saved_chats(db_path)] == [chat_id]  # same chat, not a new one
+    assert not app.exception
+
+
+def test_new_chat_starts_another_file_and_lists_it_first(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("Older?").run()
+    app.sidebar.button(key="ask_new_chat").click().run()
+    assert replies(app) == []
+    app.chat_input[0].set_value("Newer?").run()
+    assert [chat["title"] for chat in saved_chats(db_path)] == ["Newer?", "Older?"]
+
+
+def test_delete_asks_first_and_moves_the_file_aside(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("Delete me?").run()
+    chat_id = saved_chats(db_path)[0]["id"]
+    app.sidebar.button(key=f"ask_delete_{chat_id}").click().run()
+    app.sidebar.button(key=f"ask_delete_no_{chat_id}").click().run()  # Cancel keeps it
+    assert len(saved_chats(db_path)) == 1
+    app.sidebar.button(key=f"ask_delete_{chat_id}").click().run()
+    app.sidebar.button(key=f"ask_delete_yes_{chat_id}").click().run()
+    assert saved_chats(db_path) == []
+    assert (db_path.parent / "data" / "chats" / "deleted" / f"{chat_id}.json").exists()
+    assert replies(app) == []  # it was open, so the Ask tab empties
+    assert not app.exception
+
+
+def test_a_failed_question_is_not_saved(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("fail").run()
+    assert saved_chats(db_path) == []
+    app.chat_input[0].set_value("Works?").run()
+    chats = saved_chats(db_path)
+    assert [chat["title"] for chat in chats] == ["Works?"]
+
+
+def test_the_chat_list_is_on_ask_only(db_path, fake_agent):
+    assert not page("Standings").sidebar.button
+    assert page("Ask").sidebar.button(key="ask_new_chat")

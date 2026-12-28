@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 6, Dec 27, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 7, Dec 27, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -253,12 +253,19 @@ Each step runs end to end before the next starts. If time runs short, M3 can sta
 
 M2 builds basic standings (W, L, pct) and the player and team season lines, because validation needs them. Batting: G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS. Pitching: G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP. Rates are calculated from summed counts, never by averaging per-game rates. M3 adds the leaderboards, the remaining standings columns, and the FanGraphs and Savant metrics.
 
-## 9. Agent (M4, outline)
-- Own loop on the Anthropic Python SDK tool runner. Default model `claude-sonnet-5-5`, compared against `claude-haiku-5-5` on the golden set.
-- **Tier 1 tools:** call tested metric functions; preferred whenever a question maps to one.
-- **Tier 2 tool:** `run_sql(query)` uses a read-only DuckDB connection, allows a single `SELECT` statement against `analytics.*` only, and enforces a row limit and timeout.
-- Every answer shows the SQL, names the source, states assumptions, mentions data gaps that affect the result, and asks when a term is not in the glossary.
-- The system prompt is assembled from `context/` files, so improving answers means editing markdown, not code.
+## 9. Agent (M4)
+Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **Ask** tab in the dashboard.
+
+- **Loop:** our own small loop on the `anthropic` Python SDK (dependency approved), not the SDK's beta tool runner: ask Claude, run the tool it picked, send back the result, repeat until it answers. Owning the loop lets us record every SQL statement for display and stop after about 8 tool calls per question, which caps cost.
+- **Model:** `claude-sonnet-5-5` at a low effort setting, with the API's automatic refusal fallback turned on. Compared against `claude-haiku-5-5` on the golden set in M5.
+- **Tier 1 tools** wrap the tested metric functions in `saber.metrics`, grouped so the model has few to choose from: `standings`, `leaders` (batting, pitching, advanced or Statcast; season or dates), `player_lines`, `team_lines`, `player_roles`, `seasons` (which are loaded, and their dates) and `find_player` (a name to Retrosheet IDs, every match listed, because hard rule 5 forbids joining on names). Preferred whenever a question maps to one.
+- **Tier 2 tool:** `run_sql(query)`. Its own read-only DuckDB connection with external access off and configuration locked (so it can't read files such as `.env`); DuckDB's parser must find exactly one `SELECT` whose tables are all in `analytics`; at most 200 rows; stopped after about 10 seconds.
+- **System prompt:** `context/agent.md`, then `glossary.md`, `metrics.md`, `schema.md` and `examples.md`, word for word, in that order, cached. Improving answers means editing markdown, not code.
+- **Answers** name the source, state assumptions, give sample sizes beside rates, mention data gaps that affect the result, and ask when a term is not in the glossary. The app shows the SQL behind each answer.
+- **Conversation memory:** the browser session only; nothing is saved.
+- **Cost:** tool-call and answer-length caps per question, plus a spend limit in the Anthropic Console. The key is `ANTHROPIC_API_KEY` in `.env`.
+- **Tests:** unit tests use a fake client, so `uv run pytest` makes no API calls; guard tests try every way around `run_sql`'s limits; a few real questions are run by hand, with the owner's OK, before merging.
+- **Delivery:** three PRs: the context library, then the SQL guard and tools, then the loop and the Ask tab.
 
 ## 10. Testing and evals
 - **Unit tests** on tiny hand-written CSV fixtures: parsing, idempotent reload, `stattype` and `gametype` filters, blanks kept as null, doubleheaders, cut-off and overlapping Savant files.

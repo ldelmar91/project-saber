@@ -1,0 +1,98 @@
+# Metric definitions
+
+The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
+
+Status: **draft for approval** (Dec 27, 2026). Decisions that need the owner are marked **Decision** and listed at the end.
+
+## General rules
+- **One source per stat** (design doc §4). Full seasons read the Lahman season tables (`:first_season`, `:last_season`). Date ranges read the Retrosheet game tables (`:start_date`, `:end_date`). FanGraphs and Savant metrics come only from their own tables.
+- **"This season"** is the latest season loaded, never today's date.
+- **Rates come from summed counts**, never from averaging per-game or per-stint rates. Sum each count on its own, because a blank in one column must not drop the row (design doc §5).
+- **Divide safely.** A rate with a zero denominator is null, not zero, and null rates never rank.
+- **Players roll up across stints.** A traded player has one line for MLB, built from all stints. Team splits keep the team.
+- **League leaders count only stats earned in that league** (design doc §8). An AL leaderboard sums only AL stints. 119 players batted for teams in both leagues in 2025.
+- **Ties share a rank** (`rank()`, so 1, 2, 2, 4). Leaderboards return the top N (default 10) plus anyone tied with the Nth.
+- **Names, not codes.** Show `dim_players.player_name` and `dim_teams.team_name`.
+
+## Qualifying
+Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (HR, RBI, SB, K, W, SV, IP, WAR) have no minimum.
+
+| Who | Rule | Full 2025 season |
+|---|---|---|
+| Batters | 3.1 plate appearances per team game | 502 PA |
+| Pitchers | 1 inning (3 outs) per team game | 162 IP (486 outs) |
+
+- **Team games** are the games the player's team actually played: `fct_team_season.games` for a season, and the team's games between `:start_date` and `:end_date` in `fct_team_game` for a range. Never assume 162 (short seasons such as 2020).
+- **Traded players. Decision 2.** MLB requires the full minimum however many teams a player was on. Recommended: use the most games played by any of the player's teams in the period. For a full season that is 162, matching MLB.
+- Round the batting threshold to the nearest whole PA, as MLB does: a batter needs `plate_appearances >= round(3.1 * team_games)` (502.2 becomes 502). A pitcher needs `outs_pitched >= 3 * team_games`.
+- The same rules qualify the FanGraphs and Savant rate stats (wRC+, wOBA, FIP, xwOBA, exit velocity, hard-hit rate), so one list of qualified players serves every leaderboard. **Decision 3.** Savant's own leaderboards use other minimums, so its top 10 may differ from ours.
+
+## Standings
+One row per team, grouped by league and division. Source: Lahman `fct_team_season` for full-season W and L; Retrosheet `fct_team_game` joined to `fct_games` for date ranges, last 10 and streak. **Decision 1.**
+
+| Column | Definition |
+|---|---|
+| W, L | Wins and losses. 2025 has no ties. |
+| Pct | `W / (W + L)`, shown to three places (`.574`). |
+| GB | Games behind the division leader: `((leader W - W) + (L - leader L)) / 2`. The leader shows `-`. Shown in halves (`3.5`). |
+| Last 10 | W-L over the team's last 10 games on or before the end of the period. |
+| Streak | `W3` or `L2`: the run of identical results ending with the team's last game. |
+
+Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders sort correctly. The division leader has the best Pct; with equal Pct, both show `-`. Tiebreakers for playoff seeding are out of scope.
+
+## Season lines
+One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`; date ranges read `fct_batting_game` and `fct_pitching_game`.
+
+**Batting:** G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS.
+**Pitching:** G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP.
+
+The Lahman PA is `AB + BB + HBP + SH + SF` and misses times reached on catcher's interference (88 in 2025). The Retrosheet PA includes them, so a date range covering the whole season can be a little higher. That difference is expected.
+
+## Batting formulas
+| Stat | Formula | Qualifier |
+|---|---|---|
+| AVG | `H / AB` | yes |
+| OBP | `(H + BB + HBP) / (AB + BB + HBP + SF)` | yes |
+| SLG | `TB / AB`, where `TB = H + 2B + 2*3B + 3*HR` | yes |
+| OPS | `OBP + SLG`, each from summed counts | yes |
+| HR, RBI, SB | sums | no |
+
+Rate stats show three places without the leading zero (`.312`), OPS included (`.912`, or `1.036`).
+
+## Pitching formulas
+| Stat | Formula | Qualifier |
+|---|---|---|
+| ERA | `27 * ER / outs_pitched` | yes |
+| WHIP | `3 * (BB + H) / outs_pitched` (walks include intentional walks; hit batters do not count) | yes |
+| K | sum of `pitcher_strikeouts` | no |
+| W, SV | sums | no |
+| IP | `outs_pitched / 3`; shown as whole innings plus thirds, so 487 outs show as `162.1` | no |
+
+ERA and WHIP show two places. Ranking by IP uses outs, never the displayed `162.1`.
+
+## FanGraphs metrics
+Imported as published, season only. They can't answer a date-range question; the agent says so.
+
+| Stat | Table | Notes |
+|---|---|---|
+| WAR | `fwar` in both advanced tables | Called fWAR, because Baseball-Reference's WAR differs. A two-way player's WAR is batting plus pitching. Counting stat: no qualifier. |
+| wOBA | `fct_advanced_batting_season.woba` | Null for players who never batted. |
+| wRC+ | `fct_advanced_batting_season.wrc_plus` | 100 is league average. |
+| FIP | `fct_advanced_pitching_season.fip` | FanGraphs' formula: `(13*HR + 3*(BB + HBP - IBB) - 2*K) / IP + constant`. Check 4 shows our Lahman counts reproduce it. |
+
+FanGraphs gives one row per player for the season, so these leaderboards are MLB-wide only. **Decision 4.**
+
+## Savant metrics
+From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_id`). They work for seasons and date ranges, because every pitch has a date. Checked against Savant's leaderboards for every 2025 player (design doc §5).
+
+| Stat | Formula | Notes |
+|---|---|---|
+| xwOBA | `sum(expected_woba_value) / sum(expected_woba_denominator)` | Leaves out catcher's interference. Three places. |
+| Average exit velocity | `avg(exit_velocity) filter (where not is_bunt)` | Balls in play only, without bunts. One place, mph. |
+| Hard-hit rate | `sum(is_hard_hit) / count(*) filter (where pitch_result = 'in_play')` | 95 mph or more, over all balls in play, tracked or not. Percent, one place. |
+
+## Decisions for the owner
+1. **Standings source.** Recommended: Lahman for full-season W-L, as the one-source rule says, and Retrosheet for date ranges, last 10 and streak. Check 1 shows they agree on every 2025 record, so standings never mix two answers.
+2. **Traded players' qualifying.** Recommended: the most games played by any of the player's teams in the period (162 for a full season, as MLB does).
+3. **One qualifier for every rate stat**, FanGraphs and Savant included, rather than copying each site's own minimums. Recommended, because then "qualified" means one thing everywhere.
+4. **FanGraphs leaderboards MLB-wide only**, because FanGraphs combines a traded player's stints. Recommended; the alternative is splitting its stats by league, which it doesn't publish.

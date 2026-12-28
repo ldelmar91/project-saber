@@ -17,8 +17,9 @@ PACKAGE = "saber"
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = PACKAGE_DIR.parents[1]
 # Files the code reads at run time, so a change to them counts as a code change too: the
-# metric SQL. (Not saber.config's paths: importing it here would load a saber module early.)
-WATCHED = ((REPO_DIR / "sql" / "metrics", "*.sql"),)
+# metric SQL and the glossary. (Not saber.config's paths: importing it here would load a saber
+# module early.)
+WATCHED = ((REPO_DIR / "sql" / "metrics", "*.sql"), (REPO_DIR / "context", "glossary.md"))
 STAMP = "_saber_code_version"  # set on each loaded module: the code version when it was loaded
 
 

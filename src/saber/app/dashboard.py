@@ -61,28 +61,41 @@ def show_table(
     *,
     hide: tuple[str, ...] = (),
     note: str = "",
-    side_headers: bool = False,
+    headers: dict[str, str] | None = None,
+    explained: bool = False,
 ) -> None:
-    """A table sized to its rows, in its layout's order, then a caption naming its source."""
+    """A table sized to its rows, in its layout's order, then a caption naming its source.
+
+    Every header has a tooltip; with `explained`, a "What do these mean?" button comes first.
+    """
     if not rows:
         st.info("No rows for this choice.")
         return
-    shown = views.columns(rows, layout, stat, hide, side_headers=side_headers)
+    shown = views.columns(rows, layout, stat, hide, headers=headers)
+    if explained:
+        explain([column.name for column in shown])
     config = {}
     for column in shown:
         width = "medium" if column.name in WIDE_COLUMNS else None
         pinned = True if column.name in PINNED_COLUMNS else None
         header = column.header or " "
+        help_text = views.column_help(column.name)
         if column.is_text:
             config[column.name] = st.column_config.TextColumn(
-                header, alignment="right", width=width, pinned=pinned
+                header, alignment="right", width=width, pinned=pinned, help=help_text
             )
         elif column.number_format:
             config[column.name] = st.column_config.NumberColumn(
-                header, format=column.number_format, width=width, pinned=pinned
+                header,
+                format=column.number_format,
+                width=width,
+                pinned=pinned,
+                help=help_text,
             )
         else:
-            config[column.name] = st.column_config.Column(header, width=width, pinned=pinned)
+            config[column.name] = st.column_config.Column(
+                header, width=width, pinned=pinned, help=help_text
+            )
     st.dataframe(
         views.display_rows(rows, shown),
         column_order=[column.name for column in shown],
@@ -216,6 +229,7 @@ TIE_RULE = "Ties are shown as ties; MLB's tiebreakers are not applied."
 
 
 def standings_tab(period: Period) -> None:
+    explain(["status", *views.STANDINGS_LAYOUT])
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
     # A date range isn't a race to a finish, so it has no division or wild-card labels.
     race = not (period.by_dates and not period.as_of)
@@ -235,6 +249,7 @@ def standings_tab(period: Period) -> None:
                         show_table(
                             group,
                             views.STANDINGS_LAYOUT,
+                            headers=views.STANDINGS_HEADERS,
                             hide=("league", "division", "status", "wild_card_games_behind"),
                         )
         if notes:
@@ -253,6 +268,7 @@ def standings_tab(period: Period) -> None:
                     show_table(
                         views.wild_card_order(group),
                         views.STANDINGS_LAYOUT,
+                        headers=views.STANDINGS_HEADERS,
                         hide=("league", "division", "games_behind"),
                         note=views.join_caption(*views.tie_notes(group), TIE_RULE),
                     )
@@ -261,6 +277,7 @@ def standings_tab(period: Period) -> None:
                     show_table(
                         group,
                         views.STANDINGS_LAYOUT,
+                        headers=views.STANDINGS_HEADERS,
                         hide=("league", "status", "wild_card_games_behind"),
                     )
     with mlb:
@@ -269,7 +286,10 @@ def standings_tab(period: Period) -> None:
             st.info(NO_GAMES)
             return
         show_table(
-            rows, views.STANDINGS_LAYOUT, hide=("division", "status", "wild_card_games_behind")
+            rows,
+            views.STANDINGS_LAYOUT,
+            hide=("division", "status", "wild_card_games_behind"),
+            headers=views.STANDINGS_HEADERS,
         )
 
 
@@ -346,7 +366,7 @@ def leaders_tab(period: Period) -> None:
     )
     role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
     note = "Ranked lowest first: lower is better." if views.lower_is_better(stat, role) else ""
-    show_table(rows, views.LAYOUTS["leaders", side, category], stat, note=note)
+    show_table(rows, views.LAYOUTS["leaders", side, category], stat, note=note, explained=True)
 
 
 def teams_tab(period: Period) -> None:
@@ -375,7 +395,8 @@ def teams_tab(period: Period) -> None:
         views.LAYOUTS["lines", side, category],
         hide=() if category == "Advanced" else ("teams",),
         note=note,
-        side_headers=True,
+        headers=views.SIDE_HEADERS,
+        explained=True,
     )
 
 
@@ -419,10 +440,11 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         if own is not None:
             tiles.insert(1, (f"{side} fWAR", f"{own:.1f}", views.SOURCE_NAMES["fangraphs"]))
     for column, (name, value, _) in zip(st.columns(max(len(tiles), 4)), tiles, strict=False):
-        column.metric(name, value)
+        column.metric(name, value, help=views.stat_help(name))
     if tiles:
         st.caption(views.tiles_caption(tiles))
     team_lines = run("team_lines", period=period)
+    explain([key for category in CATEGORIES for key in views.LAYOUTS["lines", side, category]])
     for category in CATEGORIES:
         st.markdown(f"**{category}**")
         if category == "Advanced" and period.by_dates:
@@ -436,7 +458,7 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
             rows,
             views.LAYOUTS["lines", side, category],
             hide=("player_name",) if len(rows) > 1 else ("player_name", "teams"),
-            side_headers=True,
+            headers=views.SIDE_HEADERS,
         )
     other = [s for s in SIDES if s not in sides and (s, "Standard") in mine]
     for other_side in other:
@@ -449,12 +471,29 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
             )
 
 
+def explain(keys: list[str]) -> None:
+    """A "What do these mean?" button listing the stats in a table; it works on phones too."""
+    if text := views.explanations(keys):
+        with st.popover("What do these mean?"):
+            st.markdown(text)
+
+
+def glossary_tab() -> None:
+    """Every stat the dashboard shows, grouped as the tabs are, from context/glossary.md."""
+    st.caption("What each stat means, a rough guide to what's good, and where it comes from.")
+    for group, text in views.glossary_sections():
+        st.markdown(f"##### {group}")
+        st.markdown(text)
+
+
 def main() -> None:
     st.set_page_config(page_title="Saber", layout="wide")
     title = st.empty()
     period = choose_period()
     title.markdown(f"#### Saber · {period.describe()}")
-    standings, leaders, teams, players = st.tabs(["Standings", "Leaders", "Teams", "Players"])
+    standings, leaders, teams, players, glossary = st.tabs(
+        ["Standings", "Leaders", "Teams", "Players", "Glossary"]
+    )
     with standings:
         standings_tab(period)
     with leaders:
@@ -463,6 +502,8 @@ def main() -> None:
         teams_tab(period)
     with players:
         players_tab(period)
+    with glossary:
+        glossary_tab()
 
 
 main()

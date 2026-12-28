@@ -14,6 +14,32 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-28: Saved chat history in the Ask tab
+The owner asked to be able to return to older chats. Discovery first: the owner took all nine recommendations.
+
+**Decisions made (owner, this session)**
+1. One JSON file per chat in `data/chats/` (gitignored, follows `SABER_DATA_DIR`), named by time plus a short random id.
+2. Each file keeps the title, created and updated times, each turn's question, reply, steps, SQL, token use and model, and the API history, so a reopened chat takes follow-ups and M5 can reuse past questions.
+3. Title: the first question, cut at a word to about 60 characters. No AI-made titles.
+4. Delete only, with a confirm step; it moves the file to `data/chats/deleted/`. No rename.
+5. The newest 20 under Today, Yesterday and Earlier, with "Show older chats" for the rest.
+6. The sidebar shows on Ask only.
+7. Saved after each answer; failed questions aren't saved; an empty chat isn't saved.
+8. "New chat" in the sidebar replaces the "New conversation" button.
+9. Checked with two live questions (owner's OK).
+
+**Done**
+- `src/saber/app/history.py`: save, load, list, delete, titles, date groups and JSON for the SDK's message blocks (`model_dump`). It writes a temporary file and then renames it, so a crash can't leave a half-written chat.
+- `dashboard.py`: `chat_sidebar` and `chat_entry` in `st.sidebar`, drawn only while Ask is open; New chat, open and delete use button callbacks.
+- Tests: `tests/test_history.py` and six new Ask-tab tests with the fake agent; tests save chats under `tmp_path`. 629 tests pass (data tests not run in this worktree, which has no database).
+- Browser check on the 2025 data: asked "Who led the AL in home runs?", reloaded the page, reopened the chat from the sidebar, asked "And who was second in the NL?" and got Ohtani (55, behind Schwarber's 56), so the reopened history worked. Then deleted it. Explore has no sidebar.
+
+**Not done or not checked**
+- The delete icon has a tooltip but no screen-reader name (Streamlit icon buttons).
+
+**Rule reworded (owner)**
+- CLAUDE.md hard rule 1 and design doc §"No hardcoded today": the clock never chooses data. `history.now()` is the one clock read, for chat timestamps only.
+
 ### 2026-12-27: UX review build: drill paths, periods, layout (PRs #44, #45, #46)
 Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), stacked, each checked in the browser on the 2025 data. The owner merged all three; #46 was squash-merged.
 

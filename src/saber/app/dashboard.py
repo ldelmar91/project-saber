@@ -20,6 +20,7 @@ CODE_VERSION = reload.forget_changed_modules()
 
 from saber.agent.loop import Agent, describe_api_error  # noqa: E402
 from saber.app import chat, views  # noqa: E402
+from saber.app import history as history_files  # noqa: E402
 from saber.app.views import CATEGORIES, PERIOD_KINDS, SIDES, Period  # noqa: E402
 from saber.config import get_settings  # noqa: E402
 from saber.metrics import Rows  # noqa: E402
@@ -769,12 +770,12 @@ def ask_tab() -> None:
         )
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
+    chat_sidebar()
     if turns:
-        top = st.container(horizontal=True, vertical_alignment="center")
-        if top.button("New conversation", key="ask_reset"):
-            turns.clear()
-            history.clear()
-        top.caption("Follow-ups remember this conversation until you start a new one.")
+        st.caption(
+            "Follow-ups remember this conversation. It is saved after each answer; start "
+            "another with New chat in the sidebar."
+        )
 
     for number, turn in enumerate(turns):
         show_turn(turn, number)
@@ -791,16 +792,149 @@ def ask_tab() -> None:
         return
     with st.chat_message("user"):  # show the question at once, before the answer comes
         st.markdown(question)
-    turn: dict[str, Any] = {"question": question}
+    asked_at = history_files.now()
+    turn: dict[str, Any] = {"question": question, "asked_at": asked_at.isoformat()}
     with st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."):
         try:
-            answer = make_agent().ask(question, history)
+            agent = make_agent()
+            answer = agent.ask(question, history)
         except Exception as error:  # an API failure: say so and keep the conversation
             turn["error"] = describe_api_error(error)
         else:
-            turn |= {"text": answer.text, "steps": answer.steps, "usage": answer.usage}
+            turn |= {
+                "text": answer.text,
+                "steps": answer.steps,
+                "usage": answer.usage,
+                "model": getattr(agent, "model", None),
+            }
     turns.append(turn)
+    if "error" not in turn:
+        save_current_chat(turns, history, asked_at)
     st.rerun()  # draw the new turn above the question box, with the earlier ones
+
+
+def save_current_chat(
+    turns: list[dict[str, Any]], history: list[dict[str, Any]], updated: Any
+) -> None:
+    """Save the open chat after an answer, giving it an id the first time."""
+    state = st.session_state
+    if not state.get("ask_chat_id"):
+        state["ask_chat_id"] = history_files.new_chat_id(updated)
+        state["ask_chat_created"] = updated
+    history_files.save_chat(
+        state["ask_chat_id"], turns, history, created=state["ask_chat_created"], updated=updated
+    )
+
+
+def start_new_chat() -> None:
+    """Empty the Ask tab. The chat that was open is already saved."""
+    state = st.session_state
+    state["ask_turns"] = []
+    state["ask_history"] = []
+    state["ask_chat_id"] = None
+    state["ask_confirm_delete"] = None
+    forget_detail_toggles()
+
+
+def open_chat(chat_id: str) -> None:
+    """Reopen a saved chat: its turns to show and its history, so follow-ups work."""
+    saved = history_files.load_chat(chat_id)
+    state = st.session_state
+    state["ask_turns"] = saved["turns"]
+    state["ask_history"] = saved["history"]
+    state["ask_chat_id"] = chat_id
+    state["ask_chat_created"] = saved["created"]
+    state["ask_confirm_delete"] = None
+    forget_detail_toggles()
+
+
+def delete_chat(chat_id: str) -> None:
+    """Delete a chat after its confirm button. If it was open, the Ask tab empties."""
+    history_files.delete_chat(chat_id)
+    if st.session_state.get("ask_chat_id") == chat_id:
+        start_new_chat()
+    st.session_state["ask_confirm_delete"] = None
+
+
+def ask_to_delete(chat_id: str | None) -> None:
+    st.session_state["ask_confirm_delete"] = chat_id
+
+
+def forget_detail_toggles() -> None:
+    """Close every "Technical details" toggle, so another chat opens with them folded."""
+    for key in [key for key in st.session_state if str(key).startswith("ask_details_")]:
+        del st.session_state[key]
+
+
+def chat_sidebar() -> None:
+    """Past chats in the sidebar, newest first, under Today, Yesterday and Earlier.
+
+    The open chat's button is highlighted. Delete asks first, then moves the file to
+    data/chats/deleted/.
+    """
+    sidebar = st.sidebar
+    sidebar.button(
+        "New chat",
+        key="ask_new_chat",
+        icon=":material/add:",
+        on_click=start_new_chat,
+        width="stretch",
+    )
+    chats = history_files.list_chats()
+    if not chats:
+        sidebar.caption("Your chats are saved here after each answer.")
+        return
+    sidebar.markdown("##### Chats")
+    shown = chats[: history_files.LISTED]
+    older = chats[history_files.LISTED :]
+    if older and sidebar.toggle(f"Show older chats ({len(older)})", key="ask_show_older"):
+        shown = chats
+    today = history_files.now().date()
+    group = None
+    for saved in shown:
+        label = history_files.group_label(saved["updated"], today)
+        if label != group:
+            group = label
+            sidebar.caption(label)
+        chat_entry(sidebar, saved)
+
+
+def chat_entry(sidebar: Any, saved: dict[str, Any]) -> None:
+    """One chat in the sidebar: its title to open it and a delete button, or the confirm step."""
+    chat_id = saved["id"]
+    if st.session_state.get("ask_confirm_delete") == chat_id:
+        box = sidebar.container(border=True)
+        box.markdown("**Delete this chat?**")
+        box.caption(saved["title"])
+        row = box.container(horizontal=True)
+        row.button(
+            "Delete",
+            key=f"ask_delete_yes_{chat_id}",
+            type="primary",
+            on_click=delete_chat,
+            args=(chat_id,),
+        )
+        row.button("Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,))
+        return
+    row = sidebar.container(horizontal=True, vertical_alignment="center", gap="small")
+    is_open = st.session_state.get("ask_chat_id") == chat_id
+    row.button(
+        saved["title"],
+        key=f"ask_open_{chat_id}",
+        type="secondary" if is_open else "tertiary",
+        on_click=open_chat,
+        args=(chat_id,),
+        width="stretch",
+    )
+    row.button(
+        "",
+        key=f"ask_delete_{chat_id}",
+        icon=":material/delete:",
+        help="Delete this chat",
+        type="tertiary",
+        on_click=ask_to_delete,
+        args=(chat_id,),
+    )
 
 
 def show_turn(turn: dict[str, Any], number: int) -> None:

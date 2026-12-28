@@ -14,6 +14,22 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-27: dashboard tweaks (planning)
+PR #32 (the first dashboard) is merged. The tweaks are on `m3-dashboard-tweaks`; no code yet.
+
+**Decisions made (owner)**
+- Period: Whole season, Season as of (one end date) and Date range, with Streamlit's date slider kept in sync with separate start and end date boxes.
+- Standings: Division, League and MLB views. League adds the wild card; ties are shown as ties, with no tiebreakers.
+- Leaders and Teams are organized as Batting or Pitching, then Standard, Advanced (FanGraphs) or Statcast, not by source. Batting fWAR under Batting, pitching fWAR under Pitching; player cards show total fWAR above both.
+- "Savant" is relabeled "Statcast" in the app (Statcast is MLB's tracking system; Baseball Savant publishes it). Code names stay `savant_*`.
+- Player cards follow MLB's two-way rule (20 IP and 20 games with 3+ PA): pitchers see pitching first, only two-way players see both fully, and the other side is folded away.
+- A Teams tab between Leaders and Players: pick a team, Batting or Pitching, then a stat type, and see every player who appeared for that team in the period. Traded players' Advanced values cover every team, with a note.
+- FanGraphs stays season only: its values are published season totals and can't be cut by date.
+
+**In progress**
+- Draft definitions in `context/metrics.md` (decisions 5 to 8), waiting for owner approval.
+- A separate session is reviewing the dashboard as a user; its suggestions are folded in before building.
+
 ### 2026-12-27: dashboard
 **Done**
 - Added Streamlit (owner approved the dependency). `uv run saber dashboard` opens it at http://localhost:8501 (`--no-browser`, `--port`).

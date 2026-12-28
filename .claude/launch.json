@@ -6,6 +6,13 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "saber", "dashboard", "--no-browser"],
       "port": 8501
+    },
+    {
+      "name": "ux-review-dashboard",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "saber", "dashboard", "--no-browser", "--port", "8517"],
+      "port": 8517,
+      "autoPort": false
     }
   ]
 }

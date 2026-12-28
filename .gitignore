@@ -9,6 +9,9 @@ data/
 # Notes and proposals written by /tutor: local only
 tutor-notes/
 
+# Reports and verdicts written by /ux-review: local only
+ux-reviews/
+
 # Python
 .venv/
 __pycache__/

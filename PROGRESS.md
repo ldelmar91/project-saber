@@ -58,9 +58,10 @@ Three stacked branches, each to be its own PR: `dashboard-round-3` (bugs and lay
 - Three PRs for this round. Two-way cards still open on pitching.
 
 **Next**
-1. Review and merge the three PRs in order: bugs and layout, then glossary, then metrics.
+1. Merge #37 (glossary), then #38 (metrics). #36 is merged; it was squashed, so main was merged into both branches to clear the conflict.
 2. M4: the agent reads `context/glossary.md` word for word as part of its instructions, so the dashboard and the agent share one set of definitions (owner's requirement). Add any new term the agent needs to the glossary first, with approval.
 3. Later: K% and BB%, league averages and percentiles, bookmarkable URLs.
+
 ### 2026-12-27: UX review panel skill
 **Done**
 - Added `/ux-review quick | thorough | tune`, an on-demand UX review by a panel of expert personas. It is read-only and writes reports to the gitignored `ux-reviews/` folder.

@@ -46,18 +46,6 @@ ADVANCED_COLUMNS = {
 }
 
 
-PACKAGE_DIR = Path(metrics.__file__).parent
-
-
-def code_version(folder: Path = PACKAGE_DIR) -> float:
-    """The newest modified time of the saber package's Python files.
-
-    The dashboard keys its cache on this, so a result worked out by an older saber.metrics is
-    not shown after that module is changed and reloaded.
-    """
-    return max((path.stat().st_mtime for path in folder.rglob("*.py")), default=0.0)
-
-
 def connect_read_only(db_path: Path) -> duckdb.DuckDBPyConnection:
     """Open the database read-only, so the dashboard can never change it.
 

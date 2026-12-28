@@ -1,18 +1,18 @@
 """Tests for the dashboard: which metric each view calls, how rows are shown, and the page."""
 
 import os
-import subprocess
+import sys
+import types
 from datetime import date
 from pathlib import Path
 
 import pytest
 import streamlit as st
-from streamlit import file_util
 from streamlit.testing.v1 import AppTest
 from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
 
-from saber import cli, metrics
-from saber.app import views
+from saber import metrics
+from saber.app import reload, views
 from saber.app.views import Period
 from saber.db import connect, create_raw_tables
 from saber.transform import run_transforms
@@ -382,38 +382,61 @@ def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
 # ---- Code changes reach a running server ----------------------------------------------------
 
 
-def test_the_server_reloads_saber_modules_that_change(db_path, monkeypatch):
-    # Regression: Streamlit reloads only modules in the page's folder or on PYTHONPATH, so a
-    # server started before a change to saber.metrics kept the old module, and the new page
-    # failed with "standings() got an unexpected keyword argument 'group_by'".
-    started = {}
-
-    def fake_run(command, check, env):
-        started.update(command=command, env=env)
-        return subprocess.CompletedProcess(command, 0)
-
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
-    monkeypatch.setenv("PYTHONPATH", "elsewhere")
-    assert cli.main(["dashboard", "--no-browser", "--port", "8599"]) == 0
-    pythonpath = started["env"]["PYTHONPATH"]
-    assert pythonpath.split(os.pathsep)[-1] == "elsewhere"  # the user's own path is kept
-    monkeypatch.setenv("PYTHONPATH", pythonpath)  # what the server sees
-    for module in (metrics, views, cli):
-        assert file_util.file_in_pythonpath(module.__file__), module.__name__
+@pytest.fixture
+def saber_modules():
+    """Put sys.modules' saber entries back as they were after the test, and keep them loaded."""
+    before = {name: m for name, m in sys.modules.items() if name.split(".")[0] == "saber"}
+    for module in before.values():  # loaded long ago: never stale during these tests
+        setattr(module, reload.STAMP, float("inf"))
+    yield before
+    for name in [name for name in sys.modules if name.split(".")[0] == "saber"]:
+        del sys.modules[name]
+    sys.modules.update(before)
+    for module in before.values():
+        delattr(module, reload.STAMP)
 
 
-def test_the_code_version_moves_when_a_file_changes(tmp_path):
-    (tmp_path / "metrics.py").write_text("")
-    (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "views.py").write_text("")
-    before = views.code_version(tmp_path)
-    os.utime(tmp_path / "app" / "views.py", (before + 60, before + 60))
-    assert views.code_version(tmp_path) == before + 60
-    assert views.code_version(tmp_path / "empty") == 0.0
+def test_a_running_server_drops_saber_modules_older_than_their_files(db_path, saber_modules):
+    # Regression: Streamlit kept a saber.metrics loaded before PR #33 while it reloaded
+    # views.py, and the new views called the old metrics: "standings() got an unexpected
+    # keyword argument 'group_by'".
+    stale = types.ModuleType("saber.metrics")
+    stale.__dict__.update(metrics.__dict__)
+    stale.standings = lambda con, start_date, end_date: []  # the signature before PR #33
+    setattr(stale, reload.STAMP, 0.0)  # loaded before the files last changed
+    sys.modules["saber.metrics"] = stale
+    sys.modules["saber"].metrics = stale
+    for name in ("saber.app", "saber.app.views"):  # what Streamlit reloads on its own
+        del sys.modules[name]
+    app = page()
+    assert not app.exception
+    assert sys.modules["saber.metrics"] is not stale
+    assert any("AL East" in text.value for text in app.markdown)
 
 
-def test_cached_results_are_dropped_when_the_code_changes(db_path, monkeypatch):
-    # Regression: the cache was keyed on the database alone, so after saber.metrics changed
+def test_modules_are_dropped_only_when_a_file_is_newer(tmp_path, monkeypatch):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("")
+    for name in ("fakepkg", "fakepkg.a", "fakepkgx"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    version = reload.forget_changed_modules("fakepkg", tmp_path)
+    assert version == reload.code_version(tmp_path) > 0
+    reload.stamp_modules(version, "fakepkg")
+    assert getattr(sys.modules["fakepkg.a"], reload.STAMP) == version
+    assert not hasattr(sys.modules["fakepkgx"], reload.STAMP)  # another package
+
+    assert reload.forget_changed_modules("fakepkg", tmp_path) == version
+    assert "fakepkg.a" in sys.modules  # nothing changed, nothing dropped
+
+    os.utime(tmp_path / "pkg" / "a.py", (version + 60, version + 60))
+    assert reload.forget_changed_modules("fakepkg", tmp_path) == version + 60
+    assert "fakepkg" not in sys.modules and "fakepkg.a" not in sys.modules
+    assert "fakepkgx" in sys.modules
+    assert reload.code_version(tmp_path / "empty") == 0.0
+
+
+def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules, monkeypatch):
+    # Regression: the cache was keyed on the database alone, so after the saber code changed
     # the page kept showing rows the old code made.
     st.cache_data.clear()
     seen = []
@@ -424,11 +447,11 @@ def test_cached_results_are_dropped_when_the_code_changes(db_path, monkeypatch):
         return real_seasons(con)
 
     monkeypatch.setattr(views, "seasons", seasons)
-    monkeypatch.setattr(views, "code_version", lambda: 1.0)
+    monkeypatch.setattr(reload, "code_version", lambda folder=None: 1.0)
     app = page()
     app.run()
     assert len(seen) == 1  # the second run used the cache
-    monkeypatch.setattr(views, "code_version", lambda: 2.0)
+    monkeypatch.setattr(reload, "code_version", lambda folder=None: 2.0)
     app.run()
     assert len(seen) == 2
     assert not app.exception

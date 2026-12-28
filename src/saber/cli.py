@@ -6,7 +6,6 @@ Run `uv run saber --help` to see commands.
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from datetime import date
@@ -144,19 +143,6 @@ def cmd_size(args: argparse.Namespace) -> int:
     return 0
 
 
-def dashboard_env() -> dict[str, str]:
-    """This environment, with the folder that holds the saber package first on PYTHONPATH.
-
-    Streamlit reloads a changed module only when its file is in the page's own folder
-    (src/saber/app/) or on PYTHONPATH. Without this, a running server keeps the saber.metrics it
-    started with while it reloads the page, and the new page calls the old functions.
-    """
-    env = dict(os.environ)
-    package_root = str(Path(__file__).resolve().parent.parent)
-    env["PYTHONPATH"] = os.pathsep.join(p for p in (package_root, env.get("PYTHONPATH")) if p)
-    return env
-
-
 def cmd_dashboard(args: argparse.Namespace) -> int:
     db_path = get_settings().db_path
     if not db_path.exists():
@@ -168,7 +154,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         command += ["--server.headless", "true"]
     print(f"Starting the dashboard at http://localhost:{args.port} (Ctrl+C to stop)")
     try:
-        return subprocess.run(command, check=False, env=dashboard_env()).returncode
+        return subprocess.run(command, check=False).returncode
     except KeyboardInterrupt:
         return 0
 

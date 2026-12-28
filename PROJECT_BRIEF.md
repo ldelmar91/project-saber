@@ -1,6 +1,6 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 6, Dec 15, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 7, Dec 27, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
 A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The goal is learning, not polish. Budget: about 40 hours over the 2026 holidays for the MVP, then an ongoing project.
@@ -27,7 +27,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 
 ## Architecture
 Files from four sources (scripted where the site allows it, otherwise downloaded by hand) → local cache (gitignored) → DuckDB raw tables → SQL staging and analytics layers → Tier 1 metrics → Streamlit app (chat + small dashboard).
-- **One named source per stat:** Lahman for season totals, Retrosheet for games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. When two sources hold the same number, one is the answer and the other is a check, so the agent never has two answers to choose from.
+- **One named source per stat:** Lahman for season totals (Retrosheet when Lahman has not covered a season yet), Retrosheet for standings, games, plays and date ranges, Savant for tracking data, FanGraphs for advanced metrics. When two sources hold the same number, one is the answer and the other is a check, so the agent never has two answers to choose from.
 - **Shared IDs:** each source identifies players and games differently. `dim_players` and the game matching step hold the links, and every other table joins through them.
 - **Known limits are visible:** only 2025 is loaded, so there are no career answers yet. Unmatched players and games are recorded, and the agent says so when an answer is affected.
 - **Agent, two tiers:** Tier 1 tools run tested metric SQL (standings, leaderboards, player stats). Tier 2 writes read-only SQL against the analytics layer only, guided by the context library. SQL is always shown; assumptions are stated; it asks when a term is undefined.
@@ -47,7 +47,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 | Savant and FanGraphs access | Script, with a hand download as the fallback | Changed Dec 14, 2026: the owner chose to script private, low-volume pulls, because Savant for 2015 to 2025 would be at least 300 files by hand. MLB's terms prohibit automated scripts and FanGraphs supports only its member export, so the owner accepts the risk of losing access. Scripts never work around a block. |
 | WAR | Import from FanGraphs | Its fielding inputs are hard to reproduce. FIP and wOBA have published formulas, so we can calculate them later and check them against the import. |
 | Transforms | Plain SQL files run by Python | dbt is on the roadmap (Later) as its own milestone. |
-| Season totals | Lahman's season tables, checked against Retrosheet game totals | Simple, safe SQL for the agent, plus fielding, leagues and divisions. Building season tables from games would repeat work Lahman already does. |
+| Season totals | Lahman's season tables, checked against Retrosheet game totals; Retrosheet game totals for a season Lahman has not released | Simple, safe SQL for the agent, plus fielding, leagues and divisions. Lahman comes out months after a season, so Retrosheet fills the gap, chosen per season so one answer never mixes sources. |
 | Transformation SQL | Write our own, translating openly licensed code where it helps and crediting it | This repo is public, so code is copied only from projects whose license allows it. Design doc §7 lists a starting point for each source. |
 | Scheduling | CLI commands run by hand | Cron or GitHub Actions arrive with live data. |
 | Stat validation | Sources checked against each other, plus a few hand lookups on Baseball Reference | Overlapping sources already give useful checks. Baseball Reference restricts automated access, so any script follows its `robots.txt` and stops if blocked. |

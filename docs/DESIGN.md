@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 5, Dec 14, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 6, Dec 27, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -55,12 +55,14 @@ docs/                this doc, the download checklist (M2) and later design note
 
 ## 4. Data sources
 
-Each stat has one named source. Where sources overlap, the others are checks.
+Each stat has one named source in each answer. Where sources overlap, the others are checks.
+
+**Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover (all 30 teams, and checks 1–2 pass). The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
 
 | Source | Owns | Grain | How we get it |
 |---|---|---|---|
-| Lahman | season batting, pitching and fielding, final team records, names, leagues, divisions | player, season, stint | one yearly download by hand |
-| Retrosheet | game results, player game lines, plays, anything by date range | game; game and player; play | `saber fetch` |
+| Lahman | season batting, pitching and fielding (Retrosheet is the fallback, see below), team season totals, names, leagues, divisions | player, season, stint | one yearly download by hand |
+| Retrosheet | game results, standings, player game lines, plays, anything by date range | game; game and player; play | `saber fetch` |
 | Baseball Savant | pitch and batted-ball tracking, expected stats (xwOBA) | pitch | `saber fetch` |
 | FanGraphs | WAR, FIP, wOBA, wRC+ | player, season | `saber fetch`, or the member CSV export by hand if blocked |
 | Chadwick Register | matching player IDs, never stats | person | `saber fetch` |

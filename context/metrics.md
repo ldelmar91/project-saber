@@ -2,7 +2,7 @@
 
 The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
 
-Status: **draft for approval** (Dec 27, 2026). Decisions 2–4 were approved on Dec 27, 2026; decision 1 is still open. All four are listed at the end.
+Status: **approved** (Dec 27, 2026), including the four decisions listed at the end.
 
 ## General rules
 - **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`:first_season`, `:last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`:start_date`, `:end_date`). FanGraphs and Savant metrics come only from their own tables.
@@ -28,7 +28,7 @@ Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (
 - The same rules qualify the FanGraphs and Savant rate stats (wRC+, wOBA, FIP, xwOBA, exit velocity, hard-hit rate), so one list of qualified players serves every leaderboard (decision 3, approved). Savant's own leaderboards use other minimums, so its top 10 may differ from ours.
 
 ## Standings
-One row per team, grouped by league and division. Source: see decision 1. Last 10, streak and standings as of a date always need Retrosheet's `fct_team_game` joined to `fct_games`.
+One row per team, grouped by league and division. Source: Retrosheet's `fct_team_game` joined to `fct_games`, for full seasons and date ranges alike (decision 1). Last 10, streak and standings as of a date always need Retrosheet's `fct_team_game` joined to `fct_games`.
 
 | Column | Definition |
 |---|---|
@@ -41,7 +41,7 @@ One row per team, grouped by league and division. Source: see decision 1. Last 1
 Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders sort correctly. The division leader has the best Pct; with equal Pct, both show `-`. Tiebreakers for playoff seeding are out of scope.
 
 ## Season lines
-One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`; date ranges read `fct_batting_game` and `fct_pitching_game`.
+One row per player, or per player and team when split by team. Full seasons read Lahman's `fct_batting_season` and `fct_pitching_season`, or sum the game tables for a season Lahman doesn't cover yet (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
 
 **Batting:** G, PA, AB, R, H, 2B, 3B, HR, RBI, SB, CS, BB, SO, AVG, OBP, SLG, OPS.
 **Pitching:** G, GS, W, L, SV, IP, H, R, ER, HR, BB, SO, ERA, WHIP.
@@ -92,7 +92,7 @@ From `fct_pitches`, for batters (`batter_id`) or for pitchers allowed (`pitcher_
 | Hard-hit rate | `sum(is_hard_hit) / count(*) filter (where pitch_result = 'in_play')` | 95 mph or more, over all balls in play, tracked or not. Percent, one place. |
 
 ## Decisions for the owner
-1. **Source priority for season totals. Open.** Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. Proposed:
+1. **Source priority for season totals. Approved Dec 27, 2026** (design doc §4). Lahman comes out once a year, months after the season (2025 was released Jan 2, 2026), and may miss part of a season. Retrosheet comes out sooner and can rebuild most season totals from its game lines. So:
    - **Standings always come from Retrosheet**, for full seasons too. Last 10, streak and "as of" dates need it anyway, and check 1 shows its records match Lahman's for all 30 teams in 2025.
    - **Player and team season totals prefer Lahman and fall back to Retrosheet** for a season Lahman doesn't fully cover. "Fully covers" means Lahman has all 30 teams for the season and checks 1–2 pass. Otherwise that season's totals are summed from the Retrosheet game tables.
    - **The choice is made per season, never per player or per stat**, so one answer never mixes sources. The answer names the source it used.

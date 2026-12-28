@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 7, Dec 27, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 8, Dec 28, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -59,12 +59,16 @@ Each stat has one named source in each answer. Where sources overlap, the others
 
 **Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover. One flag decides it for each season: `analytics.season_sources` sets `lahman_complete` when Lahman has every team in Retrosheet's season with at least as many games, and three totals tables (`fct_batting_season_totals`, `fct_pitching_season_totals`, `fct_team_season_totals`) hold each season's rows from the source it names. Season metrics and the agent read those tables, so nothing else chooses a source. The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
 
+**Calculated advanced stats (approved Dec 28, 2026).** Saber calculates wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for full seasons too, so a date range covering the season gives the season's number. The formulas are FanGraphs' published ones. wOBA, wRC+ and FIP also need its yearly constants, and wRC+ its five-year park factors; the season's constants apply to every date range in it. FanGraphs' published values for these stats stay in staging, where only tests read them. WAR is still FanGraphs' published season value.
+
+**WPA** (win probability added) is how much a player's plays changed his team's chance of winning. A win-expectancy table gives that chance for each inning, score, outs and bases, assuming two average teams; we build it from how many runs Retrosheet's plays show scoring from each outs-and-bases situation. A play's change goes to the batter, or to the runner on steals and other plays that aren't plate appearances, and the opposite goes to the pitcher. FanGraphs uses licensed tables, so our values come close but don't match exactly.
+
 | Source | Owns | Grain | How we get it |
 |---|---|---|---|
 | Lahman | season batting, pitching and fielding (Retrosheet is the fallback, see below), team season totals, names, leagues, divisions | player, season, stint | one yearly download by hand |
-| Retrosheet | game results, standings, player game lines, plays, anything by date range | game; game and player; play | `saber fetch` |
+| Retrosheet | game results, standings, player game lines, plays, anything by date range, and the counts and plays behind the calculated advanced stats | game; game and player; play | `saber fetch` |
 | Baseball Savant | pitch and batted-ball tracking, expected stats (xwOBA) | pitch | `saber fetch` |
-| FanGraphs | WAR, FIP, wOBA, wRC+ | player, season | `saber fetch`, or the member CSV export by hand if blocked |
+| FanGraphs | WAR; yearly constants and park factors; its other published advanced stats only check ours | player and season; season; season and team | `saber fetch`, or the member CSV export by hand if blocked |
 | Chadwick Register | matching player IDs, never stats | person | `saber fetch` |
 
 **Lahman.** Version 2025 was released Jan 2, 2026, covers 1871–2025 and comes as CSV. Load only the seasons in scope. A "stint" is one stretch with one team, so a traded player has several rows. Checked Dec 14, 2026: the download is a shared Box folder of 27 CSVs and a readme, about 42 MB. For 2025 it has 1,692 batting, 1,015 pitching, 2,244 fielding and 30 team rows. `Teams.csv` has leagues, divisions, franchise codes and Retrosheet team codes (`teamIDretro`), and all 1,470 players in the 2025 stats have a Retrosheet ID (`retroID` in `People.csv`). `retroID` is not unique across all seasons: 21 values repeat, none for a 2025 player. `Teams`, `People`, `Parks` and `Schools` start with a byte order mark, an invisible marker that must be stripped so it doesn't become part of the first column's name. License: CC BY-SA 3.0, with credit to SABR. The 2026 season arrives with the next yearly release.
@@ -87,7 +91,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 
 **Baseball Savant.** One row per pitch, with MLB player IDs and `game_pk`. Fetched by script in short date ranges, regular season only, one request at a time. MLB's terms prohibit automated scripts; the owner chose to script private pulls anyway (see the brief's Key decisions). Results are cut off at 25,000 rows without warning, so `saber fetch` asks for five days at a time, keeps all 119 columns, and stops if a file reaches the limit, repeats a pitch or holds anything but regular-season pitches from its dates. Checked Dec 15, 2026 for 2025: 39 files, about 15 minutes and 466 MB; 712,528 pitches with no repeats, the largest file 22,604. All 2,430 games match the crosswalk, every batter and pitcher is in `dim_players`, and home runs and plate appearances match Retrosheet in every game. `robots.txt` allows everything and sets no crawl delay. Its documented columns have no RBI, earned runs, stolen bases or pitching decisions.
 
-**FanGraphs.** Season leaderboards for batting and pitching, with no minimum playing time, so about two files per season. Include the FanGraphs player ID. `saber fetch` reads the data embedded in the leaderboard page, 100 players at a time, because `robots.txt` forbids asking for every row at once. It caches every column under FanGraphs' own names, in `batting.csv` and `pitching.csv`, and stops if a page has no data or the player count is wrong. Checked Dec 14, 2026 for 2025: 24 requests, about 30 seconds and 8 MB; 1,470 batters with 475 columns and 873 pitchers with 544. Every player has one row, matches the Chadwick Register, and agrees with Lahman on the counts compared. This access is unsupported and could be blocked; the fallback is the member export, whose column names may differ.
+**FanGraphs.** Season leaderboards for batting and pitching, with no minimum playing time, so about two files per season. Include the FanGraphs player ID. `saber fetch` reads the data embedded in the leaderboard page, 100 players at a time, because `robots.txt` forbids asking for every row at once. It caches every column under FanGraphs' own names, in `batting.csv` and `pitching.csv`, and stops if a page has no data or the player count is wrong. Checked Dec 14, 2026 for 2025: 24 requests, about 30 seconds and 8 MB; 1,470 batters with 475 columns and 873 pitchers with 544. Every player has one row, matches the Chadwick Register, and agrees with Lahman on the counts compared. This access is unsupported and could be blocked; the fallback is the member export, whose column names may differ. `saber fetch` will also read the constants and park factors pages, about two requests per season. FanGraphs' terms (section 17) say to access the service only through the interface it provides; the owner accepts that risk for private use.
 
 **Chadwick Register.** Free CSVs that map Retrosheet, MLB, FanGraphs and Baseball Reference player IDs. Attribution required.
 
@@ -162,6 +166,9 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `fct_team_season` | season, team | Lahman |
 | `fct_advanced_batting_season` | season, player | FanGraphs |
 | `fct_advanced_pitching_season` | season, player | FanGraphs |
+| `season_constants` | season | FanGraphs |
+| `park_factors` | season, team | FanGraphs |
+| `win_expectancy` | season, inning, half, score difference, outs, bases | Retrosheet `plays` |
 | `dim_players` | player | Lahman, Chadwick Register |
 | `dim_teams` | season, team | Lahman |
 | `source_coverage` | season, source | row counts, unmatched players and games |
@@ -170,7 +177,7 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `fct_pitching_season_totals` | season, player, team | Lahman or Retrosheet, as `season_sources` says |
 | `fct_team_season_totals` | season, team | Lahman or Retrosheet, as `season_sources` says |
 
-The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only its published metrics, not counts, so the agent can't pick the wrong source for a home run total.
+The Lahman season tables store counts only; rates such as AVG and ERA are calculated when queried. The FanGraphs tables store only WAR, constants and park factors, not counts or the stats we calculate, so the agent can't pick the wrong source.
 
 **Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built. The FanGraphs and plays tables were added for step 2.
 
@@ -190,6 +197,9 @@ Staging has one table per raw table, 16 in total, plus three that match sources:
 | `fct_pitching_game` | `game_id, team_id, player_id` | 20,868 |
 | `fct_advanced_batting_season` | `season, player_id` | 1,470 |
 | `fct_advanced_pitching_season` | `season, player_id` | 873 |
+| `season_constants` | `season` | 1 |
+| `park_factors` | `season, team_id` | 30 |
+| `win_expectancy` | set when built | set when built |
 | `fct_plays` | `game_id, play_number` | 189,311 |
 | `fct_pitches` | `game_id, at_bat_number, pitch_number` | 712,528 |
 | `source_coverage` | `season, source` | 4 |
@@ -205,7 +215,8 @@ Main columns:
 - `season_sources`: `lahman_complete`, `season_totals_source` (`lahman` or `retrosheet`), and each source's teams and team games, which show why the flag is set.
 - Season totals tables: `league`, `team_order` (the order a player joined his teams), `source`, and only the counts check 2 shows both sources agree on. Lahman stints with the same team are added together, because Retrosheet can't tell them apart. Team earned runs are the pitchers' sum in both sources.
 - `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are counted for Savant, the only source whose games need matching.
-- `fct_advanced_batting_season`: `fwar`, `woba`, `wrc_plus`. `fct_advanced_pitching_season`: `fwar`, `fip`. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
+- `season_constants`, `park_factors` and `win_expectancy`: inputs for the calculated stats. Columns are approved in the PRs that build them.
+- `fct_advanced_batting_season` and `fct_advanced_pitching_season`: `fwar` only. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
 - `fct_plays`: inning, batter, pitcher and their sides, score, outs and bases before the play, count, pitch sequence, batted-ball type, runs, and the batter's result as 0-or-1 columns named as in the batting tables.
 - `fct_pitches`: situation before the pitch, pitch type, speed, spin, movement and location, result, contact and expected stats, swing, and change in expected runs. The last pitch of a plate appearance has the `play_number` that ended it.
 - Stat tables: counts only, with the same column names in the season and game versions.
@@ -224,6 +235,7 @@ Decisions:
 11. **Pitches** (approved Dec 15, 2026): raw loads 46 of Savant's 119 columns. Left out are eight empty ones, scores and fielders that Retrosheet has, and detail such as flight path, ages, rest days and win probability. Contact stats in `fct_pitches` are null for fouls, so they can't enter an average by accident; staging keeps them.
 12. **Season sources** (approved Dec 27, 2026): one flag per season, `analytics.season_sources.lahman_complete`, decides whether Lahman or Retrosheet answers that season's totals. It is decided once, never per stat or per table.
 13. **Season totals tables** (approved Dec 27, 2026): `fct_batting_season_totals`, `fct_pitching_season_totals` and `fct_team_season_totals` apply the flag once, so season metrics and the agent never rebuild Retrosheet totals or choose a source. Lahman's own season tables stay, because the validation checks compare against them. A test rebuilds the totals from Retrosheet for 2025 and gets Lahman's numbers, apart from 88 interference PA.
+14. **Calculated advanced stats** (approved Dec 28, 2026): calculated when queried, as Tier 1 metrics. Rates are never stored by day, because they can't be added up. Their inputs are in `analytics` so Tier 2 can calculate splits.
 
 `create table as select` can't declare a primary key, so tests check that each key is unique and that every player and team has a dimension row.
 
@@ -242,7 +254,7 @@ Decisions:
 Transforms are plain `.sql` files run in filename order by `saber transform` (called automatically at the end of `load`). Each file is `CREATE OR REPLACE TABLE ... AS SELECT ...`. Rebuilding fully each time is the starting point; the [size report](SIZE_REPORT.md) puts it at 1.5–3.5 minutes for 2015–2025, against a few seconds now.
 
 ## 8. Tier 1 metrics
-Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, league and division, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season lines, imported WAR, FIP and wRC+, and average exit velocity, hard-hit rate and xwOBA. Season lines read the season tables; date-range questions read the game tables. League leaders count only stats earned in that league, so queries keep team and league until the last step.
+Each metric is one SQL file plus a Python function with a docstring and a test. Definitions (with formulas and qualifying rules such as 3.1 PA per team game) live in `context/metrics.md`, which serves as the single source both humans and the agent read. MVP set: standings (W, L, pct, GB, league and division, last-10, streak), batting leaders (AVG, OBP, SLG, OPS, HR, RBI, SB), pitching leaders (ERA, WHIP, K, W, SV, IP), player season lines, calculated advanced stats (§4), imported WAR, and average exit velocity, hard-hit rate and xwOBA. Season lines read the season tables; date-range questions and the calculated advanced stats read the Retrosheet tables. League leaders count only stats earned in that league, so queries keep team and league until the last step.
 
 **Build order (M2, 2025 only):**
 1. Lahman and Retrosheet games: season and game tables, `dim_players`, `dim_teams`, then checks 1–3.
@@ -278,6 +290,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   5. Every Savant game matches one Retrosheet game, and home runs match by game.
   6. Every Savant and FanGraphs player matches `dim_players` or is listed as unmatched.
   7. Five team records and player seasons match values looked up on Baseball Reference. Looked up Dec 15, 2026 by a one-time script that followed `robots.txt` (a 3-second crawl delay); all five match.
+  8. Calculated advanced stats match FanGraphs' published 2025 values, for batters with 100 or more PA and pitchers with 20 or more innings: wOBA, ISO, BABIP, BB% and K% within 0.001, BB/K and FIP within 0.01, wRC+ within 2. WPA's limits are set in the PR that builds it. A date range covering the season equals the season line. Added Dec 28, 2026, after M2.
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
 - **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, and one career question the agent should decline while only 2025 is loaded. Target: at least 80% correct.
@@ -302,3 +315,5 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 14. Should careers use Lahman's full history even though the other sources start in 2015? Decide with the lookback.
 15. Where does the database live after the MVP? Decided Dec 15, 2026: local for the MVP. Explore cloud hosting after it and before adding history, even though the [size report](SIZE_REPORT.md) finds 2015–2025 would fit locally (about 10 GB in all). Cloud options and costs are researched in [CLOUD_OPTIONS.md](CLOUD_OPTIONS.md).
 16. What should the public version look like? The owner wants one eventually (Dec 15, 2026); its form is open. Hosting the app is a separate question from where the database lives: options are the repo with a demo video, a hosted app reading a small read-only file of analytics tables (no raw tables) from object storage, or MotherDuck. Before anything goes public, check: whether each source's terms allow showing its data publicly (Retrosheet and Lahman allow it with credit, and Lahman's CC BY-SA also requires share-alike; MLB's terms for Savant and FanGraphs' terms are stricter than the private use approved in §4), how to cap the Anthropic API cost of a public chat agent (login, rate limits or a spending cap), and the agent's read-only safety (an M4 open question in PROGRESS.md). Decide with question 15, using the size report.
+17. Can we calculate WAR closely enough to replace FanGraphs' season value and cover date ranges? A first test on 2025 came within 0.04 wins for batters, borrowing FanGraphs' fielding, baserunning and position values, and missed by 0.07 on average and 0.44 at most for pitchers. Study it after the other advanced stats are built, and before M5.
+18. How close should our WPA get to FanGraphs'? A first test on 2025 missed by 0.12 wins on average and 0.98 at most for batters, and by 0.09 and 0.85 for pitchers. Settle it in the PR that builds WPA.

@@ -2,7 +2,7 @@
 
 The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
 
-Status: **approved** (Dec 27, 2026), including the eight decisions listed at the end.
+Status: **approved** (Dec 27, 2026), including the twelve decisions listed at the end.
 
 ## General rules
 - **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`$first_season`, `$last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`$start_date`, `$end_date`). FanGraphs and Savant metrics come only from their own tables.
@@ -161,3 +161,7 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 6. **Batting and pitching fWAR leaderboards. Approved Dec 27, 2026.** Total fWAR stays.
 7. **Statcast naming and lines by team. Approved Dec 27, 2026.**
 8. **Player roles from MLB's two-way rule. Approved Dec 27, 2026.**
+9. **Runs in the standings. Approved Dec 27, 2026.** `standings` adds `runs_scored`, `runs_allowed` and `run_differential` (scored minus allowed), summed from Retrosheet's `fct_team_game` over the same games as W and L, for full seasons and date ranges alike.
+10. **Team codes beside team names. Approved Dec 27, 2026.** Rows that name a team also carry its code, `dim_teams.bbref_team_id` (Baseball-Reference's codes: NYY, LAD, KCR): `team_code` beside `team_name` in standings and team lines, and `team_codes` beside `teams` in player lines and leaderboards ("ARI, SEA", in the same order as `teams`). This narrows the general rule "Names, not codes": names stay in every row, and the dashboard shows codes in table columns, where space is short, and names in pickers and headings.
+11. **IP and ERA beside FIP. Approved Dec 27, 2026.** `advanced_season_line` and `advanced_leaders` add `innings_pitched` (from `outs_pitched`, shown as whole innings plus thirds) and `earned_run_average`, both from the season totals tables that `counts_source` already names. ERA is not a FanGraphs stat: its source is `counts_source`, and answers say so ("FanGraphs; ERA and innings from Lahman"). Comparing ERA with FIP shows how much luck and defense helped.
+12. **Pitches on Statcast leaderboards. Approved Dec 27, 2026.** `savant_leaders` and `savant_leaders_by_dates` add `pitches` (seen by a batter, thrown by a pitcher), as the line metrics already do, so leaderboards and cards show the same sample.

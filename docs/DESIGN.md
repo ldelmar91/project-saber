@@ -97,7 +97,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 
 ## 5. Data rules and edge cases
 - **History range:** 2025 only. At the end of M2, record download size, load time, row counts and database size for each source, and estimate 2015–2025. The owner then decides on the lookback and whether the database stays local.
-- **No hardcoded "today":** "this season" and "now" mean the latest loaded season. Nothing calls `date.today()` or `datetime.now()`.
+- **No hardcoded "today":** "this season" and "now" mean the latest loaded season. The clock never chooses data: nothing uses `date.today()` or `datetime.now()` to pick a season, date or filter. The one clock read, `saber.app.history.now()`, only timestamps saved Ask chats.
 - **No silent gaps:** unmatched players and games, and games without a box score, are counted in a coverage table. The agent mentions gaps that affect an answer.
 
 | Case | Handling |

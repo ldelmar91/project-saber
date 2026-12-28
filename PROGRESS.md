@@ -35,11 +35,10 @@ The owner asked to be able to return to older chats. Discovery first: the owner 
 - Browser check on the 2025 data: asked "Who led the AL in home runs?", reloaded the page, reopened the chat from the sidebar, asked "And who was second in the NL?" and got Ohtani (55, behind Schwarber's 56), so the reopened history worked. Then deleted it. Explore has no sidebar.
 
 **Not done or not checked**
-- `history.now()` reads the wall clock for a chat's saved time. CLAUDE.md says code never calls `datetime.now()`; that rule is about choosing data, and `now()` never chooses data. The owner may want the rule's wording to say so.
 - The delete icon has a tooltip but no screen-reader name (Streamlit icon buttons).
 
-**Open questions**
-- Reword the "never call `datetime.now()`" rule to allow timestamps that never pick data?
+**Rule reworded (owner)**
+- CLAUDE.md hard rule 1 and design doc §"No hardcoded today": the clock never chooses data. `history.now()` is the one clock read, for chat timestamps only.
 
 ### 2026-12-27: UX review build: drill paths, periods, layout (PRs #44, #45, #46)
 Built the three PRs of `ux-reviews/2026-12-27-thorough/build-plan.md` (gitignored), stacked, each checked in the browser on the 2025 data. The owner merged all three; #46 was squash-merged.

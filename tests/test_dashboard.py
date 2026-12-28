@@ -622,20 +622,33 @@ def test_modules_are_dropped_only_when_a_file_is_newer(tmp_path, monkeypatch):
     (tmp_path / "pkg" / "a.py").write_text("")
     for name in ("fakepkg", "fakepkg.a", "fakepkgx"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
-    version = reload.forget_changed_modules("fakepkg", tmp_path)
+    version = reload.forget_changed_modules("fakepkg", tmp_path, ())
     assert version == reload.code_version(tmp_path) > 0
     reload.stamp_modules(version, "fakepkg")
     assert getattr(sys.modules["fakepkg.a"], reload.STAMP) == version
     assert not hasattr(sys.modules["fakepkgx"], reload.STAMP)  # another package
 
-    assert reload.forget_changed_modules("fakepkg", tmp_path) == version
+    assert reload.forget_changed_modules("fakepkg", tmp_path, ()) == version
     assert "fakepkg.a" in sys.modules  # nothing changed, nothing dropped
 
     os.utime(tmp_path / "pkg" / "a.py", (version + 60, version + 60))
-    assert reload.forget_changed_modules("fakepkg", tmp_path) == version + 60
+    assert reload.forget_changed_modules("fakepkg", tmp_path, ()) == version + 60
     assert "fakepkg" not in sys.modules and "fakepkg.a" not in sys.modules
     assert "fakepkgx" in sys.modules
     assert reload.code_version(tmp_path / "empty") == 0.0
+
+
+def test_a_change_to_the_metric_sql_counts_as_a_code_change(tmp_path):
+    # Regression: only .py files were watched, so an edited metric query kept old cached rows.
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("")
+    (tmp_path / "sql").mkdir()
+    (tmp_path / "sql" / "01_x.sql").write_text("select 1")
+    before = reload.code_version(tmp_path / "pkg", ((tmp_path / "sql", "*.sql"),))
+    os.utime(tmp_path / "sql" / "01_x.sql", (before + 60, before + 60))
+    assert reload.code_version(tmp_path / "pkg", ((tmp_path / "sql", "*.sql"),)) == before + 60
+    assert reload.code_version(tmp_path / "pkg") < before + 60
+    assert (reload.REPO_DIR / "sql" / "metrics", "*.sql") in reload.WATCHED
 
 
 def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules, monkeypatch):
@@ -650,11 +663,11 @@ def test_cached_results_are_dropped_when_the_code_changes(db_path, saber_modules
         return real_seasons(con)
 
     monkeypatch.setattr(views, "seasons", seasons)
-    monkeypatch.setattr(reload, "code_version", lambda folder=None: 1.0)
+    monkeypatch.setattr(reload, "code_version", lambda folder=None, watched=(): 1.0)
     app = page()
     app.run()
     assert len(seen) == 1  # the second run used the cache
-    monkeypatch.setattr(reload, "code_version", lambda folder=None: 2.0)
+    monkeypatch.setattr(reload, "code_version", lambda folder=None, watched=(): 2.0)
     app.run()
     assert len(seen) == 2
     assert not app.exception

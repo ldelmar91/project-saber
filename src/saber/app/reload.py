@@ -15,12 +15,20 @@ from pathlib import Path
 
 PACKAGE = "saber"
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = PACKAGE_DIR.parents[1]
+# Files the code reads at run time, so a change to them counts as a code change too: the
+# metric SQL. (Not saber.config's paths: importing it here would load a saber module early.)
+WATCHED = ((REPO_DIR / "sql" / "metrics", "*.sql"),)
 STAMP = "_saber_code_version"  # set on each loaded module: the code version when it was loaded
 
 
-def code_version(folder: Path = PACKAGE_DIR) -> float:
-    """The newest modified time of the Python files in folder (the saber package)."""
-    return max((path.stat().st_mtime for path in folder.rglob("*.py")), default=0.0)
+def code_version(folder: Path = PACKAGE_DIR, watched: tuple[tuple[Path, str], ...] = ()) -> float:
+    """The newest modified time of the Python files in folder (the saber package), and of the
+    files matching each watched (folder, pattern)."""
+    paths = [*folder.rglob("*.py")]
+    for watched_folder, pattern in watched:
+        paths += watched_folder.glob(pattern)
+    return max((path.stat().st_mtime for path in paths), default=0.0)
 
 
 def _loaded_modules(package: str) -> dict[str, object]:
@@ -31,14 +39,18 @@ def _loaded_modules(package: str) -> dict[str, object]:
     }
 
 
-def forget_changed_modules(package: str = PACKAGE, folder: Path = PACKAGE_DIR) -> float:
+def forget_changed_modules(
+    package: str = PACKAGE,
+    folder: Path = PACKAGE_DIR,
+    watched: tuple[tuple[Path, str], ...] = WATCHED,
+) -> float:
     """Drop every loaded module of package if any of its files changed since one was loaded.
 
     The next import then reads the files again. All of them go, not only the changed one,
     because a module that stays keeps its references to the old ones. Call it before importing
     the package, and pass what it returns to stamp_modules after.
     """
-    version = code_version(folder)
+    version = code_version(folder, watched)
     loaded = _loaded_modules(package)
     if any(getattr(module, STAMP, version) < version for module in loaded.values()):
         for name in loaded:

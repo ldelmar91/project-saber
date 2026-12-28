@@ -14,6 +14,34 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-27: UX review panel skill
+**Done**
+- Added `/ux-review quick | thorough | tune`, an on-demand UX review by a panel of expert personas. It is read-only and writes reports to the gitignored `ux-reviews/` folder.
+  - `.claude/skills/ux-review/SKILL.md` runs the review; `guard.py` beside it is a PreToolUse hook that allows only reading, the local dashboard and writing `.md` files in `ux-reviews/`.
+  - Two subagents in `.claude/agents/`, both on Sonnet and both running the guard: `ux-explorer` uses the dashboard as user personas and writes `evidence.md`; `ux-panelist` reviews that evidence as one expert and returns findings.
+  - `.claude/ux-panel/`: the approved guardrails, six panelist profiles (interaction designer, data-viz specialist, baseball analyst, accessibility specialist, content writer, web product strategist), four user personas (casual fan, first-time visitor, fantasy player, stats analyst) and the report template.
+  - `.claude/launch.json` has a second entry, `ux-review-dashboard`, on port 8517, so a review doesn't collide with a dashboard already running on 8501.
+- Tests: `tests/test_ux_review.py` (69 tests) covers what the guard allows and blocks, its exit codes, that the skill and both subagents load it, and the port and gitignore settings.
+- Checked by hand: a subagent can read, screenshot and click the dashboard in the browser pane, and the docs confirm subagents take their own hooks and model.
+
+**Not done**
+- No live review yet. New agent types load only in a new session, and the skill runs only when the owner types it, so the first run is `/ux-review quick` in a new session.
+- The browser pane can't save screenshots to files, so the evidence is written step notes and page text, not images.
+
+**Decisions made (owner)**
+- A panel of six experts, with a conversation designer added at M4; four user personas. Quick uses the casual fan and first-time visitor with the interaction designer (also applying the data-viz and analyst lenses); thorough uses all four personas and all six panelists.
+- Personas write their own goals each run: 1 or 2 before seeing the app and 1 or 2 after a quick look. No fixed task list, and no "repeat last run" option for now.
+- It reviews with no code knowledge first, then reads only `src/saber/app/` to say where a fix would go.
+- Findings come in two groups: Streamlit now, and Website later. Website-later findings describe capabilities, never a framework.
+- Thorough mode explores first, then the panelists review the evidence in parallel, with up to six extra looks.
+- Chat reviews (from M4) judge the conversation experience only, with at most 3 questions in quick and 10 in thorough. Deep agent evals are a separate feature.
+- The owner records verdicts (accept, reject or defer, with a reason) in each report; the next run collects them into `ux-reviews/decisions.md`, and `/ux-review tune` proposes changes to the panel files, which need the owner's approval.
+- Runs only when the owner types it. Reports and verdicts are gitignored; the panel's files are committed.
+
+**Next**
+1. Run `/ux-review quick` in a new session, record verdicts, and adjust the panel from what it shows.
+2. M4: the agent and context library. Add the conversation designer to the panel when the chat exists.
+
 ### 2026-12-27: dashboard tweaks
 PR #32 (the first dashboard) and PR #33 (these tweaks) are merged. M3 is done.
 

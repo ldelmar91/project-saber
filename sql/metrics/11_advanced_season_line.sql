@@ -1,10 +1,11 @@
--- metrics.advanced_season_line: fWAR and the advanced stats Saber calculates, for whole seasons.
+-- metrics.advanced_season_line: fWAR and the stats Saber calculates, for whole seasons.
 -- Grain: one row per season and player, or per season, player and team when $by_team is true.
 -- Params: $first_season, $last_season (inclusive); $by_team.
--- Source: Retrosheet plays with FanGraphs' constants and park factors for every stat but fWAR,
--- which is FanGraphs' (fwar_source). fwar is batting plus pitching, so a two-way player's WAR is
--- his total. FanGraphs combines a traded player's teams, so when $by_team the fwar columns are
--- filled in only for players with one team.
+-- Source: Retrosheet plays with FanGraphs' constants and park factors for every stat but fwar
+-- and batting_fwar, which are FanGraphs' (fwar_source) until Saber's batting WAR has fielding.
+-- fwar is FanGraphs' batting plus its own pitching WAR, so it is not batting_fwar plus
+-- pitcher_war. FanGraphs combines a traded player's teams, so when $by_team the fwar columns
+-- are filled in only for players with one team.
 -- Batting rates are null for players who never batted, pitching stats (fip and pitcher_*) for
 -- players who never pitched. plate_appearances, innings_pitched and earned_run_average come from
 -- the season totals tables (counts_source names which), beside the stats they put in context.
@@ -14,6 +15,9 @@
 -- K% as percentages to one. WPA to two.
 -- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
 -- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
+-- (Adding 0 to a rounded pitcher_war shows -0.0 as 0.0.)
+-- pitcher_war is a sum of fct_pitcher_war_game, a total to one place, which also uses Savant's
+-- pitches (for framing and popups).
 with one_team_players as (
     select season, player_id, any_value(team_id) as team_id
     from (
@@ -174,6 +178,15 @@ pitching_wpa as (
     group by w.season, w.pitcher_id, if($by_team, w.fielding_team_id, null)
 ),
 
+pitching_war as (
+    select
+        w.season, w.player_id, if($by_team, w.team_id, null) as team_id,
+        sum(w.pitcher_war) as pitcher_war
+    from analytics.fct_pitcher_war_game as w
+    where w.season between $first_season and $last_season
+    group by w.season, w.player_id, if($by_team, w.team_id, null)
+),
+
 players as (
     select season, player_id, team_id from fwar
     union
@@ -223,7 +236,6 @@ counts as (
 select
     r.season, r.player_id, d.player_name, r.team_id, c.teams, c.team_codes,
     round(w.batting_fwar, 1) as batting_fwar,
-    round(w.pitching_fwar, 1) as pitching_fwar,
     round(
         if(
             w.batting_fwar is null and w.pitching_fwar is null,
@@ -237,6 +249,7 @@ select
     round(b.walk_rate, 1) as walk_rate, round(b.strikeout_rate, 1) as strikeout_rate,
     round(b.walks_per_strikeout, 2) as walks_per_strikeout,
     round(bw.wpa, 2) as wpa,
+    round(pr.pitcher_war, 1) + 0 as pitcher_war,
     round(p.fip, 2) as fip, round(p.pitcher_babip, 3) as pitcher_babip,
     round(p.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(p.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
@@ -264,6 +277,9 @@ left join batting_wpa as bw
 left join pitching_wpa as pw
     on pw.season = r.season and pw.player_id = r.player_id
     and pw.team_id is not distinct from r.team_id
+left join pitching_war as pr
+    on pr.season = r.season and pr.player_id = r.player_id
+    and pr.team_id is not distinct from r.team_id
 left join counts as c
     on c.season = r.season and c.player_id = r.player_id
     and c.team_id is not distinct from r.team_id

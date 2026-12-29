@@ -130,7 +130,7 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Grain:** one row per season and player, all teams combined. **Key:** `(season, player_id)`.
 - **Source:** FanGraphs.
 - **Columns:** `season`, `player_id`, `fwar`.
-- **Notes:** for outs pitched, sum `fct_pitching_season_totals` by player first. Can't be split by date.
+- **Notes:** only for adding to a two-way player's batting `fwar`, or ranking pitchers with batters. For a pitcher's own WAR, sum `pitcher_war` in `fct_pitcher_war_game`. Can't be split by date.
 
 ## Inputs for calculated stats
 
@@ -164,14 +164,14 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Columns:** `season`, `game_id`, `play_number`, `game_date`, `batting_team_id`, `fielding_team_id`, `credited_player_id`, `pitcher_id`, `home_win_expectancy_before`, `home_win_expectancy_after`, `win_probability_added` (from the batting team's side).
 - **Notes:** for batters and runners, sum `win_probability_added` by `credited_player_id`, never by `fct_plays.batter_id`, which would give a batter his teammates' steals. For pitchers, sum by `pitcher_id` and reverse the sign.
 
-## Saber's own WAR (not offered yet)
-**Don't answer from these tables yet.** `batter_war` has no fielding, so it can be wrong by more than two wins. Until it does, answer WAR questions with `fwar`.
+## Saber's own WAR
+**Pitchers: use `pitcher_war`. Batters: don't answer from `fct_batter_war_game` yet.** It has no fielding, so it can be wrong by more than two wins; use `fwar` for batters.
 
 ### fct_pitcher_war_game
 - **Grain:** one row per pitcher per game. **Key:** `(game_id, team_id, player_id)`.
 - **Source:** Retrosheet and Savant, with FanGraphs' park factors.
 - **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `is_start`, `outs_pitched`, `infield_flies`, `framing_runs` (runs his catchers saved him), `leverage_index` (when he entered; null for a start), `pitcher_war`.
-- **Notes:** sum `pitcher_war` over any games. Based on FIP, not runs allowed. A date range keeps the season's leverage and runs per win.
+- **Notes:** sum `pitcher_war` over any games, dates, teams or leagues; show one place. Based on FIP, not runs allowed. A date range keeps the season's leverage and runs per win.
 
 ### fct_batter_war_game
 - **Grain:** one row per player per game, as in `fct_batting_game`. **Key:** `(game_id, team_id, player_id)`.

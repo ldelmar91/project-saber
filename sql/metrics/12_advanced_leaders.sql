@@ -1,12 +1,13 @@
 -- metrics.advanced_leaders: the top players in one season for fWAR or one calculated stat.
 -- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
 -- Params: $season; $stat; $league ('MLB', 'AL' or 'NL'); $limit.
--- fWAR stats: fwar (batting plus pitching), batting_fwar and pitching_fwar. They have no
+-- fWAR stats: fwar (FanGraphs' batting plus its own pitching WAR) and batting_fwar. They have no
 -- qualifier, and are MLB only: FanGraphs combines a traded player's teams, so the fwar columns
 -- are null for one league.
 -- Batting stats: woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate,
--- walks_per_strikeout and wpa. Pitching stats: fip, pitcher_babip, pitcher_walk_rate,
--- pitcher_strikeout_rate and pitcher_wpa. The WPA stats are totals, so they have no minimum.
+-- walks_per_strikeout and wpa. Pitching stats: pitcher_war, fip, pitcher_babip,
+-- pitcher_walk_rate, pitcher_strikeout_rate and pitcher_wpa. WAR and WPA are totals, so they
+-- have no minimum.
 -- fip, pitcher_babip, pitcher_walk_rate and strikeout_rate rank lowest first, the rest highest.
 -- The other calculated stats list only qualified players: plate_appearances >= round(3.1 * team_games)
 -- for batting, outs_pitched >= 3 * team_games for pitching. team_games is the most games any of
@@ -21,6 +22,9 @@
 -- K% as percentages to one. WPA to two.
 -- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
 -- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
+-- (Adding 0 to a rounded pitcher_war shows -0.0 as 0.0.)
+-- pitcher_war is a sum of fct_pitcher_war_game, a total to one place, which also uses Savant's
+-- pitches (for framing and popups).
 with fwar as (
     select
         coalesce(b.player_id, p.player_id) as player_id,
@@ -162,6 +166,14 @@ pitching_wpa as (
     group by w.pitcher_id
 ),
 
+pitching_war as (
+    select w.player_id, sum(w.pitcher_war) as pitcher_war
+    from analytics.fct_pitcher_war_game as w
+    left join analytics.dim_teams as t on t.season = w.season and t.team_id = w.team_id
+    where w.season = $season and ($league = 'MLB' or t.league = $league)
+    group by w.player_id
+),
+
 batting_counts as (
     select
         b.player_id, any_value(b.source) as source,
@@ -220,7 +232,7 @@ players as (
 
 stat_values as (
     select
-        r.player_id, w.batting_fwar, w.pitching_fwar,
+        r.player_id, w.batting_fwar,
         round(
             if(
                 w.batting_fwar is null and w.pitching_fwar is null,
@@ -233,6 +245,7 @@ stat_values as (
         p.* exclude (player_id, first_game, outs_pitched),
         bw.wpa,
         pw.pitcher_wpa,
+        pr.pitcher_war,
         bc.plate_appearances,
         round(3.1 * bc.team_games)::integer as qualifying_plate_appearances,
         pc.outs_pitched,
@@ -245,6 +258,7 @@ stat_values as (
     left join pitching as p on p.player_id = r.player_id
     left join batting_wpa as bw on bw.player_id = r.player_id
     left join pitching_wpa as pw on pw.player_id = r.player_id
+    left join pitching_war as pr on pr.player_id = r.player_id
     left join batting_counts as bc on bc.player_id = r.player_id
     left join pitching_counts as pc on pc.player_id = r.player_id
 ),
@@ -255,7 +269,7 @@ chosen as (
         case $stat
             when 'fwar' then fwar
             when 'batting_fwar' then round(batting_fwar, 1)
-            when 'pitching_fwar' then round(pitching_fwar, 1)
+            when 'pitcher_war' then round(pitcher_war, 1) + 0
             when 'woba' then round(woba, 3)
             when 'wrc_plus' then round(wrc_plus)
             when 'isolated_power' then round(isolated_power, 3)
@@ -271,7 +285,7 @@ chosen as (
             when 'pitcher_wpa' then round(pitcher_wpa, 2)
         end::double as value,
         case
-            when $stat in ('fwar', 'batting_fwar', 'pitching_fwar', 'wpa', 'pitcher_wpa')
+            when $stat in ('fwar', 'batting_fwar', 'pitcher_war', 'wpa', 'pitcher_wpa')
                 then true
             when $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate')
                 then outs_pitched >= qualifying_outs
@@ -295,12 +309,13 @@ ranked as (
 
 select
     r.rank, r.player_id, d.player_name, tm.teams, tm.team_codes, $stat as stat, r.value,
-    round(r.batting_fwar, 1) as batting_fwar, round(r.pitching_fwar, 1) as pitching_fwar, r.fwar,
+    round(r.batting_fwar, 1) as batting_fwar, r.fwar,
     round(r.woba, 3) as woba, round(r.wrc_plus)::integer as wrc_plus,
     round(r.isolated_power, 3) as isolated_power, round(r.babip, 3) as babip,
     round(r.walk_rate, 1) as walk_rate, round(r.strikeout_rate, 1) as strikeout_rate,
     round(r.walks_per_strikeout, 2) as walks_per_strikeout,
     round(r.wpa, 2) as wpa,
+    round(r.pitcher_war, 1) + 0 as pitcher_war,
     round(r.fip, 2) as fip, round(r.pitcher_babip, 3) as pitcher_babip,
     round(r.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(r.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,

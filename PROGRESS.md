@@ -28,12 +28,11 @@ The date fix is merged (#56). The app and the agent now show only Saber's WAR.
 - 2025: seasons and full-season date ranges agree for every player. Total WAR is 0.05 wins off FanGraphs on average and 0.57 at most.
 
 **Not done or not checked**
-- No WAR question has been asked in Ask since the switch.
+- The live agent was asked three WAR questions, once each, and its numbers matched the database. `agent.md` now has it give our WAR in the same answer when asked for another site's (owner approved).
 
 **Next**
 1. Owner: review the PR.
-2. Ask a few WAR questions in Ask.
-3. M5.
+2. M5.
 
 ### 2026-12-28: suspended games' plays count on the day the game started
 PR 3 is merged (#55). Retrosheet's play file dates each play by the day it happened; its other files date the game.

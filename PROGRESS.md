@@ -10,7 +10,7 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the owner picks the model next |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6. README is next |
 
 ## Session log
 
@@ -23,6 +23,7 @@ The trap results are merged (#63).
 3. This replaces the earlier decision that the agent needs no like-for-like rule (design doc §12.20).
 4. Three wording fixes in `agent.md`: keep everyone tied at a list's cutoff, `wild_card_rank` 2 is the second wild card, and a minimum from `metrics.md` is the project's standard.
 5. Fix the wording before comparing models, so every model runs on the same `context/`.
+6. The Ask tab uses Sonnet 5.6.
 
 **Done**
 - Matched the trap reference SQL and checks to decision 18. The leaders are now Walker Buehler (spin), Rafael Devers (curveballs) and Matt Wallner (high fastballs).
@@ -63,14 +64,17 @@ The trap results are merged (#63).
   - Haiku 5.5: an invented NL wild card story that names AL teams, wrong teams for Buehler and May in the last 30 days, "well over 300" balls in play for a player with 271, tables ranked out of order, a note about tied teams the table doesn't show, and "ten pitchers qualified" when 367 did.
 - Four Sonnet answers give total balls in play beside an average exit velocity that leaves out bunts and untracked balls. The counts differ by up to 5.
 
+- Sonnet 5.6 rejects a follow-up when the prompt changed after an earlier answer, for example after an edit to `context/`. The loop now resends such a chat once without the outdated thinking. The eval asks single questions, so it couldn't have caught this.
+
 **Not done or not checked**
+- The resend is tested only with a stand-in for the API.
 - Each model ran once on the final `context/`, so small gaps between them could be chance. The times were measured with all three running at once.
 - The 18 of 18 combines two runs: 15 grades from the full run and three from the rerun.
 - How Savant groups curveballs wasn't checked.
 - The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
 
 **Next**
-1. The owner picks the Ask tab's model. Recommended: Sonnet 5.6. Switching changes the default in `loop.py`, its test, `.env.example` and design doc §9, and needs a check of whether the refusal fallback supports it.
+1. Check follow-up questions on Sonnet 5.6 against the live API: in one chat, after reopening a saved chat, and after an edit to `context/` (a few cents, with the owner's OK).
 2. README.
 
 **Open questions**

@@ -20,13 +20,22 @@ from typing import Any
 from saber.agent import tools
 from saber.agent.prompt import system_prompt
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
 DEFAULT_EFFORT = "low"
 MAX_TOOL_CALLS = 8
 MAX_TOKENS = 16000
 # The API's refusal fallback: if this model declines, the same request runs on another model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-MODELS_WITH_FALLBACK = {"claude-sonnet-5-5", "claude-opus-5-5"}
+MODELS_WITH_FALLBACK = {"claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5"}
+# Thinking (the model's private reasoning) is tied to the prompt, tools and messages before it.
+# Editing context/ changes the prompt, so the API can reject a follow-up in an older chat. The
+# request is then sent again with this setting, which drops only the thinking that no longer fits.
+THINKING_BETA = "thinking-binding-controls-2026-08-01"
+DROP_STALE_THINKING = {
+    "type": "adaptive",
+    "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+}
+STALE_THINKING_ERROR = "bound to a different conversation"
 BUDGET_NOTE = (
     "You have used this question's tool calls. Answer now from what you have, and say what "
     "you couldn't check."
@@ -104,6 +113,7 @@ class Agent:
             {"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}
         ]
         self.tools = tools.definitions()
+        self.drop_stale_thinking = False
 
     def ask(self, question: str, history: list[dict[str, Any]]) -> Answer:
         """Answer one question, adding it and every turn it takes to `history`.
@@ -123,7 +133,7 @@ class Agent:
     def _run(self, history: list[dict[str, Any]], answer: Answer) -> None:
         calls = 0
         while True:
-            response = self._request(history, tools_allowed=calls < self.max_tool_calls)
+            response = self._respond(history, tools_allowed=calls < self.max_tool_calls)
             answer.usage.add(response.usage)
             answer.stop_reason = response.stop_reason
             history.append({"role": "assistant", "content": response.content})
@@ -148,6 +158,16 @@ class Agent:
                 results.append({"type": "text", "text": BUDGET_NOTE})
             history.append({"role": "user", "content": results})
 
+    def _respond(self, history: list[dict[str, Any]], *, tools_allowed: bool) -> Any:
+        """Send the request; if the chat's thinking is out of date, drop it and send once more."""
+        try:
+            return self._request(history, tools_allowed=tools_allowed)
+        except Exception as error:
+            if self.drop_stale_thinking or not is_stale_thinking(error):
+                raise
+        self.drop_stale_thinking = True
+        return self._request(history, tools_allowed=tools_allowed)
+
     def _request(self, history: list[dict[str, Any]], *, tools_allowed: bool) -> Any:
         kwargs: dict[str, Any] = {
             "model": self.model,
@@ -159,9 +179,15 @@ class Agent:
             "output_config": {"effort": self.effort},
             "cache_control": {"type": "ephemeral"},
         }
+        betas = []
         if self.model in MODELS_WITH_FALLBACK:
-            kwargs |= {"betas": [FALLBACK_BETA], "fallbacks": "default"}
-            return self.client.beta.messages.create(**kwargs)
+            betas.append(FALLBACK_BETA)
+            kwargs["fallbacks"] = "default"
+        if self.drop_stale_thinking:
+            betas.append(THINKING_BETA)
+            kwargs["thinking"] = DROP_STALE_THINKING
+        if betas:
+            return self.client.beta.messages.create(betas=betas, **kwargs)
         return self.client.messages.create(**kwargs)
 
     def _call(self, block: Any) -> tuple[dict[str, Any], Step]:
@@ -180,6 +206,11 @@ class Agent:
         step = Step(block.name, arguments, ok=True, summary=summarize(result), sql=sql)
         content = json.dumps(result, ensure_ascii=False, default=str)
         return {"type": "tool_result", "tool_use_id": block.id, "content": content}, step
+
+
+def is_stale_thinking(error: Exception) -> bool:
+    """Whether the API rejected the chat because the prompt changed after an earlier answer."""
+    return getattr(error, "status_code", None) == 400 and STALE_THINKING_ERROR in str(error)
 
 
 def error_result(tool_use_id: str, message: str) -> dict[str, Any]:

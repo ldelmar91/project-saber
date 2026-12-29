@@ -210,10 +210,12 @@ CALCULATED_LEADER_STATS = (  # pitching stats are fip and pitcher_*; the rest ar
     "walk_rate",
     "strikeout_rate",
     "walks_per_strikeout",
+    "wpa",
     "fip",
     "pitcher_babip",
     "pitcher_walk_rate",
     "pitcher_strikeout_rate",
+    "pitcher_wpa",
 )
 ADVANCED_LEADER_STATS = FWAR_STATS + CALCULATED_LEADER_STATS
 SAVANT_LEADER_STATS = ("xwoba", "average_exit_velocity", "hard_hit_rate")
@@ -251,8 +253,8 @@ def advanced_leaders(
 ) -> Rows:
     """The top players in a season for fWAR or one calculated advanced stat, ties included.
 
-    fWAR (total, batting or pitching) has no minimum and is MLB-wide only. The calculated stats
-    need qualified batters or pitchers.
+    fWAR (total, batting or pitching) and WPA have no minimum; fWAR is MLB-wide only. The other
+    stats need qualified batters or pitchers.
     """
     params = _leader_params(stat, ADVANCED_LEADER_STATS, league, limit) | {"season": season}
     if stat in FWAR_STATS and league != "MLB":
@@ -269,7 +271,10 @@ def advanced_leaders_by_dates(
     league: str = "MLB",
     limit: int = 10,
 ) -> Rows:
-    """The top qualified players between two dates, inclusive, for one calculated stat."""
+    """The top players between two dates, inclusive, for one calculated stat.
+
+    All but WPA, a total, need qualified batters or pitchers.
+    """
     if stat in FWAR_STATS:
         raise ValueError("fWAR is imported for whole seasons only, not date ranges")
     params = _leader_params(stat, CALCULATED_LEADER_STATS, league, limit)

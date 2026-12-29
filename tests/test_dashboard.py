@@ -1057,7 +1057,7 @@ def test_advanced_over_dates_offers_every_stat_but_fwar(db_path):
     app.radio(key="leaders_category").set_value("Advanced").run()
     assert app.selectbox(key="leaders_top").value == 10
     stats = app.selectbox(key="leaders_stat_Batting_Advanced_dates")
-    assert (stats.value, stats.options[-1]) == ("wrc_plus", "BB/K")
+    assert (stats.value, stats.options[-1]) == ("wrc_plus", "WPA")
     app.radio(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="leaders_stat_Batting_Advanced").value == "fwar"
     assert not app.exception

@@ -379,6 +379,15 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Also called:** walk-to-strikeout ratio
 - **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
 
+### WPA
+- **Key:** `wpa`, `pitcher_wpa`
+- **Name:** Win probability added
+- **Means:** How much a player's plays changed his team's chance of winning, added up. A homer in a tied ninth counts far more than one in a blowout, so it tells the story of what happened rather than how good a player is. Batters also get their own steals and other running plays; pitchers get the opposite of what the hitters gained.
+- **Good:** 0 is average; 3 or more over a full season is excellent.
+- **Better:** higher
+- **Source:** Calculated from Retrosheet, with FanGraphs' park factors
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
 ### FIP
 - **Key:** `fip`
 - **Name:** Fielding independent pitching

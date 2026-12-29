@@ -3,12 +3,14 @@
 -- Params: $start_date, $end_date (inclusive); $by_team.
 -- Source: Retrosheet plays, with FanGraphs' constants and park factors; earned_run_average from
 -- the Retrosheet game tables. No fWAR, which is imported for whole seasons only.
--- Batting stats are null for players who didn't bat, pitching stats (fip and pitcher_*) for
+-- Batting rates are null for players who didn't bat, pitching stats (fip and pitcher_*) for
 -- players who didn't pitch.
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
 -- park and league, then averaged by plate appearances. A season's constants apply to every date
 -- in it. Shown to: wOBA, ISO and BABIP three places, wRC+ whole, FIP and BB/K two, and BB% and
--- K% as percentages to one.
+-- K% as percentages to one. WPA to two.
+-- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
+-- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
 with batting_stints as (
     select
         p.season, p.batter_id as player_id, p.batting_team_id as team_id,
@@ -128,12 +130,41 @@ earned as (
     group by g.player_id, if($by_team, g.team_id, null)
 ),
 
+batting_wpa as (
+    select
+        w.credited_player_id as player_id, if($by_team, w.batting_team_id, null) as team_id,
+        sum(w.win_probability_added) as wpa
+    from analytics.fct_play_wpa as w
+    where w.game_date between $start_date and $end_date
+    group by w.credited_player_id, if($by_team, w.batting_team_id, null)
+),
+
+pitching_wpa as (
+    select
+        w.pitcher_id as player_id, if($by_team, w.fielding_team_id, null) as team_id,
+        -sum(w.win_probability_added) as pitcher_wpa
+    from analytics.fct_play_wpa as w
+    where w.game_date between $start_date and $end_date
+    group by w.pitcher_id, if($by_team, w.fielding_team_id, null)
+),
+
+running_stints as (
+    select
+        w.credited_player_id as player_id, w.season, w.batting_team_id as team_id,
+        min(w.game_date) as first_game
+    from analytics.fct_play_wpa as w
+    where w.game_date between $start_date and $end_date
+    group by w.credited_player_id, w.season, w.batting_team_id
+),
+
 team_stints as (
     select s.player_id, s.season, s.team_id, min(s.first_game) as first_game
     from (
         select player_id, season, team_id, first_game from batting_stints
         union all
         select player_id, season, team_id, first_game from pitching_stints
+        union all
+        select player_id, season, team_id, first_game from running_stints
     ) as s
     group by s.player_id, s.season, s.team_id
 ),
@@ -163,9 +194,11 @@ select
     round(b.isolated_power, 3) as isolated_power, round(b.babip, 3) as babip,
     round(b.walk_rate, 1) as walk_rate, round(b.strikeout_rate, 1) as strikeout_rate,
     round(b.walks_per_strikeout, 2) as walks_per_strikeout,
+    round(bw.wpa, 2) as wpa,
     round(p.fip, 2) as fip, round(p.pitcher_babip, 3) as pitcher_babip,
     round(p.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(p.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
+    round(pw.pitcher_wpa, 2) as pitcher_wpa,
     round(27 * e.earned_runs / nullif(p.outs_pitched, 0), 2) as earned_run_average,
     b.plate_appearances, p.outs_pitched,
     (nullif(p.outs_pitched, 0) // 3)::varchar || '.' || (p.outs_pitched % 3)::varchar
@@ -176,6 +209,10 @@ left join batting as b
     on b.player_id = r.player_id and b.team_id is not distinct from r.team_id
 left join pitching as p
     on p.player_id = r.player_id and p.team_id is not distinct from r.team_id
+left join batting_wpa as bw
+    on bw.player_id = r.player_id and bw.team_id is not distinct from r.team_id
+left join pitching_wpa as pw
+    on pw.player_id = r.player_id and pw.team_id is not distinct from r.team_id
 left join earned as e
     on e.player_id = r.player_id and e.team_id is not distinct from r.team_id
 left join analytics.dim_players as d on d.player_id = r.player_id

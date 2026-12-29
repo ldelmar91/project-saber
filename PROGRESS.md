@@ -9,10 +9,40 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 built, in review; PR 2 is WPA), then a WAR study |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, built), then a WAR study |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: calculated advanced stats, PR 2 (WPA)
+WPA for batters, runners and pitchers, for seasons and date ranges, from our own win-expectancy table.
+
+**Decisions made (owner, this session)**
+1. `analytics.win_expectancy` has one set of chances per home park. A read-only test on 2025 suggested FanGraphs adjusts for the park: doing so cut the worst miss from 1.01 wins to 0.59 for batters and from 0.87 to 0.57 for pitchers.
+2. Credit goes to the batter on a plate appearance, otherwise to the runner; the pitcher gets the opposite.
+3. WPA is stored by play in `analytics.fct_play_wpa`, because it adds up.
+4. Limits against FanGraphs (design doc check 8): 0.10 wins on average and 0.75 at most for batters, 0.07 and 0.70 for pitchers. This settles §12.18.
+5. The context wording: the WPA glossary entry, `metrics.md` decision 14, the two tables in `schema.md`, and WPA in `agent.md`'s stat list.
+
+Rejected: a home advantage (the match got slightly worse), and tuning the Athletics' park factor, which causes many of the largest misses left.
+
+**Done**
+- The two tables, built in SQL in about 2.5 seconds. Staging's plays gained `acting_runner_id`.
+- `wpa` and `pitcher_wpa` in the four advanced metrics, the dashboard's Advanced tables and the agent's tools. Leaderboards have no minimum.
+- 2025 against FanGraphs: 0.08 wins off on average and 0.59 at most for batters, 0.05 and 0.57 for pitchers. Every game adds up to half a win. Leaders: Ohtani 5.72, Skenes 5.15.
+
+**Not done or not checked**
+- No live question was asked in the Ask tab.
+- The limits rest on one season; look again when older seasons are loaded.
+
+**Next**
+1. WAR study (design doc §12.17).
+2. M5.
+3. Discuss splits as a feature.
+
+**Open questions**
+- Can we calculate WAR closely enough (design doc §12.17)?
+- Should Statcast tables show PA and IP in the same place as Standard and Advanced? (Carried over.)
 
 ### 2026-12-28: calculated advanced stats, PR 1
 wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K now come from Retrosheet's plays, for seasons and date ranges alike. FanGraphs supplies the yearly constants and park factors, and its published values check ours.

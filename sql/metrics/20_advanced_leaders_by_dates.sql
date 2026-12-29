@@ -2,11 +2,11 @@
 -- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
 -- Params: $start_date, $end_date (inclusive); $stat, $league and $limit as in advanced_leaders,
 -- without the fWAR stats, which are imported for whole seasons only.
--- Batting stats: woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate and
--- walks_per_strikeout. Pitching stats: fip, pitcher_babip, pitcher_walk_rate and
--- pitcher_strikeout_rate.
+-- Batting stats: woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate,
+-- walks_per_strikeout and wpa. Pitching stats: fip, pitcher_babip, pitcher_walk_rate,
+-- pitcher_strikeout_rate and pitcher_wpa. The WPA stats are totals, so they have no minimum.
 -- fip, pitcher_babip, pitcher_walk_rate and strikeout_rate rank lowest first, the rest highest.
--- Lists only qualified players: plate_appearances >= round(3.1 * team_games) for batting,
+-- For the rest, lists only qualified players: plate_appearances >= round(3.1 * team_games) for batting,
 -- outs_pitched >= 3 * team_games for pitching, where team_games is the most games any of the
 -- player's counted teams played between the dates. League comes from each team's season in
 -- dim_teams.
@@ -15,7 +15,9 @@
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
 -- park and league, then averaged by plate appearances. A season's constants apply to every date
 -- in it. Shown to: wOBA, ISO and BABIP three places, wRC+ whole, FIP and BB/K two, and BB% and
--- K% as percentages to one.
+-- K% as percentages to one. WPA to two.
+-- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
+-- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
 with batting_stints as (
     select
         p.season, p.batter_id as player_id, p.batting_team_id as team_id,
@@ -130,6 +132,22 @@ pitching as (
     group by player_id
 ),
 
+batting_wpa as (
+    select w.credited_player_id as player_id, sum(w.win_probability_added) as wpa
+    from analytics.fct_play_wpa as w
+    left join analytics.dim_teams as t on t.season = w.season and t.team_id = w.batting_team_id
+    where w.game_date between $start_date and $end_date and ($league = 'MLB' or t.league = $league)
+    group by w.credited_player_id
+),
+
+pitching_wpa as (
+    select w.pitcher_id as player_id, -sum(w.win_probability_added) as pitcher_wpa
+    from analytics.fct_play_wpa as w
+    left join analytics.dim_teams as t on t.season = w.season and t.team_id = w.fielding_team_id
+    where w.game_date between $start_date and $end_date and ($league = 'MLB' or t.league = $league)
+    group by w.pitcher_id
+),
+
 team_games as (
     select team_id, season, count(*) as team_games
     from analytics.fct_team_game
@@ -155,7 +173,9 @@ team_stints as (
     left join analytics.dim_teams as t on t.season = g.season and t.team_id = g.team_id
     where g.game_date between $start_date and $end_date
         and g.role = if(
-            $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
+            $stat in (
+                'fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate', 'pitcher_wpa'
+            ),
             'pitcher', 'batter'
         )
         and ($league = 'MLB' or t.league = $league)
@@ -178,10 +198,14 @@ stat_values as (
     select
         r.*,
         b.* exclude (player_id, first_game),
-        p.* exclude (player_id, first_game)
+        p.* exclude (player_id, first_game),
+        bw.wpa,
+        pw.pitcher_wpa
     from players as r
     left join batting as b on b.player_id = r.player_id
     left join pitching as p on p.player_id = r.player_id
+    left join batting_wpa as bw on bw.player_id = r.player_id
+    left join pitching_wpa as pw on pw.player_id = r.player_id
 ),
 
 chosen as (
@@ -195,16 +219,19 @@ chosen as (
             when 'walk_rate' then round(walk_rate, 1)
             when 'strikeout_rate' then round(strikeout_rate, 1)
             when 'walks_per_strikeout' then round(walks_per_strikeout, 2)
+            when 'wpa' then round(wpa, 2)
             when 'fip' then round(fip, 2)
             when 'pitcher_babip' then round(pitcher_babip, 3)
             when 'pitcher_walk_rate' then round(pitcher_walk_rate, 1)
             when 'pitcher_strikeout_rate' then round(pitcher_strikeout_rate, 1)
+            when 'pitcher_wpa' then round(pitcher_wpa, 2)
         end::double as value,
-        if(
-            $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
-            outs_pitched >= qualifying_outs,
-            plate_appearances >= qualifying_plate_appearances
-        ) as is_qualified
+        case
+            when $stat in ('wpa', 'pitcher_wpa') then true
+            when $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate')
+                then outs_pitched >= qualifying_outs
+            else plate_appearances >= qualifying_plate_appearances
+        end as is_qualified
     from stat_values
 ),
 
@@ -227,11 +254,15 @@ select
     round(r.isolated_power, 3) as isolated_power, round(r.babip, 3) as babip,
     round(r.walk_rate, 1) as walk_rate, round(r.strikeout_rate, 1) as strikeout_rate,
     round(r.walks_per_strikeout, 2) as walks_per_strikeout,
+    round(r.wpa, 2) as wpa,
     round(r.fip, 2) as fip, round(r.pitcher_babip, 3) as pitcher_babip,
     round(r.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(r.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
+    round(r.pitcher_wpa, 2) as pitcher_wpa,
     if(
-        $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
+        $stat in (
+            'fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate', 'pitcher_wpa'
+        ),
         round(27 * r.earned_runs / nullif(r.outs_pitched, 0), 2),
         null
     ) as earned_run_average,

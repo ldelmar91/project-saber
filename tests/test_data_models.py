@@ -52,6 +52,10 @@ KEYS = {
     "analytics.season_constants": "season",
     "analytics.park_factors": "season, team_id",
     "analytics.league_baselines": "season, league",
+    "analytics.win_expectancy": (
+        "season, home_team_id, inning, is_bottom, home_score_difference, outs, bases"
+    ),
+    "analytics.fct_play_wpa": "game_id, play_number",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
     "staging.mlb_teams": 30,
@@ -75,6 +79,8 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.season_constants": 1,
     "analytics.park_factors": 30,
     "analytics.league_baselines": 2,
+    "analytics.win_expectancy": 302400,  # 30 parks, 10 innings, 2 halves, 21 scores, 24 situations
+    "analytics.fct_play_wpa": 189311,
 }
 
 

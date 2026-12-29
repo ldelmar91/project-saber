@@ -207,7 +207,75 @@ def test_calculated_stats_match_the_published_values(con, table, stats, counted,
     assert misses == []
 
 
-CALCULATED = (*PUBLISHED_BATTING, *PUBLISHED_PITCHING)
+@pytest.mark.parametrize(
+    ("table", "ours", "counted", "minimum", "average", "worst"),
+    [
+        ("batting", "wpa", "plate_appearances", 100, 0.10, 0.75),
+        ("pitching", "pitcher_wpa", "outs_pitched", 60, 0.07, 0.70),
+    ],
+)
+def test_wpa_is_close_to_the_published_values(con, table, ours, counted, minimum, average, worst):
+    """Check 8. FanGraphs' win-expectancy tables are licensed, so WPA comes close, not equal."""
+    path = fangraphs.season_file(get_settings().raw_dir, SEASON, table)
+    if not path.exists():
+        pytest.skip(f"{path} is missing")
+    with path.open(encoding="utf-8", newline="") as file:
+        published = {row["playerid"]: row["WPA"] for row in csv.DictReader(file)}
+    ids = dict(con.execute("select player_id, fangraphs_id from analytics.dim_players").fetchall())
+    gaps = {
+        line["player_name"]: abs(line[ours] - float(published[ids[line["player_id"]]]))
+        for line in metrics.advanced_season_lines(con, SEASON, SEASON)
+        if (line[counted] or 0) >= minimum
+    }
+    assert len(gaps) > 400
+    assert sum(gaps.values()) / len(gaps) <= average
+    assert max(gaps.values()) <= worst, max(gaps, key=gaps.get)
+
+
+def test_each_games_wpa_adds_up_to_half_a_win(con):
+    query = """
+        select g.game_id
+        from analytics.fct_games as g
+        left join analytics.fct_play_wpa as w using (game_id)
+        where g.season = $1
+        group by g.game_id, g.home_score, g.away_score
+        having sum(w.home_win_expectancy_after - w.home_win_expectancy_before) is null
+            or abs(
+                sum(w.home_win_expectancy_after - w.home_win_expectancy_before)
+                - 0.5 * sign(g.home_score - g.away_score)
+            ) > 1e-9
+    """
+    assert con.execute(query, [SEASON]).fetchall() == []
+
+
+def test_win_expectancy_makes_sense(con):
+    """Equal teams start even, a lead never hurts, and a hitters' park makes a lead less safe."""
+    start = """
+        select max(abs(home_win_expectancy - 0.5)) from analytics.win_expectancy
+        where inning = 1 and not is_bottom and home_score_difference = 0 and outs = 0
+            and bases = '___'
+    """
+    assert con.execute(start).fetchone()[0] < 1e-9
+    falls = """
+        select count(*) from (
+            select home_win_expectancy - lag(home_win_expectancy) over (
+                partition by season, home_team_id, inning, is_bottom, outs, bases
+                order by home_score_difference
+            ) as gain
+            from analytics.win_expectancy
+        ) where gain < -1e-9
+    """
+    assert con.execute(falls).fetchone() == (0,)
+    lead = """
+        select home_team_id, home_win_expectancy from analytics.win_expectancy
+        where season = $1 and inning = 7 and not is_bottom and home_score_difference = 2
+            and outs = 0 and bases = '___' and home_team_id in ('COL', 'SEA')
+    """
+    safe = dict(con.execute(lead, [SEASON]).fetchall())
+    assert safe["COL"] < safe["SEA"]
+
+
+CALCULATED = (*PUBLISHED_BATTING, *PUBLISHED_PITCHING, "wpa", "pitcher_wpa")
 
 
 @pytest.mark.parametrize("by_team", [False, True])

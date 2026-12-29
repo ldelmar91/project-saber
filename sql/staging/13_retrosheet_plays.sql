@@ -5,6 +5,9 @@
 -- play_number therefore has gaps.
 -- batter_side: for switch hitters the file says B, so this assumes they bat from the side
 -- opposite the pitcher's throwing hand, which they nearly always do.
+-- acting_runner_id: the runner who stole, was caught stealing or was picked off, taking the one
+-- furthest along if there were several; on any other play, the runner furthest along. Null with
+-- the bases empty.
 create or replace table staging.retrosheet_plays as
 select
     season,
@@ -34,6 +37,12 @@ select
     br1_post as runner_on_first_after_id,
     br2_post as runner_on_second_after_id,
     br3_post as runner_on_third_after_id,
+    case
+        when 1 in (sbh, csh, pko3) then br3_pre
+        when 1 in (sb3, cs3, pko2) then br2_pre
+        when 1 in (sb2, cs2, pko1) then br1_pre
+        else coalesce(br3_pre, br2_pre, br1_pre)
+    end as acting_runner_id,
     balls,
     strikes,
     pitches as pitch_sequence,

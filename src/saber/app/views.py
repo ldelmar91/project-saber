@@ -45,6 +45,7 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         "walk_rate",
         "strikeout_rate",
         "walks_per_strikeout",
+        "wpa",
     ),
     ("Pitching", "Advanced"): (
         "pitching_fwar",
@@ -53,6 +54,7 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         "pitcher_strikeout_rate",
         "pitcher_walk_rate",
         "pitcher_babip",
+        "pitcher_wpa",
     ),
     ("Batting", "Statcast"): metrics.SAVANT_LEADER_STATS,
     ("Pitching", "Statcast"): metrics.SAVANT_LEADER_STATS,
@@ -60,9 +62,10 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
 
 # Each side's own fWAR column, and the columns that say an Advanced line has a value on that side:
 # fWAR, or for dates and traded players' teams, a rate everyone with a PA or batter faced has.
+# Pinch-runners with no PA have only wpa.
 SIDE_FWAR = {"Batting": "batting_fwar", "Pitching": "pitching_fwar"}
 ADVANCED_SIDE_STATS = {
-    "Batting": ("batting_fwar", "walk_rate"),
+    "Batting": ("batting_fwar", "walk_rate", "wpa"),
     "Pitching": ("pitching_fwar", "pitcher_walk_rate"),
 }
 
@@ -635,10 +638,12 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "walk_rate": ("BB%", PERCENT),
     "strikeout_rate": ("K%", PERCENT),
     "walks_per_strikeout": ("BB/K", TWO_PLACES),
+    "wpa": ("WPA", TWO_PLACES),
     "fip": ("FIP", TWO_PLACES),
     "pitcher_babip": ("BABIP", THREE_PLACES),
     "pitcher_walk_rate": ("BB%", PERCENT),
     "pitcher_strikeout_rate": ("K%", PERCENT),
+    "pitcher_wpa": ("WPA", TWO_PLACES),
     "xwoba": ("xwOBA", THREE_PLACES),
     "average_exit_velocity": ("EV (mph)", ONE_PLACE),
     "hard_hit_rate": ("Hard-hit %", PERCENT),
@@ -672,12 +677,12 @@ NAMES = ("rank", "status", "player_name", "team_name", "teams")
 ADVANCED_BATTING = (
     "plate_appearances",
     "batting_fwar", "wrc_plus", "woba", "isolated_power", "babip", "walk_rate", "strikeout_rate",
-    "walks_per_strikeout",
+    "walks_per_strikeout", "wpa",
 )  # fmt: skip
 ADVANCED_PITCHING = (
     "innings_pitched",
     "pitching_fwar", "fip", "earned_run_average", "pitcher_strikeout_rate", "pitcher_walk_rate",
-    "pitcher_babip",
+    "pitcher_babip", "pitcher_wpa",
 )  # fmt: skip
 STATCAST = (
     "xwoba", "average_exit_velocity", "hard_hit_rate", "hard_hit_balls", "balls_in_play", "pitches"
@@ -1072,7 +1077,7 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
 def qualifier_line(rows: Rows, team_minimums: Rows = ()) -> str | None:
     """Who a rate-stat leaderboard lists, as a number: "Qualified: 502 PA or more."
 
-    Counting stats (HR, fWAR) have no minimum. Over a date range the minimum depends on the
+    Counting stats (HR, fWAR, WPA) have no minimum. Over a date range the minimum depends on the
     team's games, so it is the rule plus the range across teams, from `team_minimums`
     (metrics.team_qualifiers for the same dates).
     """

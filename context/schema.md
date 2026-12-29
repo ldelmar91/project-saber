@@ -2,7 +2,7 @@
 
 Every table the agent's own SQL may read (Tier 2), with its grain, key, source and columns. Only the `analytics` schema can be queried. Stat meanings live in `glossary.md` and formulas in `metrics.md`; this file says where the counts are and how to join them. Changes need human approval (CLAUDE.md).
 
-Status: **draft** for review (Dec 27, 2026). The tables behind the calculated advanced stats are **approved** (Dec 28, 2026).
+Status: **draft** for review (Dec 27, 2026). The tables behind the calculated advanced stats are **approved** (Dec 28, 2026), except `win_expectancy` and `fct_play_wpa`, which are drafts.
 
 ## Rules for every query
 - **Join players on `player_id`** (the Retrosheet ID, such as `judga001`) and teams on `team_id` (Retrosheet's code, such as `NYA`). Never join on names: in 2025 two players are called Max Muncy. To find a player by name, use the `find_player` tool or `dim_players.player_name`, then use the ID.
@@ -25,6 +25,8 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 | Pitch types, speed, spin, exit velocity, expected stats | `fct_pitches` |
 | WAR | `fct_advanced_batting_season`, `fct_advanced_pitching_season` |
 | wOBA, wRC+, FIP and the other advanced stats, in a split the tools don't offer | calculated from `fct_plays` with `season_constants`, `park_factors` and `league_baselines` |
+| WPA in a split the tools don't offer, or the plays that swung a game most | `fct_play_wpa`, joined to `fct_plays` |
+| The chance of winning from a game situation | `win_expectancy` |
 | Fielding | `fct_fielding_season` |
 | Final standings place, postseason results, attendance | `fct_team_season` |
 | What is loaded, and known gaps | `season_sources`, `source_coverage` |
@@ -149,6 +151,18 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Source:** Retrosheet plays, with FanGraphs' constants.
 - **Columns:** `season`, `league` (`AL` or `NL`), `wrc_per_plate_appearance`.
 - **Notes:** the average hitting that wRC+ compares a batter with, over the whole season and with no park adjustment.
+
+### win_expectancy
+- **Grain:** one row per season, home team, inning, half, score, outs and bases. **Key:** `(season, home_team_id, inning, is_bottom, home_score_difference, outs, bases)`.
+- **Source:** Retrosheet plays, with FanGraphs' park factors.
+- **Columns:** `season`, `home_team_id`, `inning` (1 to 10; 10 is any extra inning), `is_bottom`, `home_score_difference` (home minus visitors, -10 to 10), `outs`, `bases` (written as `fct_plays.bases_before`), `home_win_expectancy` (0 to 1).
+- **Notes:** assumes two equal teams, so it is not a prediction for a real game. Look up a lead over 10 as 10 and any inning after the ninth as 10. For the visitors' chance, subtract from 1.
+
+### fct_play_wpa
+- **Grain:** one row per play in `fct_plays`. **Key:** `(game_id, play_number)`.
+- **Source:** Retrosheet plays, with FanGraphs' park factors.
+- **Columns:** `season`, `game_id`, `play_number`, `game_date`, `batting_team_id`, `fielding_team_id`, `credited_player_id`, `pitcher_id`, `home_win_expectancy_before`, `home_win_expectancy_after`, `win_probability_added` (from the batting team's side).
+- **Notes:** for batters and runners, sum `win_probability_added` by `credited_player_id`, never by `fct_plays.batter_id`, which would give a batter his teammates' steals. For pitchers, sum by `pitcher_id` and reverse the sign.
 
 ## Lahman season detail
 Lahman's own season tables. For season totals prefer the `*_season_totals` tables above; use these for the stats only they have.

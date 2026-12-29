@@ -16,7 +16,7 @@ Status: **approved** (Dec 27, 2026; the calculated advanced stats Dec 28, 2026),
 - **Names, not codes.** Show `dim_players.player_name` and `dim_teams.team_name`.
 
 ## Qualifying
-Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (HR, RBI, SB, K, W, SV, IP, WAR) have no minimum.
+Rate-stat leaderboards list only qualified players. Counting-stat leaderboards (HR, RBI, SB, K, W, SV, IP, WAR, WPA) have no minimum.
 
 | Who | Rule | Full 2025 season |
 |---|---|---|
@@ -106,7 +106,7 @@ Imported as published, for whole seasons only, so it can't answer a date-range q
 - **Batting and pitching leaderboards (decision 6).** Besides `fwar`, leaderboards take `batting_fwar` and `pitching_fwar`. Batting leaders use batting fWAR, pitching leaders pitching fWAR, so a two-way player appears on both; his total stays `fwar`, the sum of the two.
 
 ## Calculated advanced stats
-Saber calculates these from Retrosheet's `fct_plays`, the same way for seasons, date ranges and splits (decision 13). The formulas are FanGraphs' published ones, and its published values only check ours: for 2025, every batter with 100 PA and pitcher with 20 innings is within 0.001 for wOBA, ISO, BABIP, BB% and K%, 0.01 for FIP and BB/K, and 2 for wRC+. The constants are in `season_constants`, the park factors in `park_factors` and the league averages in `league_baselines`.
+Saber calculates these from Retrosheet's `fct_plays`, the same way for seasons, date ranges and splits (decision 13). The formulas are FanGraphs' published ones, and its published values only check ours: for 2025, every batter with 100 PA and pitcher with 20 innings is within 0.001 for wOBA, ISO, BABIP, BB% and K%, 0.01 for FIP and BB/K, and 2 for wRC+. WPA only comes close, because FanGraphs' win-expectancy tables are licensed: 0.08 wins off on average and 0.59 at most for those batters, 0.05 and 0.57 for those pitchers. The constants are in `season_constants`, the park factors in `park_factors` and the league averages in `league_baselines`.
 
 | Stat | Column | Formula | Shown |
 |---|---|---|---|
@@ -116,16 +116,19 @@ Saber calculates these from Retrosheet's `fct_plays`, the same way for seasons, 
 | BABIP | `babip` | `(H - HR) / (AB - SO - HR + SF)` | `.315` |
 | BB%, K% | `walk_rate`, `strikeout_rate` | `100 * BB / PA`, `100 * SO / PA` | `15.0%` |
 | BB/K | `walks_per_strikeout` | `BB / SO` | `0.58` |
+| WPA | `wpa`, `pitcher_wpa` | `sum(win_probability_added)` in `fct_play_wpa` by `credited_player_id`; the same sum by `pitcher_id`, sign reversed | `5.72` |
 | FIP | `fip` | `(13*HR + 3*(BB + HBP) - 2*SO) / IP + fip_constant`. BB includes intentional walks. | `2.36` |
 | BABIP (pitching) | `pitcher_babip` | `(H - HR) / (BF - BB - HBP - SO - HR)`, FanGraphs' version for pitchers | `.325` |
 | BB%, K% (pitching) | `pitcher_walk_rate`, `pitcher_strikeout_rate` | `100 * BB / BF`, `100 * SO / BF` | `33.0%` |
 
 - **wRC+ is worked out for each team a player batted for**, with that team's park factor and league, then averaged by plate appearances.
+- **WPA** adds up how each play moved the team's chance of winning, from `win_expectancy`, which assumes two equal teams and is adjusted for the home park. The batter gets the credit on a plate appearance, the runner on other plays, and the pitcher the opposite. Fielders get none, so a pitcher is charged for his team's errors.
+- **WPA is a total**: no qualifier, and highest first. It can be added up over any set of plays, home and road included. A player can have WPA with no plate appearance, such as a pinch-runner. A two-way player's batting and pitching WPA stay separate.
 - **A season's constants apply to every date range and split in it.** So 100 in wRC+ always means an average hitter over that whole season, not an average hitter in those dates or against those pitchers.
 - **Home and road splits: no wRC+.** The park factor is already halved, because half of a player's games are at home, so it is wrong for either half alone. Use wOBA.
 - **Outs for FIP** include runners put out on the bases: `sum(outs_after - outs_before)` over every play, not only plate appearances.
 - **Order.** FIP, a pitcher's BABIP and BB%, and a batter's K% rank lowest first; the rest highest first.
-- **Qualifying** follows the same rules as every rate stat: plate appearances for batting stats and outs pitched for pitching stats, from the season totals tables for a season and from Retrosheet for a date range. Split queries have no minimum, so always show PA or innings.
+- **Qualifying**, for all but WPA, follows the same rules as every rate stat: plate appearances for batting stats and outs pitched for pitching stats, from the season totals tables for a season and from Retrosheet for a date range. Split queries have no minimum, so always show PA or innings.
 - **Leagues and teams.** Leaderboards take `MLB`, `AL` or `NL`, and lines take `$by_team`, because every play has a team.
 - Rows have `source = 'retrosheet'` for these stats and `fwar_source = 'fangraphs'` for fWAR. Season rows add `counts_source`, naming where the PA, innings and ERA beside them came from.
 
@@ -180,3 +183,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 11. **IP and ERA beside FIP. Approved Dec 27, 2026.** `advanced_season_line` and `advanced_leaders` add `innings_pitched` (from `outs_pitched`, shown as whole innings plus thirds) and `earned_run_average`, both from the season totals tables that `counts_source` already names. ERA's source is `counts_source`, and answers say so ("ERA and innings from Lahman"). Comparing ERA with FIP shows how much luck and defense helped.
 12. **Pitches on Statcast leaderboards. Approved Dec 27, 2026.** `savant_leaders` and `savant_leaders_by_dates` add `pitches` (seen by a batter, thrown by a pitcher), as the line metrics already do, so leaderboards and cards show the same sample.
 13. **Calculated advanced stats. Approved Dec 28, 2026.** wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K come from Retrosheet's plays for seasons, dates and splits alike. Splits keep the season's constants and league average, home and road splits get no wRC+, and pitchers get FIP, BABIP, BB% and K%.
+14. **WPA. Draft, awaiting approval.** `wpa` and `pitcher_wpa` come from `fct_play_wpa`, for seasons, dates and splits alike. The table behind it is adjusted for the home park, runners get credit for plays that aren't plate appearances, and leaderboards have no minimum.

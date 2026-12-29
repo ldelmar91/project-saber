@@ -17,6 +17,10 @@ _Updated at the end of every session. Newest session first._
 ### 2026-12-28: our own WAR, PR 4 (batters and totals)
 The date fix is merged (#56). The app and the agent now show only Saber's WAR.
 
+**Decisions made (owner, this session)**
+1. The `context/` wording for WAR (agent, examples, glossary, metrics, schema).
+2. Remove the two `analytics` tables that held only FanGraphs' WAR.
+
 **Done**
 - `batter_war` and `war` (batting plus pitching) replace FanGraphs' in the four advanced metrics, for seasons, dates, leagues and teams, with no minimum.
 - Dashboard: Leaders has Total WAR and Batting WAR over dates and by league; traded players have WAR for each team; a card leads with the WAR of the side shown, and a two-way player's also shows Total WAR.
@@ -24,11 +28,10 @@ The date fix is merged (#56). The app and the agent now show only Saber's WAR.
 - 2025: seasons and full-season date ranges agree for every player. Total WAR is 0.05 wins off FanGraphs on average and 0.57 at most.
 
 **Not done or not checked**
-- The `context/` wording (agent, examples, glossary, metrics, schema) and the two removed tables are for the owner's approval.
 - No WAR question has been asked in Ask since the switch.
 
 **Next**
-1. Owner: approve the wording; review the PR.
+1. Owner: review the PR.
 2. Ask a few WAR questions in Ask.
 3. M5.
 

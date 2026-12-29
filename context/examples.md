@@ -37,39 +37,53 @@ where p.batter_id = 'ralec001'
 **Say:** source Retrosheet play-by-play; "scoring position" means a runner on second or third before the play; the sample size (PA).
 
 ## 2. A batter's split against left-handed pitchers
-**Question:** What is Cal Raleigh's OPS against left-handers compared with right-handers?
+**Question:** How does Cal Raleigh hit left-handers compared with right-handers?
 
 ```sql
 with latest as (select max(season) as season from analytics.season_sources),
 by_hand as (
     select
+        p.season,
         p.pitcher_hand,
         sum(p.plate_appearances) as plate_appearances,
         sum(p.at_bats) as at_bats,
         sum(p.hits) as hits,
+        sum(p.singles) as singles,
+        sum(p.doubles) as doubles,
+        sum(p.triples) as triples,
+        sum(p.home_runs) as home_runs,
         sum(p.walks) as walks,
+        sum(p.walks) - sum(p.intentional_walks) as unintentional_walks,
         sum(p.hit_by_pitch) as hit_by_pitch,
-        sum(p.sacrifice_flies) as sacrifice_flies,
-        sum(p.singles) + 2 * sum(p.doubles) + 3 * sum(p.triples) + 4 * sum(p.home_runs)
-            as total_bases
+        sum(p.sacrifice_flies) as sacrifice_flies
     from analytics.fct_plays as p
     join latest on p.season = latest.season
     where p.batter_id = 'ralec001'
-    group by p.pitcher_hand
+    group by p.season, p.pitcher_hand
 )
 select
-    pitcher_hand,
-    plate_appearances,
+    h.pitcher_hand,
+    h.plate_appearances,
     round(
-        (hits + walks + hit_by_pitch) / nullif(at_bats + walks + hit_by_pitch + sacrifice_flies, 0)
-        + total_bases / nullif(at_bats, 0),
+        (h.hits + h.walks + h.hit_by_pitch)
+            / nullif(h.at_bats + h.walks + h.hit_by_pitch + h.sacrifice_flies, 0)
+        + (h.singles + 2 * h.doubles + 3 * h.triples + 4 * h.home_runs) / nullif(h.at_bats, 0),
         3
-    ) as ops
-from by_hand
-order by pitcher_hand
+    ) as ops,
+    round(
+        (
+            c.walk_weight * h.unintentional_walks + c.hit_by_pitch_weight * h.hit_by_pitch
+            + c.single_weight * h.singles + c.double_weight * h.doubles
+            + c.triple_weight * h.triples + c.home_run_weight * h.home_runs
+        ) / nullif(h.at_bats + h.unintentional_walks + h.sacrifice_flies + h.hit_by_pitch, 0),
+        3
+    ) as woba
+from by_hand as h
+join analytics.season_constants as c on c.season = h.season
+order by h.pitcher_hand
 ```
 
-**Say:** source Retrosheet play-by-play; OPS is OBP plus SLG, each from summed counts; PA on each side.
+**Say:** source Retrosheet play-by-play; wOBA uses the season's FanGraphs weights, the same on both sides; PA on each side, because a split has no qualifying minimum. The same query works for home and road (`is_bottom` is true when the home team bats) or runners in scoring position. Example 13 shows wRC+, which works against left- or right-handers but never for home or road games alone.
 
 ## 3. A team's home and road records over dates
 **Question:** What was Seattle's home and road record after the All-Star break (July 18 on)?
@@ -340,7 +354,7 @@ order by b.ops desc
 limit 10
 ```
 
-**Say:** source Retrosheet; a stretch is 10 straight games in which the player batted, and "qualified" means 31 PA, the 3.1 per game rule applied to those 10 games. Each player's best stretch only, so one hot month doesn't fill the list. Give the first and last dates exactly as the result shows them. FanGraphs stats (wRC+, wOBA) can't be cut this way; offer OPS instead.
+**Say:** source Retrosheet; a stretch is 10 straight games in which the player batted, and "qualified" means 31 PA, the 3.1 per game rule applied to those 10 games. Each player's best stretch only, so one hot month doesn't fill the list. Give the first and last dates exactly as the result shows them. wOBA can be cut this way too, with the formula in example 2.
 
 ## 13. A slump by a good player
 **Question:** Which generally good hitter had the worst slump?
@@ -358,15 +372,40 @@ team_games as (
         group by tg.team_id
     )
 ),
+stints as (
+    select
+        p.season, p.batter_id as player_id, p.batting_team_id as team_id,
+        sum(p.plate_appearances) as plate_appearances,
+        sum(
+            c.walk_weight * (p.walks - p.intentional_walks)
+            + c.hit_by_pitch_weight * p.hit_by_pitch + c.single_weight * p.singles
+            + c.double_weight * p.doubles + c.triple_weight * p.triples
+            + c.home_run_weight * p.home_runs
+        ) / nullif(sum(
+            p.at_bats + p.walks - p.intentional_walks + p.sacrifice_flies + p.hit_by_pitch
+        ), 0) as woba
+    from analytics.fct_plays as p
+    join latest on p.season = latest.season
+    join analytics.season_constants as c on c.season = p.season
+    group by p.season, p.batter_id, p.batting_team_id
+),
 good as (
-    select t.player_id, a.wrc_plus, sum(t.plate_appearances) as season_pa
-    from analytics.fct_batting_season_totals as t
-    join latest on t.season = latest.season
-    join analytics.fct_advanced_batting_season as a
-        on a.season = t.season and a.player_id = t.player_id
-    group by t.player_id, a.wrc_plus
-    having a.wrc_plus >= 115
-       and sum(t.plate_appearances) >= (select round(3.1 * games) from team_games)
+    select
+        s.player_id,
+        sum(
+            s.plate_appearances * 100 * (
+                (s.woba - c.league_woba) / c.woba_scale
+                + c.runs_per_plate_appearance * (2 - f.park_factor)
+            ) / b.wrc_per_plate_appearance
+        ) / sum(s.plate_appearances) as wrc_plus
+    from stints as s
+    join analytics.season_constants as c on c.season = s.season
+    join analytics.dim_teams as t on t.season = s.season and t.team_id = s.team_id
+    join analytics.park_factors as f on f.season = s.season and f.team_id = s.team_id
+    join analytics.league_baselines as b on b.season = s.season and b.league = t.league
+    group by s.player_id
+    having wrc_plus >= 115
+       and sum(s.plate_appearances) >= (select round(3.1 * games) from team_games)
 ),
 games as (
     select b.player_id, b.game_date, g.game_number, b.plate_appearances, b.at_bats, b.hits,
@@ -421,4 +460,4 @@ order by w.ops
 limit 10
 ```
 
-**Say:** wRC+ from FanGraphs, the 15-game OPS from Retrosheet, season PA from Lahman (as `season_sources` names); both readings are your assumptions, in one line each, with the other reading offered once.
+**Say:** wRC+ and the 15-game OPS from Retrosheet, wRC+ with FanGraphs' constants and park factors; both readings are your assumptions, in one line each, with the other reading offered once.

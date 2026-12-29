@@ -188,14 +188,20 @@ def tool_leaders(con: duckdb.DuckDBPyConnection, args: dict[str, Any]) -> dict[s
         raise ToolError("limit must be between 1 and 50.")
     try:
         if category == "advanced":
-            if not period.is_season:
+            if stat in metrics.FWAR_STATS and not period.is_season:
                 raise ToolError(
-                    "FanGraphs stats are published season totals and can't be cut by date. "
-                    "Ask for the season, or use a batting, pitching or Statcast stat."
+                    "fWAR is imported for whole seasons only, so it can't be cut by date. "
+                    "Ask for the season, or use another stat, such as wrc_plus or fip."
                 )
-            if league != "MLB":
-                raise ToolError("FanGraphs leaderboards are MLB-wide only.")
-            rows = metrics.advanced_leaders(con, period.season, stat, limit=limit)
+            if stat in metrics.FWAR_STATS and league != "MLB":
+                raise ToolError("fWAR leaderboards are MLB-wide only.")
+            rows = (
+                metrics.advanced_leaders(con, period.season, stat, league=league, limit=limit)
+                if period.is_season
+                else metrics.advanced_leaders_by_dates(
+                    con, period.start_date, period.end_date, stat, league=league, limit=limit
+                )
+            )
         elif category == "statcast":
             rows = (
                 metrics.savant_leaders(
@@ -246,11 +252,13 @@ def tool_player_lines(con: duckdb.DuckDBPyConnection, args: dict[str, Any]) -> d
     period = resolve_period(con, args)
     try:
         if kind == "advanced":
-            if not period.is_season:
-                raise ToolError(
-                    "FanGraphs stats are published season totals and can't be cut by date."
+            rows = (
+                metrics.advanced_season_lines(con, period.season, period.season, by_team=by_team)
+                if period.is_season
+                else metrics.advanced_lines_by_dates(
+                    con, period.start_date, period.end_date, by_team=by_team
                 )
-            rows = metrics.advanced_season_lines(con, period.season, period.season)
+            )
         elif kind == "statcast":
             rows = (
                 metrics.savant_season_lines(
@@ -424,7 +432,8 @@ TOOLS: list[Tool] = [
         "A leaderboard for one stat over a season or a date range, ties included. Rate stats "
         "list only qualified players (metrics.md). Stats by category: "
         + "; ".join(f"{category}: {', '.join(stats)}" for category, stats in LEADER_STATS.items())
-        + ". advanced is FanGraphs: season only and MLB-wide. statcast takes a role.",
+        + ". In advanced, fip and pitcher_* are for pitchers and the rest for batters; the fwar "
+        "stats are whole seasons and MLB-wide only. statcast takes a role.",
         schema(
             PERIOD_PROPERTIES
             | {
@@ -441,8 +450,9 @@ TOOLS: list[Tool] = [
     Tool(
         "player_lines",
         "Stat lines for up to 25 players (player_ids from find_player) over a season or a date "
-        "range. kind: batting or pitching (counts and rates), advanced (FanGraphs fWAR, wOBA, "
-        "wRC+, FIP; season only) or statcast (xwOBA, exit velocity, hard-hit rate). by_team "
+        "range. kind: batting or pitching (counts and rates), advanced (fWAR, for whole seasons "
+        "only; wOBA, wRC+, ISO, BABIP, BB%, K%, BB/K; for pitchers FIP, BABIP, BB% and K%) or "
+        "statcast (xwOBA, exit velocity, hard-hit rate). by_team "
         "splits a traded player's line by team.",
         schema(
             PERIOD_PROPERTIES

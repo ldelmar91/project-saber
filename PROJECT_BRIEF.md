@@ -1,6 +1,6 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 9, Dec 28, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 10, Dec 28, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
 A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The goal is learning, not polish. Budget: about 40 hours over the 2026 holidays for the MVP, then an ongoing project.
@@ -22,7 +22,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 - Every 2025 player and game in Savant and FanGraphs is matched to the warehouse's IDs or listed as unmatched.
 - Download size, load time, row counts and database size are recorded for each source, with an estimate for 2015 to 2025 and a decision on whether a local database is still enough.
 - A small dashboard shows 2025 standings and leaders.
-- The chat agent answers at least ~80% of a 15–20 question golden set correctly.
+- The chat agent answers at least ~80% of a 15–20 question golden set correctly, including at least 2 of its 3 trap questions, where the obvious query runs but misleads.
 - Tests pass; the README explains how to run it and how it works; the attribution each source requires is in the README and the app; no secrets or raw data in the repo.
 
 ## Architecture
@@ -66,7 +66,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 Players or games that don't match across sources (match through shared IDs, list what fails) · two sources giving different answers (one named source per stat) · downloads being incomplete or cut off at Savant's row limit (checklist and row-count checks) · terms changing, or a site blocking our scripts or access (fall back to hand downloads; keep the local cache; Lahman and Retrosheet still work alone) · pitch data being larger or slower than expected (measure 2025 before adding years) · four sources delaying the chat agent (build in order; if time runs short, start M3 before Savant is finished) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games and trades (tests) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
 
 ## Milestones (MVP)
-M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; unused until live data) · M2 the 2025 warehouse, in three steps: (a) Lahman and Retrosheet games, (b) Retrosheet plays and FanGraphs, (c) Savant and the size report · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library, then calculated advanced stats for any dates, then our own WAR · M5 golden-set eval and README.
+M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; unused until live data) · M2 the 2025 warehouse, in three steps: (a) Lahman and Retrosheet games, (b) Retrosheet plays and FanGraphs, (c) Savant and the size report · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library, then calculated advanced stats for any dates, then our own WAR and pitch-level questions · M5 golden-set eval and README.
 
 ## Roadmap
 **Next:** a sturdier, repeating way to get Savant data and FanGraphs' constants and park factors, for past seasons and for a season in progress from 2027 (design doc §12.19) · explore cloud hosting, with an eventual public version in mind ([options](docs/CLOUD_OPTIONS.md)) · extend the history from 2025 back to 2015, with career questions, once cloud hosting has been explored · our own run expectancy and wOBA weights, checked against FanGraphs · platoon splits and runners in scoring position · leading indicators, such as whether better contact quality comes before a hot streak · live season from the MLB Stats API · CI · token cost tracking.

@@ -14,6 +14,29 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-28: replan, pitch questions and trap questions
+**Decisions made (owner)**
+1. Make Saber good at pitch-level questions in one small PR, next, before M5. Reason: the owner wants to ask them, but whiff has no definition and the agent isn't told the pitch outcomes.
+2. M5's golden set includes three trap questions, where the obvious query runs but misleads. At least 2 of 3 must pass, reported separately. Reason: an 80% target could pass with every trap failed.
+3. A rule to compare like with like, and a worked spin example, wait until the agent fails a trap without them (design doc §12.20).
+
+Rejected: keeping the plan as it was; adding the rule before testing; running the traps before the pitch PR; a whiff leaderboard and dashboard column now.
+
+**Found**
+- FanGraphs doesn't count foul tips as misses: for 250 pitchers with 500 or more swings, its 2025 contact rates match ours within 0.1 points without foul tips, and are about 2 points off with them. Savant's rule still needs checking, and it decides, because Savant owns tracking stats.
+
+**Not done or not checked**
+- Planning docs only. No trap question has been asked in the Ask tab.
+
+**Next**
+1. Pitch questions PR: check the whiff definition against Savant for a few 2025 players; then, with the owner's approval of the wording, add whiff rate to `glossary.md` and `metrics.md`, the pitch outcomes to `schema.md` and a slider whiff example to `examples.md`. Add a pitch question to the Ask tab's starters, and data tests for the outcomes list and whiff rate.
+2. M5, with the trap questions.
+
+**Open questions**
+- Does Savant count foul tips as misses?
+- Does the agent need the like-for-like rule (design doc §12.20)?
+- The open questions in the entries below still stand.
+
 ### 2026-12-28: our own WAR, PR 4 (batters and totals)
 The date fix is merged (#56). The app and the agent now show only Saber's WAR.
 

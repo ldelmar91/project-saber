@@ -962,6 +962,27 @@ def test_the_teams_toggle_shows_the_minimum_and_hides_players_below_it(db_path):
     assert not app.exception
 
 
+@pytest.mark.parametrize("view", ["Leaders", "Teams", "Players", "Glossary"])
+def test_explore_reopens_on_the_view_you_left(db_path, view):
+    # Regression: the view was forgotten during a visit to Ask, so Explore opened on Standings.
+    app = page()
+    app.selectbox(key="quick_period").select("April").run()
+    app.button_group(key="explore_view").set_value(view).run()
+    if view == "Teams":
+        app.selectbox(key="team").select("AAA").run()
+    app.session_state["main_tab"] = "Ask"
+    app.run()
+    app.session_state["main_tab"] = "Explore"
+    app.run()
+    assert app.button_group(key="explore_view").value == view
+    if view != "Glossary":  # it has no period
+        assert "Apr 1 to Apr 30, 2025" in period_bar(app)
+    if view == "Teams":
+        assert app.selectbox(key="team").value == "AAA"
+    assert not app.exception
+    assert page().button_group(key="explore_view").value == "Standings"  # a new session
+
+
 def test_teams_waits_for_a_pick_and_a_cards_team_button_opens_it(db_path):
     app = page("Teams")
     assert app.selectbox(key="team").value is None  # not the first team alphabetically

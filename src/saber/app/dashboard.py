@@ -1058,6 +1058,7 @@ def explore_tab() -> None:
         required=True,
         key="explore_view",
         label_visibility="collapsed",
+        persist_state="page",  # kept during a visit to Ask
     )
     if view == "Glossary":
         glossary_tab()

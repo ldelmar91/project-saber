@@ -20,6 +20,7 @@ Pitching and batting WAR by game, from data we already had. Batting has no field
 **Decisions made (owner, this session)**
 1. Build pitching and batting WAR now and add fielding later, so new data doesn't hold up finished work.
 2. No new Savant data until fielding is taken up.
+3. The `context/schema.md` wording for the new tables, which tells the agent not to answer from them yet.
 
 **Done**
 - New tables: `fct_pitcher_war_game`, `fct_batter_war_game`, and their inputs `leverage_index`, `fct_framing_game` and `fct_runner_advances`.
@@ -29,12 +30,11 @@ Pitching and batting WAR by game, from data we already had. Batting has no field
 
 **Not done or not checked**
 - Nothing in the dashboard, metrics or agent uses the new tables; they still show FanGraphs' WAR.
-- The `context/schema.md` text for the new tables is a draft for the owner's approval.
 - `batter_war` differs from FanGraphs' full WAR by 0.39 on average and 2.48 at most, because fielding is missing.
 - One season only, with three settings chosen on it.
 
 **Next**
-1. Owner: approve the `context/schema.md` text, and decide whether to show our WAR before fielding is added.
+1. Owner: decide whether to show our WAR before fielding is added (recommended: pitching now, batting and total once fielding is in).
 2. Switch the metrics, dashboard and agent from fWAR to our WAR.
 3. Fielding from Savant.
 4. M5.

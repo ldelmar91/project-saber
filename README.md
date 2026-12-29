@@ -24,7 +24,8 @@ order by s.grand_slams desc, t.team_name
 
 ## What you can do
 - **Ask:** chat with the agent about standings, players, teams, plays and pitches, and ask follow-up questions. It names its source, states its assumptions, and says so when the data can't answer.
-- **Explore:** browse standings, leaderboards, teams and players for the season or any dates in it, with a glossary that explains each stat.
+- **Explore:** browse standings, leaderboards, teams and players for the season or any dates in it.
+- **Glossary:** look up what each stat means, what counts as good, and where it comes from.
 
 ![The Explore tab showing the 2025 home run leaders](docs/images/explore.png)
 

@@ -750,10 +750,18 @@ def ask_tab() -> None:
         show_turn(turn, number, answers)
         answers += "error" not in turn
 
-    new_turn = st.container()  # above the question box, where the answer will be
     question = None
+    # A question still waiting when the page is drawn again was interrupted: an answer or an
+    # error clears it.
+    stopped = st.session_state.get("ask_waiting")
+    stopped_turn = st.empty()
+    if stopped:
+        with stopped_turn.container():
+            if show_stopped(stopped):
+                question = stopped
+    new_turn = st.container()  # above the question box, where the answer will be
     starters = st.empty()
-    if not turns:
+    if not turns and not stopped:
         with starters.container():
             st.caption("Try one of these, or ask your own below:")
             row = st.container(horizontal=True, gap="xsmall")
@@ -768,18 +776,22 @@ def ask_tab() -> None:
         )
     if not question:
         return
+    st.session_state["ask_waiting"] = question
+    stopped_turn.empty()
     starters.empty()
     with new_turn.chat_message("user"):  # show the question at once, before the answer comes
         st.markdown(question)
     asked_at = history_files.now()
     turn: dict[str, Any] = {"question": question, "asked_at": asked_at.isoformat()}
+    # The agent gets a copy: after Stop it can still be running when the next question is asked.
+    new_history = list(history)
     with (
         new_turn,
         st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."),
     ):
         try:
             agent = make_agent()
-            answer = agent.ask(question, history)
+            answer = agent.ask(question, new_history, before_request=end_if_stopped)
         except Exception as error:  # an API failure: say so and keep the conversation
             turn["error"] = describe_api_error(error)
         else:
@@ -789,10 +801,43 @@ def ask_tab() -> None:
                 "usage": answer.usage,
                 "model": getattr(agent, "model", None),
             }
+    # Streamlit ends a stopped run here at the latest, so nothing below happens after Stop.
+    st.session_state["ask_waiting"] = None
     turns.append(turn)
     if "error" not in turn:
+        history[:] = new_history
         save_current_chat(turns, history, asked_at)
     st.rerun()  # draw the new turn with the earlier ones
+
+
+def end_if_stopped() -> None:
+    """End this run if Stop or another control was clicked while the agent worked.
+
+    Streamlit interrupts a script only when it calls Streamlit, and the agent never does.
+    Reading the session state counts as a call.
+    """
+    st.session_state.get("ask_waiting")
+
+
+def show_stopped(question: str) -> bool:
+    """A question that was interrupted before its answer. True when "Ask again" is clicked."""
+    with st.chat_message("user"):
+        st.markdown(question)
+    with st.chat_message("assistant"):
+        st.info("Stopped before an answer. Nothing was saved.")
+        row = st.container(horizontal=True, gap="small")
+        again = row.button(
+            "Ask again",
+            key="ask_stopped_again",
+            help="Sends the question again. It is charged as a new question.",
+        )
+        row.button("Dismiss", key="ask_stopped_dismiss", on_click=dismiss_stopped)
+    return again
+
+
+def dismiss_stopped() -> None:
+    """Forget a question that was interrupted. It was never saved."""
+    st.session_state["ask_waiting"] = None
 
 
 def save_current_chat(
@@ -817,6 +862,7 @@ def start_new_chat() -> None:
     state["ask_history"] = []
     state["ask_chat_id"] = None
     state["ask_confirm_delete"] = None
+    dismiss_stopped()
     forget_chat_display()
 
 
@@ -838,6 +884,7 @@ def open_chat(chat_id: str) -> None:
     state["ask_chat_created"] = saved["created"]
     state["ask_chat_updated"] = saved["updated"]
     state["ask_confirm_delete"] = None
+    dismiss_stopped()
     forget_chat_display()
 
 

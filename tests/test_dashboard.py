@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import streamlit as st
+from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 from streamlit.testing.v1 import AppTest
 from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
 
@@ -1116,14 +1117,19 @@ def fake_agent(monkeypatch):
     from saber.agent import loop
 
     asked = []
+    interrupted = ["stop"]  # stopped the first time only, so it can be asked again
 
     def fake_init(self, db_path, **kwargs):
         self.db_path = db_path
 
-    def fake_ask(self, question, history):
+    def fake_ask(self, question, history, *, before_request=None):
         asked.append(question)
         if question == "fail":
             raise RuntimeError("network down")
+        if question in interrupted:  # as after Stop: Streamlit ends the script, saying nothing
+            interrupted.remove(question)
+            history.append({"role": "user", "content": question})
+            raise StopException
         history += [{"role": "user", "content": question}, {"role": "assistant", "content": []}]
         step = loop.Step(
             "run_sql",
@@ -1221,6 +1227,126 @@ def test_an_api_failure_shows_an_error_and_keeps_the_chat(db_path, fake_agent):
     app.chat_input[0].set_value("fail").run()
     assert any("network down" in error.value for error in app.error)
     assert not app.exception
+
+
+STOPPED = "Stopped before an answer. Nothing was saved."
+
+
+def shown(app):
+    """Every piece of text on the page, questions included."""
+    return [text.value for text in app.markdown]
+
+
+def stop_messages(app):
+    return [info.value for info in app.info if info.value == STOPPED]
+
+
+def stopped_page(before=None):
+    """The Ask page after a question was stopped, on the next click, which shows the message."""
+    app = page("Ask")
+    if before:
+        app.chat_input[0].set_value(before).run()
+    app.chat_input[0].set_value("stop").run()
+    assert not stop_messages(app)  # Streamlit can't draw anything more in a stopped run
+    return app.run()
+
+
+def test_a_stopped_question_says_so_and_is_not_saved(db_path, fake_agent):
+    # Regression: the question vanished on the next click, with no message.
+    app = stopped_page()
+    assert stop_messages(app) == [STOPPED]
+    assert "stop" in shown(app)
+    assert not [b for b in app.button if (b.key or "").startswith("ask_starter")]
+    assert saved_chats(db_path) == []
+    assert app.session_state["ask_turns"] == app.session_state["ask_history"] == []
+    app.run()
+    assert stop_messages(app) == [STOPPED]  # it stays until it is dealt with
+    assert fake_agent == ["stop"]  # and nothing is asked again without a click
+    assert not app.exception
+
+
+def test_ask_again_sends_a_stopped_question_once(db_path, fake_agent):
+    app = stopped_page(before="First?")
+    app.button(key="ask_stopped_again").click().run()
+    assert fake_agent == ["First?", "stop", "stop"]
+    assert "Answer to: stop" in replies(app)
+    assert not stop_messages(app)
+    app.run()
+    assert len(fake_agent) == 3
+    assert [turn["question"] for turn in app.session_state["ask_turns"]] == ["First?", "stop"]
+    assert not app.exception
+
+
+@pytest.mark.parametrize("clear_by", ["ask_stopped_dismiss", "ask_new_chat", "ask_open_", "ask"])
+def test_a_stopped_question_goes_away(db_path, fake_agent, clear_by):
+    app = stopped_page(before="First?")
+    if clear_by == "ask":
+        app.chat_input[0].set_value("Second?").run()
+    else:
+        chat_id = saved_chats(db_path)[0]["id"]
+        key = f"{clear_by}{chat_id}" if clear_by == "ask_open_" else clear_by
+        app.button(key=key).click().run()
+    assert not stop_messages(app)
+    assert "stop" not in shown(app)
+    assert ("First?" in shown(app)) == (clear_by != "ask_new_chat")
+    assert fake_agent.count("stop") == 1
+    assert not app.exception
+
+
+def test_a_stopped_question_is_still_there_after_a_visit_to_explore(db_path, fake_agent):
+    app = stopped_page()
+    open_tab(app, "Standings")
+    open_tab(app, "Ask")
+    assert stop_messages(app) == [STOPPED]
+
+
+def test_a_stopped_question_never_reaches_the_history(db_path, fake_agent, monkeypatch):
+    # Regression: after Stop the agent kept running, and wrote to the history that the next
+    # question was using. The saved chat then held a question that nobody could see.
+    from saber.agent import loop
+    from saber.app import history
+
+    given = []
+    ask = loop.Agent.ask
+
+    def keep_history(self, question, history, **kwargs):
+        given.append(history)
+        return ask(self, question, history, **kwargs)
+
+    monkeypatch.setattr(loop.Agent, "ask", keep_history)
+    app = stopped_page(before="First?")
+    given[-1].append({"role": "assistant", "content": "too late"})  # it is still running
+    app.chat_input[0].set_value("Second?").run()
+    saved = history.load_chat(saved_chats(db_path)[0]["id"])
+    asked = [turn["content"] for turn in saved["history"] if turn["role"] == "user"]
+    assert asked == ["First?", "Second?"]
+    assert len(saved["history"]) == len(app.session_state["ask_history"]) == 4
+
+
+def test_the_agent_is_told_to_stop_between_requests(db_path, fake_agent, monkeypatch):
+    # The agent makes no Streamlit calls, so without this check Stop waits for its answer.
+    from saber.agent import loop
+
+    checks = []
+
+    def ask(self, question, history, *, before_request=None):
+        checks.append(before_request)
+        before_request()  # does nothing while nobody has pressed Stop
+        return loop.Answer(text="ok")
+
+    monkeypatch.setattr(loop.Agent, "ask", ask)
+    app = page("Ask")
+    app.chat_input[0].set_value("First?").run()
+    assert checks and "ok" in shown(app)
+    assert not app.exception
+
+
+def test_an_api_failure_does_not_say_stopped(db_path, fake_agent):
+    app = page("Ask")
+    app.chat_input[0].set_value("fail").run()
+    app.run()
+    assert any("network down" in error.value for error in app.error)
+    assert not stop_messages(app)
 
 
 def test_the_ask_tab_says_when_no_api_key_is_set(db_path, monkeypatch):

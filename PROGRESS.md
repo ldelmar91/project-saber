@@ -10,7 +10,7 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
+| M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 
 ## Session log
 
@@ -21,6 +21,7 @@ Follows the entry below; its branch is merged (#65).
 - Rewrote `README.md`: what Saber is, a real answer with its SQL, how it works, how answers are checked, setup, limits and credits. Two screenshots are in `docs/images/`.
 - The app now shows the source credits at the bottom of every page, as design doc §4 requires. A test checks them there, and the Retrosheet notice in the README.
 - The brief now names Sonnet 5.6 as the default model.
+- The README says when a question costs more: the first one, or the first after about 5 minutes without one (#67).
 
 **Found**
 - `saber fetch` doesn't download the MLB schedule, so a new user's pitches wouldn't match to games. The README says to run `saber backfill`, which also downloads 407 MB of unused box scores.
@@ -31,8 +32,13 @@ Follows the entry below; its branch is merged (#65).
 - The repo has no license file, so others have no stated right to reuse the code.
 
 **Next**
-1. A schedule-only download, so setup doesn't need `saber backfill`. Recheck MLB's terms first.
-2. Decide whether to add a license.
+1. A schedule-only download, so setup doesn't need `saber backfill`. Recheck MLB's terms first, and bring the owner the findings before writing code.
+2. Follow the README's setup steps from a fresh clone.
+
+**Open questions**
+- Add a license, and which one?
+- How should the eval catch mistakes in supporting rows, which the judge can't see?
+- The open questions in the entries below still stand.
 
 ### 2026-12-28: first full run and the owner's grades
 The trap results are merged (#63).

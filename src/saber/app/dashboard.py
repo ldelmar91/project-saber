@@ -728,7 +728,8 @@ STARTERS = (
 
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
 FITS_IN_LIST = 6  # past chats shown without scrolling
-LIST_HEIGHT = 340  # pixels, for a longer list
+LIST_HEIGHT = 290  # pixels, for a longer list: it fits under the button on a small laptop
+LIST_WIDTH = 420  # pixels, or the screen's width when that is less
 
 
 def ask_tab() -> None:
@@ -755,7 +756,7 @@ def ask_tab() -> None:
     if not turns:
         with starters.container():
             st.caption("Try one of these, or ask your own below:")
-            row = st.container(horizontal=True)
+            row = st.container(horizontal=True, gap="xsmall")
             for number, text in enumerate(STARTERS):
                 if row.button(text, key=f"ask_starter_{number}"):
                     question = text
@@ -897,7 +898,8 @@ def past_chats(chats: list[dict[str, Any]]) -> None:
     today = history_files.now().date()
     group = None
     # A long list scrolls; a short one is only as tall as it needs to be.
-    with st.container(height=LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content", border=False):
+    height = LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content"
+    with st.container(height=height, width=LIST_WIDTH, border=False, gap="xxsmall"):
         for saved in shown:
             label = history_files.group_label(saved["updated"], today)
             if label != group:
@@ -928,10 +930,11 @@ def chat_entry(saved: dict[str, Any]) -> None:
                 "Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,)
             )
         return
-    # Columns that never wrap keep the delete button on its own chat's row at every width.
-    name, delete = st.columns([7, 1], wrap=False, vertical_alignment="center")
+    # A row that never wraps keeps the delete button beside its own chat at every width. The
+    # title sits in a container that takes the space left over, so the titles line up.
+    row = st.container(horizontal=True, wrap=False, vertical_alignment="center", gap="small")
     is_open = st.session_state.get("ask_chat_id") == chat_id
-    name.button(
+    row.container().button(
         title,
         key=f"ask_open_{chat_id}",
         type="secondary" if is_open else "tertiary",
@@ -939,7 +942,7 @@ def chat_entry(saved: dict[str, Any]) -> None:
         args=(chat_id,),
         wrap=False,  # a long title is cut with an ellipsis
     )
-    delete.button(
+    row.button(
         "",
         key=f"ask_delete_{chat_id}",
         icon=":material/delete:",

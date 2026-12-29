@@ -150,3 +150,21 @@ def test_batter_side_and_pitcher_hand_are_always_known(con):
             or batter_side is null or pitcher_hand is null
     """
     assert con.execute(query).fetchone() == (0,)
+
+
+def test_every_game_table_uses_the_day_the_game_started(con):
+    """A suspended game counts on one day everywhere (design doc section 5)."""
+    tables = con.execute("""
+        select a.table_name from information_schema.columns as a
+        inner join information_schema.columns as b using (table_schema, table_name)
+        where table_schema = 'analytics' and a.column_name = 'game_date'
+            and b.column_name = 'game_id' and table_name <> 'fct_games'
+    """).fetchall()
+    assert len(tables) >= 10
+    for (table,) in tables:
+        query = f"""
+            select count(*) from analytics.{table} as t
+            inner join analytics.fct_games as g using (game_id)
+            where t.game_date is distinct from g.game_date
+        """
+        assert con.execute(query).fetchone() == (0,), table

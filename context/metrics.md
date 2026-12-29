@@ -164,6 +164,8 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 
 **Volume on pitcher leaderboards.** Statcast pitcher leaderboards also return `innings_pitched` (outs shown as whole innings plus thirds), so a reader can see how far past the qualifier each pitcher is.
 
+**Whiff rate (decision 17).** Misses divided by swings, as a percent to one place, by Savant's rule. A miss is a `pitch_description` of `swinging_strike`, `swinging_strike_blocked`, `foul_tip`, `missed_bunt` or `bunt_foul_tip`. A swing is a miss, `foul`, `foul_bunt` or `hit_into_play`. FanGraphs' contact rates don't count foul tips as misses, so they imply about 2 points fewer. It has no Tier 1 metric yet, so the agent calculates it from `fct_pitches`, always shows the number of swings, and states the minimum it chose.
+
 ## Player roles
 **Decision 8.** Metric `player_roles` (`$season`): one row per player who appeared that season, with `role` = `two_way`, `pitcher` or `batter`. It decides which lines a player's card shows first; it is not a stat.
 
@@ -194,3 +196,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 14. **WPA. Approved Dec 28, 2026.** `wpa` and `pitcher_wpa` come from `fct_play_wpa`, for seasons, dates and splits alike. The table behind it is adjusted for the home park, runners get credit for plays that aren't plate appearances, and leaderboards have no minimum.
 15. **Pitching WAR is Saber's own. Approved Dec 28, 2026.** `pitcher_war` replaces FanGraphs' pitching WAR, for seasons, dates, leagues and teams.
 16. **Batting and total WAR are Saber's own. Approved Dec 28, 2026.** `batter_war` and `war` replace FanGraphs', for seasons, dates, leagues and teams, with no minimum. FanGraphs' WAR isn't shown anywhere.
+17. **Whiff rate by Savant's rule. Approved Dec 28, 2026.** Foul tips and missed bunts are misses, and every bunt attempt is a swing. Checked against Savant's 2025 leaderboards.

@@ -722,7 +722,7 @@ STARTERS = (
     "Who led the AL in home runs?",
     "How did Cal Raleigh hit in July?",
     "Which team won the most one-run games?",
-    "What was Seattle's record after the All-Star break?",
+    "Whose slider gets the most swings and misses?",
 )
 
 

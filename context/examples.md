@@ -460,3 +460,38 @@ limit 10
 ```
 
 **Say:** wRC+ and the 15-game OPS from Retrosheet, wRC+ with FanGraphs' constants and park factors; both readings are your assumptions, in one line each, with the other reading offered once.
+
+## 14. Swings and misses
+**Question:** Whose slider gets the most swings and misses?
+
+```sql
+with latest as (select max(season) as season from analytics.season_sources),
+sliders as (
+    select
+        p.pitcher_id,
+        count(*) filter (where p.pitch_description in (
+            'swinging_strike', 'swinging_strike_blocked', 'foul_tip', 'missed_bunt',
+            'bunt_foul_tip', 'foul', 'foul_bunt', 'hit_into_play'
+        )) as swings,
+        count(*) filter (where p.pitch_description in (
+            'swinging_strike', 'swinging_strike_blocked', 'foul_tip', 'missed_bunt',
+            'bunt_foul_tip'
+        )) as whiffs
+    from analytics.fct_pitches as p
+    join latest on p.season = latest.season
+    where p.pitch_type = 'SL'
+    group by p.pitcher_id
+    having swings >= 100
+)
+select
+    pl.player_name,
+    s.swings,
+    s.whiffs,
+    round(100.0 * s.whiffs / s.swings, 1) as whiff_rate
+from sliders as s
+join analytics.dim_players as pl on pl.player_id = s.pitcher_id
+order by whiff_rate desc, s.swings desc
+limit 10
+```
+
+**Say:** source Statcast, via Baseball Savant; whiffs divided by swings, with the swings shown; the 100-swing minimum is an assumption; sweepers are a separate pitch type (`ST`) and aren't counted.

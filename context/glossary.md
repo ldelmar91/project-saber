@@ -554,3 +554,10 @@ Words the agent needs that aren't table columns.
 - **Used by:** agent
 - **Means:** Statcast is MLB's ball-tracking system; Baseball Savant is the MLB site that publishes its data. Answers call these Statcast stats and name the source "Statcast, via Baseball Savant".
 - **Formula:** [Statcast metrics](metrics.md#statcast-metrics-from-baseball-savant)
+
+### Whiff rate
+- **Used by:** agent
+- **Means:** The share of swings that miss, foul tips included. For pitchers it's how often batters missed against them. It divides by swings, not by all pitches.
+- **Good:** About 25% is average. Under 17% is excellent for a batter, over 31% for a pitcher.
+- **Also called:** whiffs, whiff percentage, swing-and-miss rate
+- **Formula:** [Statcast metrics](metrics.md#statcast-metrics-from-baseball-savant)

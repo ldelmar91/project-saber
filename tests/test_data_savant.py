@@ -151,6 +151,39 @@ def test_formulas_match_savants_leaderboards(con, name, xwoba, exit_velocity, ha
     assert con.execute(query, [name, SEASON]).fetchone() == (xwoba, exit_velocity, hard_hit)
 
 
+# Savant's rule for whiff rate: foul tips and missed bunts are misses, and every bunt is a swing.
+WHIFFS = (
+    "swinging_strike",
+    "swinging_strike_blocked",
+    "foul_tip",
+    "missed_bunt",
+    "bunt_foul_tip",
+)
+SWINGS = (*WHIFFS, "foul", "foul_bunt", "hit_into_play")
+
+
+@pytest.mark.parametrize(
+    ("role", "player_id", "whiff_rate"),
+    [
+        ("pitcher", "skubt001", 32.5),
+        ("pitcher", "skenp001", 30.1),
+        ("batter", "judga001", 34.6),
+        ("batter", "arral001", 5.3),
+    ],
+)
+def test_whiff_rate_matches_savants_leaderboards(con, role, player_id, whiff_rate):
+    """Values from Savant's custom leaderboard for 2025, looked up Dec 28, 2026."""
+    ours = con.execute(
+        f"""
+        select round(100.0 * count(*) filter (where pitch_description in {WHIFFS}) / count(*), 1)
+        from analytics.fct_pitches
+        where season = ? and {role}_id = ? and pitch_description in {SWINGS}
+        """,
+        [SEASON, player_id],
+    ).fetchone()[0]
+    assert ours == pytest.approx(whiff_rate)
+
+
 def test_fielding_covers_every_out_retrosheet_has(con):
     """Every fielder's outs match by day and position, so no day is missing or cut short."""
     query = """

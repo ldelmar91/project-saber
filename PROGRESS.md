@@ -9,10 +9,32 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, built), then a WAR study |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); WAR study done, decision open |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: WAR study (research only)
+Rebuilt 2025 WAR part by part and compared it with FanGraphs'. Full results in `docs/WAR_STUDY.md`. No code, tables or context changed.
+
+**Found**
+- Pitchers, from our own data: 0.024 wins off on average and 0.20 at most (20+ IP), against 0.07 and 0.44 in the first test. The gaps came from the FIP park factor, infield flies and catcher framing.
+- Batters: all but fielding comes within 0.08 on average and 0.61 at most (100+ PA). Our own fielding raises that to 0.35 and 2.31.
+- Savant's Fielding Run Value page has date filters, so importing it may solve fielding. Not downloaded or tested.
+
+**Not done or not checked**
+- One season only, with a few settings chosen on that same season.
+- Our WAR for date ranges was not compared with FanGraphs'.
+
+**Next**
+1. Owner decides on WAR: build pitchers first (recommended), or keep importing all of it.
+2. If building batters: test one Fielding Run Value download first.
+3. M5.
+4. Discuss splits as a feature.
+
+**Open questions**
+- Build our own WAR (design doc §12.17)? The brief lists it as a non-goal, so a yes changes the brief and hard rule 1.
+- Should Statcast tables show PA and IP in the same place as Standard and Advanced? (Carried over.)
 
 ### 2026-12-28: calculated advanced stats, PR 2 (WPA)
 WPA for batters, runners and pitchers, for seasons and date ranges, from our own win-expectancy table.

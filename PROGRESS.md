@@ -10,7 +10,7 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. A full run on the new rules is next |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Baseline for Sonnet 5.5 on the current `context/`: 18 of 18 questions, 3 of 3 traps. Comparing models is next |
 
 ## Session log
 
@@ -30,6 +30,7 @@ The trap results are merged (#63).
 - By the owner's grades, one answer per question, that is 15 of 18 right and 0 of 3 traps, so the trap target (2 of 3) isn't met.
 - Reran the traps under decision 18, for $0.32: 9 of 9 right, the same leader in every run, and 94% of style checks met. Every row of the nine tables was recalculated and matches.
 - The owner regraded one answer to each trap and marked all three right, as the judge did. With the 15 earlier grades, they agree on 18 of 18, so the judge counts.
+- Full run on Sonnet 5.5 with the current `context/`, for $1.14: 54 of 54 answers right, 3 of 3 traps, 94% of style checks met. This is the baseline for comparing models. The answers are about as long and as quick as in the first full run, so the new rules didn't make simple answers hedge.
 - Checked that the judge rejects wrong answers: under the new checks it failed eight of the nine old trap answers, and passed the one that matches the new reference.
 - Read every answer of the full run. Recalculated all rows of the spin and high-fastball tables, and the curveball leaders: they match under the choices each answer states, apart from the counts below.
 
@@ -37,21 +38,20 @@ The trap results are merged (#63).
 - The leader changed between runs in all three traps, and in none of the other 15 questions. The agent picks its own minimum, and its own meaning of "high fastball", each time.
 - "Curveball" wasn't defined in `context/`: the agent counted only `CU`, while our reference also counted knuckle and slow curves.
 - The judge sees only the question, the answer and the reference result, so it misses mistakes elsewhere in an answer:
-  - A grand slam table listed two of the four teams tied at six.
-  - One answer gave the Padres the NL's first wild card; they had the second.
+  - Grand slam tables that stop at six rows leave out two of the four teams tied at six: one answer of three in the first full run, two of three in the second. The agent's SQL uses `limit`, and only the Tier 1 tools keep ties.
+  - An answer in each full run called the Padres the NL's top wild card; they had the second.
   - Balls in play sometimes included bunts or untracked balls that the average leaves out.
   - One answer called Savant zones 11 and 12 "just above" the strike zone; they also include pitches beside it.
 
 **Not done or not checked**
-- Only the traps have been asked since decision 18. The other 15 questions ran on the older `context/`, so there is no single full score for the current version yet.
 - The 18 of 18 combines two runs: 15 grades from the full run and three from the rerun.
 - How Savant groups curveballs wasn't checked.
 - The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
 
 **Next**
-1. Full run on Sonnet 5.5 with the current `context/` (about $1.15, with the owner's OK). It gives the baseline for comparing models, and shows whether simple answers have started to hedge.
-2. Optional wording fix in `agent.md`: the agent often calls a standard minimum "my choice".
-3. Compare Sonnet 5.6 and Haiku 5.5, then write the README.
+1. Run Sonnet 5.6 and Haiku 5.5 on the golden set (with the owner's OK to spend) and compare them with the baseline.
+2. Propose wording for `context/`: keep everyone tied at a list's cutoff, and call decision 18's minimums the project's standard, not "my choice". A change to `context/` means a new baseline, so do it before step 1 or after it, not between models.
+3. README.
 
 **Open questions**
 - How should the eval catch mistakes in supporting rows, which the judge can't see?

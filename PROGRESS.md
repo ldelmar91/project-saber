@@ -17,7 +17,13 @@ _Updated at the end of every session. Newest session first._
 ### 2026-12-28: first full run and the owner's grades
 The trap results are merged (#63).
 
+**Decisions made (owner, this session)**
+1. Set standard readings and minimums for pitch-level questions: `context/metrics.md` decision 18, with "Curveball" and "High fastball" in `glossary.md`.
+2. A trap answer must now name the reference's leader. Explaining a difference no longer passes. The traps now mostly test whether the agent follows our rules.
+3. This replaces the earlier decision that the agent needs no like-for-like rule (design doc §12.20).
+
 **Done**
+- Matched the trap reference SQL and checks to decision 18. The leaders are now Walker Buehler (spin), Rafael Devers (curveballs) and Matt Wallner (high fastballs).
 - Ran all 18 questions on Sonnet 5.5, three times each: 54 answers for $1.14 of Console money.
 - The judge passed all 54, with 94% of style checks met. These scores don't count yet.
 - The owner graded 18 answers and agreed with the judge on 15; the target is 16. The owner marked all three traps wrong because their answers differ from the reference. The judge passed them because the checks accept a difference that the stated method explains.
@@ -26,7 +32,7 @@ The trap results are merged (#63).
 
 **Found**
 - The leader changed between runs in all three traps, and in none of the other 15 questions. The agent picks its own minimum, and its own meaning of "high fastball", each time.
-- "Curveball" isn't defined in `context/`: the agent counts only `CU`, while our reference also counts knuckle and slow curves.
+- "Curveball" wasn't defined in `context/`: the agent counted only `CU`, while our reference also counted knuckle and slow curves.
 - The judge sees only the question, the answer and the reference result, so it misses mistakes elsewhere in an answer:
   - A grand slam table listed two of the four teams tied at six.
   - One answer gave the Padres the NL's first wild card; they had the second.
@@ -34,16 +40,17 @@ The trap results are merged (#63).
   - One answer called Savant zones 11 and 12 "just above" the strike zone; they also include pitches beside it.
 
 **Not done or not checked**
+- The agent hasn't been asked anything since decision 18, so the new wording is untested.
+- How Savant groups curveballs wasn't checked.
 - The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
 - The judge passed everything, so this run doesn't show that it catches wrong answers. Only the four hand-written answers from the runner's PR do.
 
 **Next**
-1. Owner: decide whether to set standard definitions and minimums for pitch-level questions (recommended).
-2. If so: agree the wording in `context/`, match the trap reference SQL and checks to it, rerun the traps (with the owner's OK to spend), and compare grades again.
+1. Rerun the three traps on Sonnet 5.5 (about $0.35, with the owner's OK), then the owner regrades one answer to each.
+2. Rerun some plain questions, to check that simple answers haven't started to hedge.
 3. Compare Sonnet 5.6 and Haiku 5.5, then write the README.
 
 **Open questions**
-- Should an answer that differs from the reference, but explains why, count as right?
 - How should the eval catch mistakes in supporting rows, which the judge can't see?
 - The open questions in the entries below still stand.
 

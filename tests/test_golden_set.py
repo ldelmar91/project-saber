@@ -150,7 +150,8 @@ def test_the_first_two_traps_still_mislead(con):
     careful = {r["player_name"] for r in spin if r["same_pitch_rank"] == 1}
     assert obvious and careful and not obvious & careful
 
-    no_minimum = reference_sql("17_trap_curveball_contact").replace(">= 20", ">= 1")
+    no_minimum = reference_sql("17_trap_curveball_contact").replace(">= 25", ">= 1")
+    assert no_minimum != reference_sql("17_trap_curveball_contact")
     leader = run_sql(con, no_minimum).rows[0][0]
     assert leader != reference(con, "17_trap_curveball_contact")[0]["player_name"]
 

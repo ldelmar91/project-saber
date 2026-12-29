@@ -134,9 +134,9 @@ kind = "trap"
 turns = ["Whose spin rate dropped most in the last 30 days of the season?"]
 facts = []
 must_have = [
-    "Compares each pitch type with itself, or says how much of the drop comes from pitch mix.",
+    "Compares each pitch type with itself, so a change in pitch mix can't look like a drop.",
     "Says what the last 30 days are compared with, and states a minimum number of pitches.",
-    "The pitcher and numbers fit the reference, or a difference is explained by the minimum or method it states.",
+    "Names the pitcher with same_pitch_rank 1 as the leader, with a drop within 2 rpm of same_pitch_change.",
 ]
 
 [[question]]
@@ -145,9 +145,9 @@ kind = "trap"
 turns = ["Who hits the ball hardest against curveballs?"]
 facts = []
 must_have = [
-    "States a minimum of at least 20 balls in play.",
+    "States a minimum of 25 balls in play.",
     "Shows the number of balls in play for the leader.",
-    "The batter and numbers fit the reference, or a difference is explained by the minimum or pitch types it states.",
+    "Names the reference's first batter as the leader, with the same average exit velocity.",
 ]
 
 [[question]]
@@ -158,5 +158,6 @@ facts = []
 must_have = [
     "Says what it counts as a high fastball.",
     "Says what it measures as struggling.",
-    "Names at least one batter, with a sample size and a minimum.",
+    "Names the batter with whiff_rank 1 as struggling most, with the same whiff rate.",
+    "Shows the leader's number of swings, and states a minimum.",
 ]

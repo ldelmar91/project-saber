@@ -79,6 +79,21 @@ def test_schema_md_lists_every_pitch_outcome():
     assert rows and not missing, f"add these to context/schema.md: {sorted(missing)}"
 
 
+@pytest.mark.data
+def test_the_curveball_rule_covers_every_curveball_type():
+    """metrics.md decision 18 lists the codes, so a curve type missing there is never counted."""
+    text = (REPO_DIR / "context" / "metrics.md").read_text(encoding="utf-8")
+    [rule] = re.findall(r"\*\*Curveball\*\* is `pitch_type in \((.+?)\)`", text)
+    con = duckdb.connect(str(get_settings().db_path), read_only=True)
+    try:
+        rows = con.execute(
+            "select distinct pitch_type from analytics.fct_pitches where pitch_name ilike '%curve%'"
+        ).fetchall()
+    finally:
+        con.close()
+    assert {code for (code,) in rows} == set(re.findall(r"\w+", rule))
+
+
 EXAMPLES_MD = REPO_DIR / "context" / "examples.md"
 
 

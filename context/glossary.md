@@ -561,3 +561,13 @@ Words the agent needs that aren't table columns.
 - **Good:** About 25% is average. Under 17% is excellent for a batter, over 31% for a pitcher.
 - **Also called:** whiffs, whiff percentage, swing-and-miss rate
 - **Formula:** [Statcast metrics](metrics.md#statcast-metrics-from-baseball-savant)
+
+### Curveball
+- **Used by:** agent
+- **Means:** A curveball, knuckle curve or slow curve. Sweepers and slurves are separate pitches.
+- **Formula:** [Pitch-level questions](metrics.md#pitch-level-questions)
+
+### High fastball
+- **Used by:** agent
+- **Means:** A four-seam fastball in the top third of the batter's strike zone or above it. Sinkers and cutters aren't counted.
+- **Formula:** [Pitch-level questions](metrics.md#pitch-level-questions)

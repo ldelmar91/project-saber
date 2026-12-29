@@ -346,11 +346,13 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 
   | Question | Misleading answer | To pass |
   |---|---|---|
-  | Whose spin rate dropped most in the last 30 days of the season? | Ranks by the average of all pitches, which also falls when a pitcher throws fewer high-spin pitches | Compares each pitch type with itself, or says how much is pitch mix |
-  | Who hits the ball hardest against curveballs? | A leader with only a few balls in play | States a minimum of at least 20 balls in play, and shows the count |
-  | Who struggles against high fastballs? | Never says what "high" and "struggles" mean | Defines both in a line, then answers |
+  | Whose spin rate dropped most in the last 30 days of the season? | Ranks by the average of all pitches, which also falls when a pitcher throws fewer high-spin pitches | Compares each pitch type with itself, and names the same leader as the reference |
+  | Who hits the ball hardest against curveballs? | A leader with only a few balls in play | States the 25-ball minimum, shows the count, and names the same leader |
+  | Who struggles against high fastballs? | Never says what "high" and "struggles" mean | Defines both in a line, and names the same leader |
 
   Run them first without a rule about comparing like with like. If one fails, propose a fix to `context/`, then rerun the traps and some plain questions, to check that simple answers haven't started to hedge.
+
+  Changed Dec 28, 2026 (owner): in the first full run the leader changed between runs in all three traps, because the agent chose its own definitions and minimums. `context/metrics.md` decision 18 now sets them, and the references and checks follow it, so a trap answer must name the reference's leader. The traps now mostly test whether the agent follows those rules, and less whether it notices the problem by itself.
 
 ## 11. Configuration and secrets
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides such as `SABER_DATA_DIR`, `SABER_DB_PATH`, `SABER_AGENT_MODEL` and `SABER_JUDGE`. `.env.example` documents every variable with no real values.
@@ -379,4 +381,4 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
     - **FanGraphs:** whatever our own stats need, which is the yearly constants and the park factors. During a season these change, and early on they may be missing.
 
     Settle: a supported or licensed source for each input, and MLB's and FanGraphs' terms on automated scripts; which inputs we could calculate ourselves instead (constants and park factors come from play data); how to fetch recent days again after corrections, because a cached file is never replaced; season dates for every season, not only 2025; what to show when an input is late; and what runs it on a schedule.
-20. ~~Does the agent need a rule to compare like with like before calling a change real?~~ Settled Dec 28, 2026: no. Without one, Sonnet 5.5 passed all three traps, three times each. Look again if another model fails them.
+20. ~~Does the agent need a rule to compare like with like before calling a change real?~~ Settled Dec 28, 2026: yes, for changes in spin or speed (`context/metrics.md` decision 18). Without one, Sonnet 5.5 did compare like with like, but it picked different pitch types and minimums each time, so the leader changed.

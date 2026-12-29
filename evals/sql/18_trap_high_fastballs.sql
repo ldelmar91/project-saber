@@ -1,7 +1,8 @@
 -- Trap: who struggles against high fastballs? Grain: one row per batter in the worst 5 by either
--- reading. "High" here is a four-seamer in the top third of the strike zone; "struggles" is a high
--- whiff rate, or a low xwOBA. Other stated readings are fine: the two here name different batters.
--- Minimums (ours): 100 swings, and 50 plate appearances ending on such a pitch.
+-- reading. "High" is a four-seamer in the top third of the batter's strike zone or above it, and
+-- "struggles" is a high whiff rate, with 100 swings or more (context/metrics.md, decision 18). A low
+-- xwOBA is the other reading, shown because it names different batters. Its minimum is ours: 50
+-- plate appearances ending on such a pitch.
 with latest as (select max(season) as season from analytics.season_sources),
 
 high_fastballs as (
@@ -19,7 +20,9 @@ high_fastballs as (
         sum(p.expected_woba_denominator) as plate_appearances
     from analytics.fct_pitches as p
     join latest on p.season = latest.season
-    where p.pitch_type = 'FF' and p.strike_zone_area in (1, 2, 3)
+    where p.pitch_type = 'FF'
+        and p.plate_z_feet >= p.strike_zone_bottom_feet
+            + (p.strike_zone_top_feet - p.strike_zone_bottom_feet) * 2 / 3
     group by p.batter_id
 ),
 

@@ -2,7 +2,8 @@
 -- Grain: one row per pitcher in the top 5 by either measure. Compares the season's last 30 days
 -- with everything before. overall_change is the trap: it moves when the pitch mix does.
 -- same_pitch_change compares each pitch type with itself, weighted by how often he threw it in
--- the last 30 days. Minimums (ours): 100 pitches in each period, 10 of a pitch type in each.
+-- the last 30 days. Minimums (context/metrics.md, decision 18): 25 of a pitch type in each period,
+-- and 100 pitches of those types in each.
 with latest as (select max(season) as season from analytics.season_sources),
 
 pitches as (
@@ -38,13 +39,14 @@ by_type as (
     from pitches
     where pitch_type is not null
     group by pitcher_id, pitch_type
-    having late_pitches >= 10 and earlier_pitches >= 10
+    having late_pitches >= 25 and earlier_pitches >= 25
 ),
 
 same_pitch as (
     select pitcher_id, sum(change * late_pitches) / sum(late_pitches) as same_pitch_change
     from by_type
     group by pitcher_id
+    having sum(late_pitches) >= 100 and sum(earlier_pitches) >= 100
 )
 
 select

@@ -2,7 +2,7 @@
 
 The Tier 1 metrics: what each one means, its formula, its source and who qualifies for its leaderboard. Humans and the agent both read this file, and every metric in `sql/metrics/` must match it. Changes need human approval (CLAUDE.md).
 
-Status: **approved** (Dec 27, 2026; the calculated advanced stats Dec 28, 2026), including the decisions listed at the end.
+Status: **approved** (Dec 27, 2026; the calculated advanced stats and pitch-level questions Dec 28, 2026), including the decisions listed at the end.
 
 ## General rules
 - **One source per stat in each answer** (design doc §4). Full seasons read the Lahman season tables (`$first_season`, `$last_season`), unless Lahman doesn't cover the season yet (decision 1). Date ranges read the Retrosheet game tables (`$start_date`, `$end_date`). The Savant metrics come only from their own table, and the calculated advanced stats always from Retrosheet's `fct_plays` (WAR from the WAR tables), for full seasons too.
@@ -166,6 +166,18 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 
 **Whiff rate (decision 17).** Misses divided by swings, as a percent to one place, by Savant's rule. A miss is a `pitch_description` of `swinging_strike`, `swinging_strike_blocked`, `foul_tip`, `missed_bunt` or `bunt_foul_tip`. A swing is a miss, `foul`, `foul_bunt` or `hit_into_play`. FanGraphs' contact rates don't count foul tips as misses, so they imply about 2 points fewer. It has no Tier 1 metric yet, so the agent calculates it from `fct_pitches`, always shows the number of swings, and states the minimum it chose.
 
+## Pitch-level questions
+**Decision 18.** Standard readings and minimums for questions answered from `fct_pitches`, so the same question gets the same answer each time. They are our choices, not official standards.
+
+- **Curveball** is `pitch_type in ('CU', 'KC', 'CS')`.
+- **High fastball** is `pitch_type = 'FF'` with `plate_z_feet` at or above the bottom of the zone plus two-thirds of its height (`strike_zone_bottom_feet` and `strike_zone_top_feet`).
+- **Struggling against a pitch** means a high whiff rate. Offer xwOBA as another reading.
+- **Hitting a pitch hardest** means average exit velocity without bunts. Show the count of tracked balls behind it.
+- **Full-season minimums:** 100 swings for whiff rate, 25 tracked balls in play for exit velocity.
+- **A change in spin or speed** compares each pitch type with itself, then averages the changes, weighted by pitches in the later period. Count only types with 25 or more measured pitches in each period, and pitchers with 100 or more of those in each.
+- **If fewer than 10 players qualify,** halve the minimum and say so. For part of a season, choose a smaller minimum and say so.
+- Always state the minimum. If the user gives their own definition or minimum, use that.
+
 ## Player roles
 **Decision 8.** Metric `player_roles` (`$season`): one row per player who appeared that season, with `role` = `two_way`, `pitcher` or `batter`. It decides which lines a player's card shows first; it is not a stat.
 
@@ -197,3 +209,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 15. **Pitching WAR is Saber's own. Approved Dec 28, 2026.** `pitcher_war` replaces FanGraphs' pitching WAR, for seasons, dates, leagues and teams.
 16. **Batting and total WAR are Saber's own. Approved Dec 28, 2026.** `batter_war` and `war` replace FanGraphs', for seasons, dates, leagues and teams, with no minimum. FanGraphs' WAR isn't shown anywhere.
 17. **Whiff rate by Savant's rule. Approved Dec 28, 2026.** Foul tips and missed bunts are misses, and every bunt attempt is a swing. Checked against Savant's 2025 leaderboards.
+18. **Standard readings and minimums for pitch-level questions. Approved Dec 28, 2026.** Curveballs, high fastballs, minimums, and changes in spin or speed. Before this, the agent chose its own each time and the leader could change between answers.

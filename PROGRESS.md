@@ -10,9 +10,36 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10) |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL written |
 
 ## Session log
+
+### 2026-12-28: golden questions and reference SQL
+The M5 design is merged (#60).
+
+**Done**
+- `evals/golden.toml`: the 18 questions, the facts code will check and the yes or no checks for the judge.
+- `evals/sql/`: one reference query per question. All run through the agent's SQL guard, and return everyone who ties.
+- `tests/test_golden_set.py`: the set is well formed, no question is a worked example, seven references agree with the tested metrics, and the traps still mislead.
+
+**For the owner to decide (in the PR)**
+- "Which team had the best record in doubleheaders?" became "Which team won the most games in doubleheaders?". Two teams went 2-0 and others played far more, so "best" had no single fair answer.
+
+**Found**
+- Real ties: pitching WAR (Skenes and Skubal, both 6.6), grand slams and three-hit games. The agent has to name both.
+
+**Not done or not checked**
+- The agent hasn't been asked any of these questions, and `saber eval` doesn't exist yet.
+- A script calling Opus through `claude -p`, billed to the owner's plan, is still untested.
+
+**Next**
+1. Owner: review the questions and SQL.
+2. Owner: install Claude Code's command line and sign in; then one test judging call.
+3. Build `saber eval`, then run the traps first (design doc §12.20).
+
+**Open questions**
+- Does the agent need the like-for-like rule (design doc §12.20)?
+- The open questions in the entries below still stand.
 
 ### 2026-12-28: M5 design (golden set and scoring)
 The pitch questions PR is merged (#59). Planning docs only: nothing is built yet.

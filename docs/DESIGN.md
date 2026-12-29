@@ -321,19 +321,19 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
 - **Golden set** (M5, approved Dec 28, 2026): 18 questions, listed below. Target: at least 15 correct (80%), and at least 2 of the 3 traps, reported separately. No golden question may match a worked example in `context/examples.md`, now or later, because that would test memory.
-  - **Files:** `evals/golden.toml` holds each question, its must-haves and the name of its reference SQL file in `evals/sql/`. Expected answers are calculated from the database when the eval runs, so none are committed.
+  - **Files:** `evals/golden.toml` holds each question, its must-haves and the reference columns the answer must state; its reference SQL is the file in `evals/sql/` named after its id. When several players or teams tie, the reference returns them all. Expected answers are calculated from the database when the eval runs, so none are committed.
   - **Correct** means the facts match the reference SQL and the answer meets the question's must-haves, such as "states a minimum". The style rules in `agent.md` (source named, assumptions stated, sample size shown) get a separate score and never fail an answer.
   - **Repeats:** every question runs three times and passes if at least two runs are right, because one run can be luck.
   - **Scoring:** code checks names and numbers. An AI judge answers yes or no for each must-have and style rule, and sees the question, the answer and the reference result.
   - **Trusting the judge:** the owner grades the first 18 answers (one per question) without seeing the judge's grades. The judge counts once it agrees on at least 16; until then, reword its instructions and compare again.
   - **Running it:** `saber eval`, with the code in `src/saber/`. It calls the same agent as the Ask tab. Full results go in `data/evals/` (gitignored), saved after each answer so a run can stop and resume; only summary scores are committed.
   - **Who pays:** the agent's answers use the Claude API. The judge, `claude-opus-5-6`, runs through Claude Code (`claude -p`) on the owner's Claude plan, with no tools and outside this repo's folder, so it doesn't read our instructions. `claude -p` bills the API whenever it finds an API key, so the runner removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its environment, and a test checks that. If the plan's limit is reached, the run pauses. A setting can move the judge to the API, but it never switches by itself. This suits private, local evals only: a public version would need the API.
-  - **Before building the runner:** make one test call to confirm that Opus 5.6 works this way on the owner's plan. Ask the owner before any run that spends API money.
+  - **Before building the runner:** make one test call to confirm that a script can call Opus through `claude -p`, billed to the owner's plan and not the Console. Ask the owner before any run that spends API money.
 
   | Kind | Questions |
   |---|---|
   | Tested metrics | Who led the AL in home runs? · How did the NL West finish? · Who had the best ERA in August? · How did Juan Soto hit in June? · Which pitcher had the most WAR? · What did Rafael Devers do for each of his teams? |
-  | Agent writes SQL | Which team had the best record in doubleheaders? · What did batters hit against Paul Skenes with two strikes? · Which team hit the most grand slams? · Who had the most games with three or more hits? |
+  | Agent writes SQL | Which team won the most games in doubleheaders? · What did batters hit against Paul Skenes with two strikes? · Which team hit the most grand slams? · Who had the most games with three or more hits? |
   | Two sources | Of the top 10 home run hitters, who had the highest average exit velocity? |
   | Follow-up | Who led the NL in steals? Then: And the AL? |
   | Two players, one name | How many home runs did Max Muncy hit? |

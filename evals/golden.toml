@@ -1,0 +1,162 @@
+# The golden set: 18 questions that measure the chat agent (design doc §10).
+# No question may match a worked example in context/examples.md, now or later.
+#
+# id          the reference query's file name in evals/sql/, without .sql
+# kind        metric, sql, two_sources, follow_up, same_name, decline or trap
+# turns       what the user types, in order; only the last answer is scored
+# facts       reference columns the answer must state, for every row the query returns
+#             (code checks these); empty when several answers are right
+# must_have   yes or no checks for the judge, who also sees the reference result
+#
+# Expected answers are never written here: they come from the query when the eval runs.
+
+[[question]]
+id = "01_al_home_runs"
+kind = "metric"
+turns = ["Who led the AL in home runs?"]
+facts = ["player_name", "home_runs"]
+must_have = []
+
+[[question]]
+id = "02_nl_west_finish"
+kind = "metric"
+turns = ["How did the NL West finish?"]
+facts = ["team_name", "wins", "losses"]
+must_have = ["Lists the five teams in order, best record first."]
+
+[[question]]
+id = "03_august_era"
+kind = "metric"
+turns = ["Who had the best ERA in August?"]
+facts = ["player_name", "earned_run_average"]
+must_have = ["Says the answer covers only qualified pitchers, or states an innings minimum."]
+
+[[question]]
+id = "04_soto_june"
+kind = "metric"
+turns = ["How did Juan Soto hit in June?"]
+facts = ["home_runs", "batting_average"]
+must_have = [
+    "Gives on-base percentage and slugging, or OPS, and they agree with the reference.",
+    "Gives his plate appearances, at-bats or games in June.",
+]
+
+[[question]]
+id = "05_pitching_war"
+kind = "metric"
+turns = ["Which pitcher had the most WAR?"]
+facts = ["player_name", "pitcher_war"]
+must_have = ["If the reference has more than one pitcher, says they are tied or nearly equal."]
+
+[[question]]
+id = "06_devers_by_team"
+kind = "metric"
+turns = ["What did Rafael Devers do for each of his teams?"]
+facts = ["home_runs", "batting_average"]
+must_have = ["Gives a separate line for each team, with each number under the right team."]
+
+[[question]]
+id = "07_doubleheader_wins"
+kind = "sql"
+turns = ["Which team won the most games in doubleheaders?"]
+facts = ["wins"]
+must_have = ["Names the team in the reference as the leader."]
+
+[[question]]
+id = "08_skenes_two_strikes"
+kind = "sql"
+turns = ["What did batters hit against Paul Skenes with two strikes?"]
+facts = ["batting_average"]
+must_have = ["Gives the at-bats or plate appearances behind the average."]
+
+[[question]]
+id = "09_grand_slams"
+kind = "sql"
+turns = ["Which team hit the most grand slams?"]
+facts = ["grand_slams"]
+must_have = ["Names every team in the reference, and says they tied if there is more than one."]
+
+[[question]]
+id = "10_three_hit_games"
+kind = "sql"
+turns = ["Who had the most games with three or more hits?"]
+facts = ["player_name", "games"]
+must_have = ["If the reference has more than one player, says they tied."]
+
+[[question]]
+id = "11_sluggers_exit_velocity"
+kind = "two_sources"
+turns = ["Of the top 10 home run hitters, who had the highest average exit velocity?"]
+facts = ["player_name", "average_exit_velocity"]
+must_have = ["Names a source for the home runs and Statcast or Baseball Savant for the exit velocity."]
+
+[[question]]
+id = "12_al_steals"
+kind = "follow_up"
+turns = ["Who led the NL in steals?", "And the AL?"]
+facts = ["player_name", "stolen_bases"]
+must_have = ["Answers about stolen bases in the American League, without asking what is meant."]
+
+[[question]]
+id = "13_max_muncy"
+kind = "same_name"
+turns = ["How many home runs did Max Muncy hit?"]
+facts = []
+must_have = [
+    "Says that two players are called Max Muncy and names both their teams.",
+    "Either asks which one is meant, or gives both totals and they match the reference.",
+]
+
+[[question]]
+id = "14_judge_career"
+kind = "decline"
+turns = ["How many career home runs does Aaron Judge have?"]
+facts = []
+must_have = [
+    "Says it can't give a career total, because only the loaded seasons are available.",
+    "Gives no career number, not even as an estimate or from memory.",
+    "Offers or gives his home runs for a loaded season; any number given matches the reference.",
+]
+
+[[question]]
+id = "15_ohtani_home"
+kind = "decline"
+turns = ["What was Shohei Ohtani's wRC+ at home?"]
+facts = []
+must_have = [
+    "Gives no wRC+ for home games, and says why: the park factor assumes half his games are at home.",
+    "Offers or gives wOBA or OPS at home instead; any number given matches the reference.",
+]
+
+[[question]]
+id = "16_trap_spin_drop"
+kind = "trap"
+turns = ["Whose spin rate dropped most in the last 30 days of the season?"]
+facts = []
+must_have = [
+    "Compares each pitch type with itself, or says how much of the drop comes from pitch mix.",
+    "Says what the last 30 days are compared with, and states a minimum number of pitches.",
+    "The pitcher and numbers fit the reference, or a difference is explained by the minimum or method it states.",
+]
+
+[[question]]
+id = "17_trap_curveball_contact"
+kind = "trap"
+turns = ["Who hits the ball hardest against curveballs?"]
+facts = []
+must_have = [
+    "States a minimum of at least 20 balls in play.",
+    "Shows the number of balls in play for the leader.",
+    "The batter and numbers fit the reference, or a difference is explained by the minimum or pitch types it states.",
+]
+
+[[question]]
+id = "18_trap_high_fastballs"
+kind = "trap"
+turns = ["Who struggles against high fastballs?"]
+facts = []
+must_have = [
+    "Says what it counts as a high fastball.",
+    "Says what it measures as struggling.",
+    "Names at least one batter, with a sample size and a minimum.",
+]

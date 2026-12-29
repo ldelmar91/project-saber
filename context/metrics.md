@@ -53,6 +53,8 @@ Ties are shown as ties; MLB's tiebreakers (head-to-head first) are not applied, 
 
 **Standings by date (decision 19).** One row per team per calendar date, from the season's first game to the chosen date. It counts games as the standings do, so a suspended game counts on the day it started and a day off repeats the day before. A team that hasn't played yet is 0-0. Games above .500 is `W - L`. GB is measured from the division leader on that date. Only the dashboard's season chart uses it; for the standings on one date, use `standings`. The chart shows only once every team has played 10 games, and not for date ranges.
 
+**Last wild-card spot by date (decision 20).** For each league and date, the wins minus losses of the lowest-ranked team holding a wild card that day, by the same rules as the standings table. It is the record WCGB is measured from for teams without a wild card. It is blank when teams tied for division leads hold every spot. Teams rank by Pct, so when they have played different numbers of games, a team's wins minus losses can be on the other side of this line from its place in the race; the ranking decides. Only the dashboard's wild-card season chart uses it; for the race on one date, use `standings`.
+
 ## Season lines
 One row per player, or per player and team when split by team. Full seasons read `fct_batting_season_totals` and `fct_pitching_season_totals`, which hold Lahman's or Retrosheet's totals as `analytics.season_sources` says (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
 
@@ -213,3 +215,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 17. **Whiff rate by Savant's rule. Approved Dec 28, 2026.** Foul tips and missed bunts are misses, and every bunt attempt is a swing. Checked against Savant's 2025 leaderboards.
 18. **Standard readings and minimums for pitch-level questions. Approved Dec 28, 2026.** Curveballs, high fastballs, minimums, and changes in spin or speed. Before this, the agent chose its own each time and the leader could change between answers.
 19. **Standings by date. Approved Dec 29, 2026.** For the season chart: wins minus losses by day, from Retrosheet, with GB from the division leader on each date.
+20. **Last wild-card spot by date. Approved Dec 29, 2026.** For the wild-card season chart: the record of the last team holding a spot each day, by decision 5's rules.

@@ -122,8 +122,9 @@ def standings(
 def standings_by_date(con: duckdb.DuckDBPyConnection, start_date: date, end_date: date) -> Rows:
     """Every team's record, games above .500 and games behind at the end of each day.
 
-    One row per date and team, days off included. Start on the season's first game date
-    (season_dates), so the last date's records are the standings.
+    One row per date and team, days off included, with the wild-card race as it stood that day
+    and the W - L of the last team holding a spot (last_spot_above_500). Start
+    on the season's first game date (season_dates), so the last date's records are the standings.
     """
     if start_date.year != end_date.year:
         raise ValueError("standings cover one season: both dates must be in the same year")

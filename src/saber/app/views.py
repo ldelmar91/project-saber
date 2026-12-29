@@ -962,10 +962,11 @@ CHART_NOTE = (
     "Each line is a team's wins minus its losses, day by day. A gap of 2 is 1 game in the "
     "standings. Scales differ between divisions. Source: Retrosheet."
 )
+LineStyle = tuple[Any, list[int], float]
 # One (color, dash, width) per team in a division. Every color has at least 3:1 contrast on the
 # light and dark themes. Two lines are dashed and the solid ones differ in width, so the five can
 # be told apart without color.
-LINE_STYLES = (
+LINE_STYLES: tuple[LineStyle, ...] = (
     ("#0072B2", [1, 0], 2.25),
     ("#D55E00", [7, 4], 2),
     ("#009E73", [1, 0], 1.5),
@@ -1080,53 +1081,82 @@ def spread(positions: list[float], gap: float) -> list[float]:
     return moved
 
 
-def season_chart(rows: Rows, dark: bool = False) -> dict[str, Any]:
-    """A Vega-Lite chart of one division's rows from standings_by_date: a line per team.
+X_AXIS = {
+    "field": "day",
+    "type": "temporal",
+    "title": None,
+    "axis": {"format": "%b", "tickCount": "month", "grid": False},
+}
 
-    Vega-Lite describes a chart as plain data, which Streamlit draws. Dates carry a time of
-    midnight, because the browser reads a bare date as UTC and could show the day before.
+
+def _by_theme(on_light: str, on_dark: str) -> dict[str, str]:
+    """A color the chart picks in the browser from its background, so it's right as soon as the
+    theme changes. A color chosen here would keep the old theme's until the next click."""
+    return {"expr": f"luminance(background) > 0.5 ? '{on_light}' : '{on_dark}'"}
+
+
+TEXT_COLOR = _by_theme("#31333F", "#FAFAFA")
+NEUTRAL_COLOR = _by_theme("#808495", "#8B8F98")  # lines that aren't a team's
+
+
+def _points(rows: Rows) -> Rows:
+    return [
+        {
+            "day": _midnight(row["standings_date"]),
+            "team": _code(row),
+            "margin": row["games_above_500"],
+        }
+        for row in rows
+    ]
+
+
+def _line_layers(
+    lines: Rows,
+    labels: list[tuple[str, int, list[str]]],
+    styles: dict[str, LineStyle],
+    end: date,
+    *,
+    margins: list[int],
+    height: int,
+    key_columns: int = 5,
+) -> list[dict[str, Any]]:
+    """The layers every season chart has: the .500 line, the lines, and their labels.
+
+    `lines` has a day, team and margin (wins minus losses) per point, `labels` are line_labels',
+    `styles` has a style per line, and the scale covers `margins` and zero. `key_columns` is how
+    many entries of the key fit in a row on a phone.
     """
-    text_color, zero_color = ("#FAFAFA", "#8B8F98") if dark else ("#31333F", "#808495")
-    margins = [row["games_above_500"] for row in rows]
     low, high = min(0, *margins), max(0, *margins)
     margin = max((high - low) * 0.06, 1)
     low, high = low - margin, high + margin
-    labels = line_labels(rows)
     # Teams sharing a label need a key, since the label can't say which line is whose.
     shared = any(len(level) > 1 for _, _, level in labels)
-    plot_height = CHART_HEIGHT - 50 - (30 if shared else 0)  # less the date axis and the key
-    gap = (high - low) * LABEL_GAP / plot_height
-    places = spread([at for _, at, _ in labels], gap)
-    final = last_day(rows)
-    end = _midnight(final[0]["standings_date"])
-    codes = sorted(_code(row) for row in final)
-    styles = LINE_STYLES[: len(codes)]
+    key_rows = -(-len(styles) // key_columns) if shared else 0
+    plot_height = height - 50 - 30 * key_rows  # less the date axis and the key
+    places = spread([at for _, at, _ in labels], (high - low) * LABEL_GAP / plot_height)
     ends = [
-        {"day": end, "team": code, "margin": at, "label_y": place}
+        {"day": _midnight(end), "team": name, "margin": at, "label_y": place}
         for (_, at, level), place in zip(labels, places, strict=True)
-        for code in level
+        for name in level
     ]
     label_rows = [
-        {"day": end, "label": text, "margin": place}
+        {"day": _midnight(end), "label": text, "margin": place}
         for (text, _, _), place in zip(labels, places, strict=True)
     ]
-    x = {
-        "field": "day",
-        "type": "temporal",
-        "title": None,
-        "axis": {"format": "%b", "tickCount": "month", "grid": False},
-    }
-    y_scale = {"domain": [low, high], "nice": False, "zero": False}
-    y_axis = {
-        "tickMinStep": 1,
-        "tickCount": 6,
-        "labelExpr": "datum.value === 0 ? '.500' : format(datum.value, '+d')",
-    }
     title = COLUMNS["games_above_500"][0]
-    y = {"field": "margin", "type": "quantitative", "scale": y_scale, "axis": y_axis}
-    y["title"] = title
+    y = {
+        "field": "margin",
+        "type": "quantitative",
+        "title": title,
+        "scale": {"domain": [low, high], "nice": False, "zero": False},
+        "axis": {
+            "tickMinStep": 1,
+            "tickCount": 6,
+            "labelExpr": "datum.value === 0 ? '.500' : format(datum.value, '+d')",
+        },
+    }
     key = {"orient": "top", "title": None, "symbolType": "stroke", "symbolSize": 250}
-    key |= {"columnPadding": 6, "labelOffset": 3}  # all five fit on a phone
+    key |= {"columnPadding": 6, "labelOffset": 3, "columns": key_columns}
     color, dash, width = (
         {
             "field": "team",
@@ -1134,91 +1164,91 @@ def season_chart(rows: Rows, dark: bool = False) -> dict[str, Any]:
             # "ordinal" uses the values as given; by default widths are spread evenly instead.
             "scale": {
                 "type": "ordinal",
-                "domain": codes,
-                "range": [style[part] for style in styles],
+                "domain": list(styles),
+                "range": [style[part] for style in styles.values()],
             },
             "legend": key if shared else None,
         }
         for part in range(3)
     )
     line = {"color": color, "strokeDash": dash, "strokeWidth": width}
-    return {
-        "height": CHART_HEIGHT,
-        "layer": [
-            {
-                "data": {"values": [{"zero": 0}]},
-                "mark": {"type": "rule", "color": zero_color},
-                "encoding": {"y": {"field": "zero", "type": "quantitative", "title": title}},
+    return [
+        {
+            "data": {"values": [{"zero": 0}]},
+            "mark": {"type": "rule", "color": NEUTRAL_COLOR},
+            "encoding": {"y": {"field": "zero", "type": "quantitative", "title": title}},
+        },
+        {
+            "data": {"values": lines},
+            "mark": {"type": "line", "interpolate": "linear"},
+            "encoding": {"x": X_AXIS, "y": y, **line},
+        },
+        {  # from each line's end to its label, which may have moved to make room
+            "data": {"values": ends},
+            "mark": {"type": "rule", "x2Offset": LABEL_OFFSET},
+            "encoding": {
+                "x": X_AXIS,
+                "x2": {"field": "day"},
+                "y": y,
+                "y2": {"field": "label_y"},
+                **line,
             },
-            {
-                "data": {
-                    "values": [
-                        {
-                            "day": _midnight(row["standings_date"]),
-                            "team": _code(row),
-                            "margin": row["games_above_500"],
-                        }
-                        for row in rows
-                    ]
-                },
-                "mark": {"type": "line", "interpolate": "linear"},
-                "encoding": {"x": x, "y": y, **line},
+        },
+        {
+            "data": {"values": label_rows},
+            "mark": {
+                "type": "text",
+                "align": "left",
+                "baseline": "middle",
+                "dx": LABEL_OFFSET + 3,
+                "fontSize": LABEL_SIZE,
+                "color": TEXT_COLOR,
             },
-            {  # from each line's end to its label, which may have moved to make room
-                "data": {"values": ends},
-                "mark": {"type": "rule", "x2Offset": LABEL_OFFSET},
-                "encoding": {
-                    "x": x,
-                    "x2": {"field": "day"},
-                    "y": y,
-                    "y2": {"field": "label_y"},
-                    **line,
-                },
-            },
-            {
-                "data": {"values": label_rows},
-                "mark": {
-                    "type": "text",
-                    "align": "left",
-                    "baseline": "middle",
-                    "dx": LABEL_OFFSET + 3,
-                    "fontSize": LABEL_SIZE,
-                    "color": text_color,
-                },
-                "encoding": {"x": x, "y": y, "text": {"field": "label"}},
-            },
-            {  # an upright line at the date nearest the pointer, listing the teams that day
-                "data": {"values": day_lists(rows)},
-                "params": [
-                    {
-                        "name": "nearest_day",
-                        "select": {
-                            "type": "point",
-                            "encodings": ["x"],
-                            "nearest": True,
-                            "on": "pointerover",
-                            "clear": "pointerout",
-                        },
-                    }
-                ],
-                "mark": {"type": "rule", "color": zero_color},
-                "encoding": {
-                    "x": x,
-                    "opacity": {
-                        "condition": {"param": "nearest_day", "value": 1, "empty": False},
-                        "value": 0,
-                    },
-                    "tooltip": [
-                        {"field": "date", "title": "title"},  # drawn as the box's heading
-                        *(
-                            {"field": f"team_{n}", "title": str(n)}
-                            for n in range(1, len(codes) + 1)
-                        ),
-                    ],
-                },
-            },
-        ],
+            "encoding": {"x": X_AXIS, "y": y, "text": {"field": "label"}},
+        },
+    ]
+
+
+def _nearest(name: str, encodings: list[str]) -> dict[str, Any]:
+    """A Vega-Lite selection of the mark nearest the pointer."""
+    select = {"type": "point", "encodings": encodings, "nearest": True}
+    return {"name": name, "select": select | {"on": "pointerover", "clear": "pointerout"}}
+
+
+def _shown_when(name: str) -> dict[str, Any]:
+    """Draw a mark only while the selection `name` holds it."""
+    return {"condition": {"param": name, "value": 1, "empty": False}, "value": 0}
+
+
+def season_chart(rows: Rows) -> dict[str, Any]:
+    """A Vega-Lite chart of one division's rows from standings_by_date: a line per team.
+
+    Vega-Lite describes a chart as plain data, which Streamlit draws. Dates carry a time of
+    midnight, because the browser reads a bare date as UTC and could show the day before.
+    """
+    final = last_day(rows)
+    codes = sorted(_code(row) for row in final)
+    layers = _line_layers(
+        _points(rows),
+        line_labels(rows),
+        dict(zip(codes, LINE_STYLES, strict=False)),
+        final[0]["standings_date"],
+        margins=[row["games_above_500"] for row in rows],
+        height=CHART_HEIGHT,
+    )
+    teams_listed = [{"field": f"team_{n}", "title": str(n)} for n in range(1, len(codes) + 1)]
+    day_line = {  # an upright line at the date nearest the pointer, listing the teams that day
+        "data": {"values": day_lists(rows)},
+        "params": [_nearest("nearest_day", ["x"])],
+        "mark": {"type": "rule", "color": NEUTRAL_COLOR},
+        "encoding": {
+            "x": X_AXIS,
+            "opacity": _shown_when("nearest_day"),
+            # A field titled "title" is drawn as the box's heading.
+            "tooltip": [{"field": "date", "title": "title"}, *teams_listed],
+        },
     }
+    return {"height": CHART_HEIGHT, "layer": [*layers, day_line]}
 
 
 def _midnight(day: date) -> str:
@@ -1235,6 +1265,205 @@ def day_lists(rows: Rows) -> Rows:
         above = f"{row['games_above_500']:+d}" if row["games_above_500"] else ".500"
         listed[f"team_{len(listed) - 1}"] = f"{_code(row)} {_record(row)}, {above}, GB {behind}"
     return list(days.values())
+
+
+# ---- The wild-card chart -------------------------------------------------------------------
+
+RACE_HEIGHT = 360  # pixels, axis included
+RACE_NOTE = (
+    "Each line is a team's wins minus its losses, day by day. A gap of 2 is 1 game in the "
+    "standings. On the date viewed, solid lines hold a wild card, dashed lines are the closest "
+    "teams chasing one, and grey lines are the rest. Teams far behind run off the bottom."
+)
+LAST_SPOT = "Last spot"
+CHASERS = 3  # teams chasing a wild card to highlight, plus any tied with the third
+CHASE_GAMES = 5  # and no further back than this
+# Solid for the teams holding a wild card and dashed for those chasing one, reused in turn when
+# a tie makes more. As with LINE_STYLES, dashes and widths tell them apart without color.
+HOLDER_STYLES: tuple[LineStyle, ...] = (
+    ("#0072B2", [1, 0], 2.25),
+    ("#009E73", [1, 0], 1.5),
+    ("#A67C00", [1, 0], 3),
+    ("#7A6FD0", [1, 0], 2.25),
+)
+CHASER_STYLES: tuple[LineStyle, ...] = (
+    ("#D55E00", [7, 4], 2),
+    ("#B8659A", [2, 3], 2),
+    ("#5B8C2A", [9, 3, 2, 3], 2),
+    ("#D1495B", [4, 2], 1.5),
+)
+
+
+def _holders(day: Rows) -> Rows:
+    return sorted(
+        (row for row in day if row["holds_wild_card"]),
+        key=lambda row: (row["wild_card_rank"], _code(row)),
+    )
+
+
+def _outside(day: Rows) -> Rows:
+    """The teams with neither a division lead nor a wild card, closest first."""
+    return sorted(
+        (row for row in day if not row["holds_wild_card"] and not row["is_division_leader"]),
+        key=lambda row: (row["wild_card_rank"], _code(row)),
+    )
+
+
+def _last_in(day: Rows) -> Rows:
+    """The team, or tied teams, holding a league's last wild-card spot on one date."""
+    held = _holders(day)
+    return [row for row in held if row["wild_card_rank"] == held[-1]["wild_card_rank"]]
+
+
+def race_teams(rows: Rows) -> tuple[Rows, Rows]:
+    """(teams holding a wild card, closest teams chasing one) on the last date, for a league."""
+    final = last_day(rows)
+    chasing = [
+        row for row in _outside(final) if (row["wild_card_games_behind"] or 0) <= CHASE_GAMES
+    ]
+    if not _holders(final):  # tied division leaders hold every spot, so there is no line to chase
+        return [], []
+    if len(chasing) > CHASERS:
+        third = chasing[CHASERS - 1]["wild_card_games_behind"]
+        chasing = [row for row in chasing if row["wild_card_games_behind"] <= third]
+    return _holders(final), chasing
+
+
+def wild_card_sentence(rows: Rows) -> str:
+    """Who holds a league's last wild-card spot on the last date, and by how much."""
+    final = last_day(rows)
+    league = final[0]["league"]
+    through = f"Through {_short_date(final[0]['standings_date'])}"
+    last_in = _last_in(final)
+    if not last_in:
+        return f"{through}: teams tied for division leads hold every {league} wild-card spot."
+    names = _listed([_code(row) for row in last_in])
+    if len(last_in) == 1:
+        text = f"{names} holds the last {league} spot"
+    elif last_in[0]["wild_card_tie"]:
+        text = f"{names} tied for the last {league} spot"
+    else:
+        text = f"{names} hold the last {len(last_in)} {league} spots"
+    if outside := _outside(final):
+        ahead = -last_in[0]["wild_card_games_behind"]
+        nearest = max(row["games_above_500"] for row in outside)
+        chasing = _listed([_code(r) for r in outside if r["games_above_500"] == nearest])
+        if ahead > 0:
+            text += f", {ahead:g} {'game' if ahead == 1 else 'games'} ahead of {chasing}"
+        else:  # level on games: the teams have played different numbers of them
+            text += f", ahead of {chasing} on winning percentage"
+    return f"{through}: {text}."
+
+
+def leaders_not_shown(rows: Rows) -> str:
+    """The division leaders on the last date, whom the wild-card chart leaves out."""
+    codes = sorted(_code(row) for row in last_day(rows) if row["is_division_leader"])
+    return f"Division leaders not shown: {_listed(codes)}."
+
+
+def _race_points(rows: Rows, shown: set[str]) -> Rows:
+    """One point per shown team and date, with the text the hover box lists for it."""
+    days: dict[date, Rows] = {}
+    for row in rows:
+        days.setdefault(row["standings_date"], []).append(row)
+    points = []
+    for day, teams_that_day in days.items():
+        last_in = _last_in(teams_that_day)
+        last_spot = "Taken by tied division leaders"
+        if last_in:
+            last_spot = f"{', '.join(_code(r) for r in last_in)} {_record(last_in[0])}"
+        for row in teams_that_day:
+            if _code(row) not in shown:
+                continue
+            behind = format_value(row["wild_card_games_behind"], PLUS_GAMES)
+            if row["is_division_leader"]:
+                behind = "Leading its division"
+            above = f"{row['games_above_500']:+d}" if row["games_above_500"] else ".500"
+            points.append(
+                {
+                    "day": _midnight(day),
+                    "margin": row["games_above_500"],
+                    "heading": f"{_code(row)}, {_short_date(day)}",
+                    "record": _record(row),
+                    "above": above,
+                    "behind": behind or "-",
+                    "last_spot": last_spot,
+                }
+            )
+    return points
+
+
+def _last_spot_line(rows: Rows) -> Rows:
+    """The last wild-card spot's points. Each unbroken run of dates has a number, so the line
+    has a gap where tied division leaders hold every spot."""
+    spots = {row["standings_date"]: row["last_spot_above_500"] for row in rows}
+    points, run = [], 0
+    for day in sorted(spots):
+        if spots[day] is None:
+            run += 1
+        else:
+            point = {"day": _midnight(day), "team": LAST_SPOT, "margin": spots[day], "run": run}
+            points.append(point)
+    return points
+
+
+def wild_card_chart(rows: Rows) -> dict[str, Any]:
+    """A Vega-Lite chart of one league's wild-card race, from its standings_by_date rows.
+
+    The teams that matter on the last date have styled, labeled lines; the rest are grey. The
+    division leaders on that date are left out. The scale fits the race: a team far out of it
+    would flatten the lines that matter, so its line runs off the bottom.
+    """
+    final = last_day(rows)
+    leaders = {_code(row) for row in final if row["is_division_leader"]}
+    racing = [row for row in rows if _code(row) not in leaders]
+    holders, chasers = race_teams(rows)
+    styles = {
+        _code(row): among[n % len(among)]
+        for group, among in ((holders, HOLDER_STYLES), (chasers, CHASER_STYLES))
+        for n, row in enumerate(group)
+    }
+    labels = line_labels([*holders, *chasers])
+    if holders:
+        labels.insert(0, (LAST_SPOT, final[0]["last_spot_above_500"], [LAST_SPOT]))
+    lines = [point for point in _points(racing) if point["team"] in styles]
+    last_spot = _last_spot_line(rows)
+    in_race = [point["margin"] for point in (*last_spot, *lines)] or [
+        row["games_above_500"] for row in racing
+    ]
+    layers = _line_layers(
+        [*last_spot, *lines],
+        labels,
+        {LAST_SPOT: (TEXT_COLOR, [10, 4], 3.5), **styles},
+        final[0]["standings_date"],
+        margins=in_race + [max(row["games_above_500"] for row in racing)],
+        height=RACE_HEIGHT,
+        key_columns=4,  # "Last spot" is wider than a team's code
+    )
+    encoding = layers[1]["encoding"]
+    encoding["detail"] = {"field": "run"}
+    place = {"x": X_AXIS, "y": encoding["y"]}
+    bottom = encoding["y"]["scale"]["domain"][0]
+    points = _race_points(rows, {_code(row) for row in racing})
+    others = {
+        "data": {"values": [p for p in _points(racing) if p["team"] not in styles]},
+        "mark": {"type": "line", "color": NEUTRAL_COLOR, "strokeWidth": 1, "opacity": 0.45}
+        | {"clip": True},
+        "encoding": {**place, "detail": {"field": "team"}},
+    }
+    fields = {"heading": "title", "record": "Record", "above": COLUMNS["games_above_500"][0]}
+    fields |= {"behind": COLUMNS["wild_card_games_behind"][0], "last_spot": LAST_SPOT}
+    pointer = {  # a dot on the line nearest the pointer
+        "data": {"values": [point for point in points if point["margin"] >= bottom]},
+        "params": [_nearest("nearest_point", ["x", "y"])],
+        "mark": {"type": "point", "filled": True, "size": 60, "color": TEXT_COLOR},
+        "encoding": {
+            **place,
+            "opacity": _shown_when("nearest_point"),
+            "tooltip": [{"field": name, "title": title} for name, title in fields.items()],
+        },
+    }
+    return {"height": RACE_HEIGHT, "layer": [layers[0], others, *layers[1:], pointer]}
 
 
 # ---- Drill paths --------------------------------------------------------------------------

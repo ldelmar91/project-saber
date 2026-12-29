@@ -125,8 +125,8 @@ select
 from one_run as o
 join analytics.dim_teams as t on t.season = o.season and t.team_id = o.team_id
 group by t.team_name, t.bbref_team_id
+qualify rank() over (order by win_pct desc) <= 10
 order by win_pct desc, wins desc
-limit 10
 ```
 
 **Say:** source Retrosheet; games joined on `game_id`, so doubleheaders count separately.
@@ -216,8 +216,8 @@ select pl.player_name, f.pitches, round(f.avg_speed, 1) as avg_speed_mph
 from fastballs as f
 join starters as s on s.player_id = f.pitcher_id
 join analytics.dim_players as pl on pl.player_id = f.pitcher_id
-order by f.avg_speed desc
-limit 10
+qualify rank() over (order by avg_speed_mph desc) <= 10
+order by avg_speed_mph desc
 ```
 
 **Say:** source Statcast for speed, Lahman for games started (as `season_sources` names); the minimums (10 starts, 200 four-seamers) are assumptions with no official standard, so say them and offer to change them.
@@ -242,8 +242,8 @@ select
 from totals as t
 join analytics.dim_players as pl on pl.player_id = t.player_id
 where t.plate_appearances >= 300
+qualify rank() over (order by war_per_600_pa desc) <= 10
 order by war_per_600_pa desc
-limit 10
 ```
 
 **Say:** batting WAR, calculated from Retrosheet and Statcast; the 300 PA minimum is an assumption. Filter `game_date` or `team_id` for dates or a team.
@@ -268,8 +268,8 @@ from extra as e
 join analytics.fct_team_game as tg on tg.game_id = e.game_id
 join analytics.dim_teams as t on t.season = tg.season and t.team_id = tg.team_id
 group by t.team_name
+qualify rank() over (order by sum(tg.wins) desc) <= 10
 order by wins desc, losses
-limit 10
 ```
 
 **Say:** source Retrosheet play-by-play; extra innings start with a runner on second (since 2020).
@@ -349,8 +349,8 @@ select pl.player_name, b.first_date, b.last_date, b.plate_appearances, b.home_ru
 from best as b
 join analytics.dim_players as pl on pl.player_id = b.player_id
 where b.pick = 1
-order by b.ops desc
-limit 10
+qualify rank() over (order by round(b.ops, 3) desc) <= 10
+order by ops desc
 ```
 
 **Say:** source Retrosheet; a stretch is 10 straight games in which the player batted, and "qualified" means 31 PA, the 3.1 per game rule applied to those 10 games. Each player's best stretch only, so one hot month doesn't fill the list. Give the first and last dates exactly as the result shows them. wOBA can be cut this way too, with the formula in example 2.
@@ -455,8 +455,8 @@ from worst as w
 join good on good.player_id = w.player_id
 join analytics.dim_players as pl on pl.player_id = w.player_id
 where w.pick = 1
-order by w.ops
-limit 10
+qualify rank() over (order by round(w.ops, 3)) <= 10
+order by ops
 ```
 
 **Say:** wRC+ and the 15-game OPS from Retrosheet, wRC+ with FanGraphs' constants and park factors; both readings are your assumptions, in one line each, with the other reading offered once.
@@ -490,8 +490,8 @@ select
     round(100.0 * s.whiffs / s.swings, 1) as whiff_rate
 from sliders as s
 join analytics.dim_players as pl on pl.player_id = s.pitcher_id
+qualify rank() over (order by whiff_rate desc) <= 10
 order by whiff_rate desc, s.swings desc
-limit 10
 ```
 
 **Say:** source Statcast, via Baseball Savant; whiffs divided by swings, with the swings shown; the 100-swing minimum is an assumption; sweepers are a separate pitch type (`ST`) and aren't counted.

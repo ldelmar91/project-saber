@@ -129,7 +129,7 @@ def test_the_request_caches_the_prompt_and_sends_every_tool(fake_tools):
     assert request["tools"] == tools.definitions()
     assert request["tool_choice"] == {"type": "auto"}
     assert request["output_config"] == {"effort": "low"}
-    assert request["model"] == "claude-sonnet-5-5"
+    assert request["model"] == "claude-sonnet-5-6"
 
 
 def test_sonnet_turns_on_the_refusal_fallback_and_haiku_does_not(fake_tools):
@@ -139,6 +139,41 @@ def test_sonnet_turns_on_the_refusal_fallback_and_haiku_does_not(fake_tools):
     sonnet, haiku = client.requests
     assert sonnet["betas"] == [loop.FALLBACK_BETA] and sonnet["fallbacks"] == "default"
     assert "fallbacks" not in haiku and "betas" not in haiku
+
+
+class ApiError(Exception):
+    """Stands in for the SDK's status errors."""
+
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+STALE = "messages.1.content.0: this thinking block is bound to a different conversation"
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-5-6", "claude-haiku-5-5"])
+def test_a_chat_survives_a_change_to_the_prompt(fake_tools, model):
+    client = FakeClient(ApiError(STALE), response(text("ok")))
+    history = [{"role": "user", "content": "before"}, {"role": "assistant", "content": "x"}]
+    assert agent(client, model=model).ask("hi", history).text == "ok"
+    first, second = client.requests
+    assert "thinking" not in first
+    assert second["thinking"] == loop.DROP_STALE_THINKING
+    assert loop.THINKING_BETA in second["betas"]
+    assert second["messages"] == first["messages"]
+    assert ("fallbacks" in second) == (model in loop.MODELS_WITH_FALLBACK)
+    assert [turn["role"] for turn in history] == ["user", "assistant", "user", "assistant"]
+
+
+@pytest.mark.parametrize(
+    "script", [[ApiError("bad tool schema")], [ApiError(STALE, 500)], [ApiError(STALE)] * 2]
+)
+def test_other_api_errors_are_not_hidden_and_the_retry_happens_once(fake_tools, script):
+    client, history = FakeClient(*script), []
+    with pytest.raises(ApiError):
+        agent(client).ask("hi", history)
+    assert len(client.requests) == len(script) and history == []
 
 
 def test_the_model_can_be_set_in_the_environment(monkeypatch, fake_tools):

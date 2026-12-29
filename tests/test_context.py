@@ -112,6 +112,13 @@ def test_every_example_is_one_select_on_analytics_only():
         assert schemas == {"analytics"}, sql[:60]
 
 
+def test_ranked_examples_keep_ties():
+    """`limit` cuts off players or teams tied at the end, and the agent copies these queries."""
+    queries = example_queries()
+    assert not [sql[:60] for sql in queries if re.search(r"\blimit\b", sql)]
+    assert sum("qualify rank()" in sql for sql in queries) >= 8
+
+
 @pytest.mark.data
 def test_every_example_runs_and_returns_rows():
     con = duckdb.connect(str(get_settings().db_path), read_only=True)

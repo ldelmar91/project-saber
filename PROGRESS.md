@@ -10,7 +10,7 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, comparing models is next |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the owner picks the model next |
 
 ## Session log
 
@@ -34,6 +34,18 @@ The trap results are merged (#63).
 - The owner regraded one answer to each trap and marked all three right, as the judge did. With the 15 earlier grades, they agree on 18 of 18, so the judge counts.
 - Full run on Sonnet 5.5 with the current `context/`, for $1.14: 54 of 54 answers right, 3 of 3 traps, 94% of style checks met. The answers are about as long and as quick as in the first full run, so the new rules didn't make simple answers hedge.
 - The seven worked examples that ended in `limit 10` now keep ties, and a test stops `limit` coming back. Example 10 had been leaving out four teams tied for tenth.
+- Ran the golden set on three models with the final `context/`, all three at the same time, for $2.60. The answers were then read, and most supporting numbers recalculated:
+
+  | | Sonnet 5.5 | Sonnet 5.6 | Haiku 5.5 |
+  |---|---|---|---|
+  | Questions passed (of 18) | 18 | 18 | 18 |
+  | Traps passed (of 3) | 3 | 3 | 3 |
+  | Answers right (of 54) | 54 | 54 | 51 |
+  | Style checks met | 98% | 94% | 90% |
+  | Median seconds per answer | 6.6 | 6.6 | 5.1 |
+  | Cost of 54 answers | $1.19 | $1.31 | $0.11 |
+
+- The grand slam and wild card mistakes are gone: every grand slam table keeps all four teams tied at six, and no answer calls the Padres the top wild card.
 - Checked that the judge rejects wrong answers: under the new checks it failed eight of the nine old trap answers, and passed the one that matches the new reference.
 - Read every answer of the full run. Recalculated all rows of the spin and high-fastball tables, and the curveball leaders: they match under the choices each answer states, apart from the counts below.
 
@@ -45,15 +57,20 @@ The trap results are merged (#63).
   - An answer in each full run called the Padres the NL's top wild card; they had the second.
   - Balls in play sometimes included bunts or untracked balls that the average leaves out.
   - One answer called Savant zones 11 and 12 "just above" the strike zone; they also include pitches beside it.
+- Mistakes the eval didn't flag in the three-model runs:
+  - Sonnet 5.6: one wrong number (33.6 innings for 33.2).
+  - Sonnet 5.5: one wrong number (44 hits for 48), a count that differs between an answer's text and its table (387 and 388), two spin answers that blame pitch mix although the method rules it out, and one minimum called "my choice".
+  - Haiku 5.5: an invented NL wild card story that names AL teams, wrong teams for Buehler and May in the last 30 days, "well over 300" balls in play for a player with 271, tables ranked out of order, a note about tied teams the table doesn't show, and "ten pitchers qualified" when 367 did.
+- Four Sonnet answers give total balls in play beside an average exit velocity that leaves out bunts and untracked balls. The counts differ by up to 5.
 
 **Not done or not checked**
-- The agent hasn't been asked anything since the three wording fixes.
+- Each model ran once on the final `context/`, so small gaps between them could be chance. The times were measured with all three running at once.
 - The 18 of 18 combines two runs: 15 grades from the full run and three from the rerun.
 - How Savant groups curveballs wasn't checked.
 - The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
 
 **Next**
-1. Run Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 on the golden set with the final `context/` (about $1.15 for each Sonnet, with the owner's OK), and compare them. Check that the grand slam and wild card mistakes are gone.
+1. The owner picks the Ask tab's model. Recommended: Sonnet 5.6. Switching changes the default in `loop.py`, its test, `.env.example` and design doc §9, and needs a check of whether the refusal fallback supports it.
 2. README.
 
 **Open questions**

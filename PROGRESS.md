@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar) |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third (a message after Stop) is built on `m6-ask-stopped` |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,42 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review PR 3, a message after Stop
+PR 2 is merged (#73, and its screenshot in #74). This is PR 3 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.
+
+**Found** (visible browser window, slow fake agent, Streamlit 1.69)
+- Stop didn't stop the agent. Streamlit interrupts a script only when it calls Streamlit, and the agent never did, so it ran to its answer, which was then thrown away.
+- Clicking another control mid-answer did the same: the question vanished while the agent kept running.
+- A question asked while a stopped one was still running shared its history. The saved chat then held a question that wasn't on the page.
+
+**Done**
+- An interrupted question stays in the chat with "Stopped before an answer. Nothing was saved.", "Ask again" and "Dismiss". A new question, New chat or opening another chat also removes it. An API failure keeps its own message.
+- The agent checks for Stop before each request to Claude (`before_request` in `Agent.ask`), so a stopped question sends no more of them.
+- Each question works on a copy of the chat's history, which is kept only when the answer arrives.
+
+**Decisions made (owner)**
+1. Stop also ends the agent's remaining requests, which the review's list didn't ask for.
+2. The message doesn't mention cost. The tooltip on "Ask again" says it is charged as a new question.
+
+**Checked**
+- 804 tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In a visible window at 1024 px and 375 px, with made-up chats and a fake agent: Stop, opening Past chats and going to Explore mid-answer, Ask again (also while the stopped request was still running), Dismiss, and a follow-up afterwards.
+
+**Not done or not checked**
+- After Stop the spinner stays until the next click, and only then does the message show. Streamlit can't draw anything more in a stopped run; the review accepts this.
+- The request under way when Stop is pressed still finishes and is charged.
+- A reload forgets a stopped question.
+- No live question was asked, so Stop hasn't been tried with the real agent.
+
+**Next**
+1. PR 4: seven small fixes to Standings and Explore.
+2. PR 5 and PR 6: the season charts. Their wording in `context/` needs the owner's approval first.
+3. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+4. M8: check the Ask intro's pennants and World Series claim before loading a season Lahman doesn't cover yet.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review PR 2, the Ask page
 PR 1 is merged (#72). This is PR 2 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md` (gitignored), items 2a to 2e.

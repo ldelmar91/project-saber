@@ -8,7 +8,7 @@ questions to saber.agent.loop.Agent; saber.app.chat formats its steps.
 from __future__ import annotations
 
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 import duckdb
 import streamlit as st
@@ -71,9 +71,9 @@ def show_table(
     key: str | None = None,
     opens: str | None = None,
     came_from: tuple[str, str] | None = None,
-    say_how: bool = True,
     footer: bool = True,
     narrow: bool = False,
+    height: int | Literal["content"] = "content",
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
@@ -81,10 +81,10 @@ def show_table(
     beside the source line under the table, listing only the columns shown.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
     (with `came_from` for its Back button) or that team's page. A player table also gets an
-    "Open a player's card" picker under it, which works from the keyboard. `say_how=False`
-    leaves the "Tick the box" sentence to the caller, for a grid of small tables, and
-    `footer=False` leaves it the whole source line. `narrow` sets tight column widths, for
-    two tables side by side.
+    "Open a player's card" picker under it, which works from the keyboard. `footer=False`
+    leaves the source line to the caller, for a grid of small tables. `narrow` sets tight
+    column widths, for two tables side by side. A `height` in pixels makes a long table scroll
+    inside, with its headers in view.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -123,15 +123,15 @@ def show_table(
         column_order=[column.name for column in shown],
         column_config=config,
         hide_index=True,
-        height="content",
+        height=height,
         placeholder="",
         key=key,
         on_select=partial(_open_row, key, opens, ids, labels, came_from) if clickable else "ignore",
         selection_mode="single-row",
     )
     names = tuple(column.name for column in shown)
-    if clickable and say_how:
-        note = views.join_caption(note, TICK_NOTES[opens])
+    if clickable and opens == "player":
+        note = views.join_caption(note, TICK_NOTE)
     if footer:
         text = views.join_caption(views.caption(rows, names), note)
         table_footer(text, names if explained else ())
@@ -139,10 +139,7 @@ def show_table(
         _player_picker(f"{key}|picker", rows, came_from)
 
 
-TICK_NOTES = {
-    "player": "Tick the box at the left of a row to open that player's card",
-    "team": "Tick the box at the left of a row to open that team's page",
-}
+TICK_NOTE = "Tick the box at the left of a row to open that player's card"
 
 
 def table_footer(text: str, explained: tuple[str, ...] | list[str] = ()) -> None:
@@ -257,6 +254,12 @@ def _clear_quick_period() -> None:
     st.session_state.quick_period = None
 
 
+def _use_whole_season() -> None:
+    """Go back to the whole season (a button callback). The dates picked are kept for later."""
+    st.session_state.period_kind = PERIOD_KINDS[0]
+    _clear_quick_period()
+
+
 def bar_label(seasons: list[int]) -> str:
     """The period bar's label when folded: the period the choices in it make, then "change".
 
@@ -279,9 +282,13 @@ def bar_label(seasons: list[int]) -> str:
 def choose_period() -> Period:
     """The period bar: a loaded season (latest by default), then the whole season, the season
     through a date, or a date range. Dates are picked with a slider or typed in boxes, kept in
-    sync, and a range is always complete, so the page never waits on half a choice."""
+    sync, and a range is always complete, so the page never waits on half a choice. Beside it,
+    "Back to whole season" shows for any other period."""
     seasons = run("seasons")
-    bar = st.expander(bar_label(seasons), expanded=False, key="period_bar")
+    # Two columns even without the button: a bar that moved would be redrawn, and fold. On a phone
+    # they stack, so the button never squeezes the bar.
+    bar_column, button_column = st.columns([4, 1])
+    bar = bar_column.expander(bar_label(seasons), expanded=False, key="period_bar")
     season_column, kind_column, quick_column = bar.columns([1, 2, 1])
     season = season_column.selectbox("Season", seasons, key="season", persist_state="page")
     first, last = run("season_dates", season=season)
@@ -360,6 +367,9 @@ def choose_period() -> Period:
         )
     if kind != "Whole season":
         bar.caption(views.date_note(first, last))
+        button_column.button(
+            "Back to whole season", key="whole_season", on_click=_use_whole_season, width="stretch"
+        )
     start, end = state.date_range
     return views.make_period(
         kind, season, first, last, start, state.as_of if kind == "Season as of" else end
@@ -369,25 +379,29 @@ def choose_period() -> Period:
 # ---- Tabs ---------------------------------------------------------------------------------
 
 
-NO_GAMES = "No games were played in this period."
 TIE_RULE = "Ties are shown as ties; MLB's tiebreakers are not applied."
 
 
 # Two tables side by side have room for the race columns only; MLB shows everything.
 TWO_UP_HIDE = ("runs_scored", "runs_allowed", "run_differential", "streak")
 MORE_ON_MLB = "The MLB tab has every column"
+MLB_HEIGHT = 600  # pixels: 30 teams scroll inside, so the column names stay in view
 
 
 def standings_tab(period: Period) -> None:
-    """Division, League and MLB standings; ticking a team's row opens it on the Teams view."""
+    """Division, League and MLB standings; picking a team or ticking its row opens it on Teams."""
     state = st.session_state
+    race = period.is_race
+    rows = views.add_standings_columns(run("standings", period=period, group_by="division"))
+    # Always drawn, even empty: a note that moved the tabs down would reset them to Division.
+    note = st.container()
+    if not race:
+        note.info(f"Records for {period.describe()} only, not the season standings.")
+    elif early := views.early_season(rows):
+        note.info(early)
+    team_picker(rows)
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
-    # A date range isn't a race to a finish, so it has no division or wild-card labels.
-    race = not (period.by_dates and not period.as_of)
     with division:
-        rows = views.add_standings_columns(run("standings", period=period, group_by="division"))
-        if not rows:
-            st.info(NO_GAMES)
         notes = views.tie_notes(rows) if race else []
         hide = ("league", "division", "status", "wild_card_games_behind", *TWO_UP_HIDE)
         for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
@@ -399,12 +413,9 @@ def standings_tab(period: Period) -> None:
                     with column:
                         st.markdown(f"**{league_name} {division_name}**")
                         standings_table(group, hide, state, league_name, division_name, period)
-        if rows:
-            standings_footer(rows, hide, *notes, TIE_RULE if notes else "")
+        standings_footer(rows, hide, *notes, TIE_RULE if notes else "")
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
-        if not rows:
-            st.info(NO_GAMES)
         notes = []
         if race:
             hide = ("league", "division", "games_behind", "last_10", *TWO_UP_HIDE)
@@ -424,13 +435,11 @@ def standings_tab(period: Period) -> None:
                 for title, part in views.wild_card_groups(group):
                     st.caption(title)
                     standings_table(part, hide, state, league_name, title, period)
-        if rows:
-            standings_footer(rows, hide, *notes, TIE_RULE if race else "")
+                    if title == "Division leaders" and (taken := views.wild_cards_taken(group)):
+                        st.caption(taken)  # where the wild-card table would be
+        standings_footer(rows, hide, *notes, TIE_RULE if race else "")
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
-        if not rows:
-            st.info(NO_GAMES)
-            return
         show_table(
             rows,
             views.STANDINGS_LAYOUT,
@@ -439,11 +448,37 @@ def standings_tab(period: Period) -> None:
             explained=True,
             key=views.table_key(state, "standings", "MLB", period),
             opens="team",
+            height=MLB_HEIGHT,
         )
 
 
+def team_picker(rows: Rows) -> None:
+    """An "Open a team's page" box above the standings, which works from the keyboard."""
+    names = dict(views.teams(rows))
+    box, note = st.columns(2, vertical_alignment="bottom")
+    box.selectbox(
+        "Open a team's page",
+        list(names),
+        index=None,
+        format_func=names.get,
+        placeholder="Pick a team",
+        key="standings_team",
+        on_change=_pick_team,
+        filter_mode="contains",
+    )
+    note.caption("Or tick the box at the left of a team's row.")
+
+
+def _pick_team() -> None:
+    """Open the picked team's page, and empty the box for next time (a widget callback)."""
+    state = st.session_state
+    if team_id := state.standings_team:
+        state.standings_team = None
+        views.show_team(state, team_id)
+
+
 def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: Any) -> None:
-    """One small standings table in a grid; the grid's footer says the source and how to use it."""
+    """One small standings table in a grid; the grid's footer says the source."""
     show_table(
         rows,
         views.STANDINGS_LAYOUT,
@@ -451,16 +486,15 @@ def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: A
         hide=hide,
         key=views.table_key(state, "standings", *key_parts),
         opens="team",
-        say_how=False,
         footer=False,
         narrow=True,
     )
 
 
 def standings_footer(rows: Rows, hide: tuple[str, ...], *notes: str) -> None:
-    """Under a grid of standings tables: source, notes, how to open a team, and the columns."""
+    """Under a grid of standings tables: source, notes and what the columns mean."""
     shown = [c.name for c in views.columns(rows, views.STANDINGS_LAYOUT, hide=hide)]
-    text = views.join_caption(views.caption(rows), *notes, TICK_NOTES["team"], MORE_ON_MLB)
+    text = views.join_caption(views.caption(rows), *notes, MORE_ON_MLB)
     table_footer(text, shown)
 
 
@@ -535,9 +569,6 @@ def leaders_tab(period: Period) -> None:
 def teams_tab(period: Period) -> None:
     standings = run("standings", period=period)
     choices = dict(views.teams(standings))
-    if not choices:
-        st.info("No team played in this period.")
-        return
     team_id = st.selectbox(
         "Team",
         list(choices),
@@ -548,7 +579,7 @@ def teams_tab(period: Period) -> None:
         persist_state="page",
         filter_mode="contains",
     )
-    race = not (period.by_dates and not period.as_of)  # a date range isn't a race
+    race = period.is_race
     if team_id is not None and (summary := views.team_summary(standings, team_id, race)):
         for column, (label, value) in zip(st.columns(len(summary)), summary, strict=True):
             column.metric(label, value, help=views.stat_help(label))
@@ -599,24 +630,24 @@ def players_tab(period: Period) -> None:
     )
     if player_id is None:
         st.info("Pick a player above, or open one from Leaders or Teams.")
-        top_players(period.season)
+        top_players(period)
         return
     player_card(period, lines, player_id, choices[player_id])
 
 
-def top_players(season: int) -> None:
-    """Buttons for the season's top five in WAR, so an empty Players view has a start."""
+def top_players(period: Period) -> None:
+    """Buttons for the period's top five in WAR, so an empty Players view has a start."""
     rows = run(
         "leaders",
         side="Batting",
         category="Advanced",
-        period=Period(season),
+        period=period,
         stat="war",
         limit=5,
     )
     if not rows:
         return
-    st.caption(f"Or start with the top five in WAR (batting plus pitching), {season} season:")
+    st.caption(f"Or start with the top five in WAR (batting plus pitching), {period.describe()}:")
     row = st.container(horizontal=True)
     for player in rows[:5]:
         name = player["player_name"] or player["player_id"]
@@ -1143,7 +1174,11 @@ def explore_tab() -> None:
     if view == "Glossary":
         glossary_tab()
         return
-    EXPLORE_TABS[view](choose_period())
+    period = choose_period()
+    if not run("standings", period=period):
+        st.info(views.no_games(period))
+        return
+    EXPLORE_TABS[view](period)
 
 
 def main() -> None:

@@ -10,7 +10,14 @@ import pytest
 import streamlit as st
 from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 from streamlit.testing.v1 import AppTest
-from test_metrics import add_game, add_team, build_season_tables, insert, lahman_batting
+from test_metrics import (
+    add_game,
+    add_team,
+    build_season_tables,
+    game_batting,
+    insert,
+    lahman_batting,
+)
 
 from saber import metrics
 from saber.app import reload, views
@@ -52,6 +59,17 @@ def test_each_period_choice_makes_its_period_and_describes_itself():
         "2025 season through Sep 1",
         "May 1 to May 31, 2025",
     ]
+    assert [p.is_race for p in (whole, as_of, dates)] == [True, True, False]
+
+
+def test_a_period_without_games_names_its_dates():
+    first, last = date(2025, 7, 14), date(2025, 7, 16)
+    assert views.no_games(Period(2025, first, last)) == (
+        "No games were played from Jul 14 to Jul 16, 2025. Pick other dates."
+    )
+    assert views.no_games(Period(2025, first, first)) == (
+        "No games were played on Jul 14, 2025. Pick other dates."
+    )
 
 
 # ---- Which metric each view calls ---------------------------------------------------------
@@ -239,7 +257,16 @@ def test_a_traded_players_advanced_card_has_a_row_per_team_and_a_total():
 # ---- Display ------------------------------------------------------------------------------
 
 
-def test_lines_read_like_a_box_score_and_leave_out_empty_columns():
+def test_batting_lines_put_the_rates_first():
+    # Regression: on a team's page at 1024 px, AVG to OPS were the last columns, off screen.
+    layout = views.LAYOUTS["lines", "Batting", "Standard"]
+    assert [views.COLUMNS[name][0] for name in layout] == [
+        "PA", "AVG", "OBP", "SLG", "OPS", "HR", "G", "AB", "R", "H", "2B", "3B", "RBI", "SB",
+        "CS", "BB", "SO",
+    ]  # fmt: skip
+
+
+def test_lines_follow_their_layout_and_leave_out_empty_columns():
     row = {
         "player_id": "x", "player_name": "Ann", "teams": "Alphas", "games": 150, "runs": 90,
         "home_runs": 30, "batting_average": 0.3, "doubles": None, "source": "lahman",
@@ -247,10 +274,10 @@ def test_lines_read_like_a_box_score_and_leave_out_empty_columns():
     }  # fmt: skip
     layout = views.LAYOUTS["lines", "Batting", "Standard"]
     shown = [c.name for c in views.columns([row], layout)]
-    assert shown == ["player_name", "teams", "games", "runs", "home_runs", "batting_average"]
+    assert shown == ["player_name", "teams", "batting_average", "home_runs", "games", "runs"]
     assert [c.name for c in views.columns([row], layout, hide=("teams",))][:2] == [
         "player_name",
-        "games",
+        "batting_average",
     ]
     assert views.columns([], layout) == []
 
@@ -392,6 +419,52 @@ def test_a_tied_division_lead_is_explained():
         "Yankees and Blue Jays are tied for the AL East lead: one wins the division and the "
         "other takes a wild-card spot."
     ]
+
+
+def co_leaders(*names, division="Central", league="AL"):
+    return [
+        {"league": league, "division": division, "team_name": name, "is_division_leader": True,
+         "tied": len(names) > 1}
+        for name in names
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("names", "listed"),
+    [
+        (("Guardians", "Royals", "Tigers"), "Guardians, Royals and Tigers"),
+        (("Guardians", "Royals", "Tigers", "Twins"), "Guardians, Royals, Tigers and Twins"),
+    ],
+)
+def test_three_or_more_tied_leaders_are_listed(names, listed):
+    # Regression: four tied teams were "A and B and C and D ... the other takes a wild-card spot".
+    assert views.tie_notes(co_leaders(*names)) == [
+        f"{listed} are tied for the AL Central lead: only one can win the division, and the "
+        "others take wild-card spots."
+    ]
+
+
+def test_a_league_says_when_tied_leaders_hold_every_wild_card():
+    # Regression: the AL wild-card table was missing without a reason.
+    taken = "Teams tied for a division lead hold all three AL wild-card spots."
+    others = co_leaders("Rangers", division="West")
+    assert views.wild_cards_taken(co_leaders("A", "B", "C", "D") + others) == taken
+    across = co_leaders("A", "B", "C") + co_leaders("Rangers", "Astros", division="West")
+    assert views.wild_cards_taken(across) == taken
+    assert views.wild_cards_taken(co_leaders("A", "B", "C") + others) is None
+    assert views.wild_cards_taken(co_leaders("A") + others) is None
+
+
+def test_standings_are_early_until_every_team_has_played_10_games():
+    def teams(*games):
+        return [{"wins": played - 1, "losses": 1} for played in games]
+
+    assert views.early_season(teams(12, 9)) == (
+        "Early season: some teams have played only 9 games."
+    )
+    assert views.early_season(teams(3, 1)) == "Early season: some teams have played only 1 game."
+    assert views.early_season(teams(12, 10)) is None
+    assert views.early_season([]) is None
 
 
 def test_standings_rows_get_a_status_and_a_last_10_column():
@@ -691,20 +764,104 @@ def test_choices_survive_while_their_control_is_hidden(db_path):
     app.radio(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
     app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
-    assert any("No team played" in info.value for info in app.info)
+    assert any("No games were played" in info.value for info in app.info)
     app.radio(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="team").value == "BBB"
     assert app.radio(key="team_category").value == "Advanced"
     assert not app.exception
 
 
-def test_standings_say_when_no_games_were_played(db_path):
-    # Regression: Division and League standings were blank for a period with no games.
-    app = page()
+def pick_dates(app: AppTest, start: date, end: date) -> AppTest:
     app.radio(key="period_kind").set_value("Date range").run()
-    app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
-    app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
-    assert sum("No games were played" in info.value for info in app.info) == 3
+    app.date_input(key="start_box").set_value(start).run()
+    return app.date_input(key="end_box").set_value(end).run()
+
+
+@pytest.mark.parametrize("view", ["Standings", "Leaders", "Teams", "Players"])
+def test_every_view_says_the_same_when_no_games_were_played(db_path, view):
+    # Regression: each view worded it differently, and Players offered buttons that did nothing.
+    app = pick_dates(page(view), date(2025, 5, 1), date(2025, 5, 2))
+    assert [info.value for info in app.info] == [
+        "No games were played from May 1 to May 2, 2025. Pick other dates."
+    ]
+    assert not app.dataframe
+    assert not [b for b in app.button if b.key.startswith("top_player|")]
+    assert not {"standings_team", "team", "player"} & {box.key for box in app.selectbox}
+    app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()  # the bar still works
+    assert not any("No games were played" in info.value for info in app.info)
+    assert not app.exception
+
+
+def test_leaders_keep_their_own_message_when_there_were_games(db_path):
+    app = pick_dates(page("Leaders"), date(2025, 4, 1), date(2025, 4, 2))
+    assert [info.value for info in app.info] == ["No rows for this choice."]
+
+
+def test_standings_for_a_date_range_say_they_are_not_the_season_standings(db_path):
+    only = "Records for Apr 1 to Apr 30, 2025 only, not the season standings."
+    app = page("Players")
+    app.selectbox(key="quick_period").select("April").run()
+    assert only not in [info.value for info in app.info]
+    open_tab(app, "Standings")
+    assert only in [info.value for info in app.info]
+    app.radio(key="period_kind").set_value("Season as of").run()  # these are real standings
+    assert not any("not the season standings" in info.value for info in app.info)
+    assert any(info.value.startswith("Early season") for info in app.info)  # 2 games each
+    assert app.button(key="whole_season")
+    assert not app.exception
+
+
+@pytest.mark.parametrize("view", ["Standings", "Leaders", "Teams", "Players"])
+def test_one_click_goes_back_to_the_whole_season(db_path, view):
+    app = page(view)
+    assert not [b for b in app.button if b.key == "whole_season"]
+    app.selectbox(key="quick_period").select("April").run()
+    app.button(key="whole_season").click().run()
+    assert period_bar(app).startswith("2025 season ·")
+    assert app.radio(key="period_kind").value == "Whole season"
+    assert app.selectbox(key="quick_period").value is None
+    assert not [b for b in app.button if b.key == "whole_season"]
+    assert not app.exception
+
+
+def test_the_note_above_the_standings_never_moves_the_tabs(db_path):
+    # A moved tab row is drawn afresh in the browser, which went back to Division.
+    def path_to(block, tab):
+        for index, child in getattr(block, "children", {}).items():
+            if child is tab:
+                return [index]
+            if found := path_to(child, tab):
+                return [index, *found]
+        return None
+
+    def place(app):
+        return path_to(app.main, next(tab for tab in app.tabs if tab.label == "Division"))
+
+    app = page()
+    assert any(info.value.startswith("Early season") for info in app.info)
+    with_early_note = place(app)
+    assert with_early_note
+    with connect(db_path) as con:
+        for day in range(1, 11):
+            add_game(con, f"AAA202506{day:02}0", date(2025, 6, day), "AAA", "BBB", home_won=True)
+    app = page()
+    assert not app.info
+    assert place(app) == with_early_note
+
+
+def test_only_the_mlb_table_has_a_fixed_height(db_path, monkeypatch):
+    # Regression: 30 rows ran past the screen, and the column names scrolled away.
+    heights = {}
+    draw = st.dataframe
+
+    def dataframe(*args, **kwargs):
+        heights[kwargs["key"].split("|")[1]] = kwargs["height"]
+        return draw(*args, **kwargs)
+
+    monkeypatch.setattr(st, "dataframe", dataframe)
+    assert not page().exception
+    assert heights.pop("MLB") == 600
+    assert heights and set(heights.values()) == {"content"}
 
 
 def test_the_top_box_offers_only_valid_sizes(db_path):
@@ -916,7 +1073,23 @@ def test_tables_say_truthfully_how_to_open_a_player_or_team(db_path):
     assert not any("Click a row" in c.value for c in app.caption)
     app = open_tab(app, "Standings")
     assert {frame.key.split("|")[0] for frame in app.dataframe} == {"standings"}
-    assert any("open that team's page" in c.value for c in app.caption)
+    ticks = [c.value for c in app.caption if "tick the box" in c.value.lower()]
+    assert ticks == ["Or tick the box at the left of a team's row."]  # above the tables, once
+    assert not app.exception
+
+
+def test_the_picker_above_the_standings_opens_a_team_for_the_same_dates(db_path):
+    app = page()
+    app.selectbox(key="quick_period").select("April").run()
+    picker = app.selectbox(key="standings_team")
+    assert (picker.label, picker.value) == ("Open a team's page", None)
+    assert list(picker.options) == ["Alphas", "Betas"]
+    picker.select("BBB").run()
+    assert app.session_state["explore_view"] == "Teams"
+    assert app.selectbox(key="team").value == "BBB"
+    assert period_bar(app).startswith("Apr 1 to Apr 30, 2025")
+    open_tab(app, "Standings")
+    assert app.selectbox(key="standings_team").value is None  # emptied for next time
     assert not app.exception
 
 
@@ -1106,6 +1279,29 @@ def test_an_empty_players_view_says_where_to_start(db_path):
     app = page("Players")
     assert any("open one from Leaders or Teams" in info.value for info in app.info)
     assert not app.exception
+
+
+def test_the_top_five_players_follow_the_dates(db_path, monkeypatch):
+    # Regression: with August chosen, the buttons were the whole season's leaders.
+    asked = []
+
+    def leaders(con, side, category, period, stat, **kwargs):
+        asked.append((side, category, stat, period))
+        return [{"player_id": "batta001", "player_name": "Ann Batter", "teams": "Alphas"}]
+
+    monkeypatch.setattr(views, "leaders", leaders)
+    with connect(db_path) as con:  # a line in April, so the card has something to show
+        game_batting(con, "AAA202504010", date(2025, 4, 1), "AAA")
+    app = page("Players")
+    start_with = "Or start with the top five in WAR (batting plus pitching), "
+    assert any(c.value == f"{start_with}2025 season:" for c in app.caption)
+    app.selectbox(key="quick_period").select("April").run()
+    assert any(c.value == f"{start_with}Apr 1 to Apr 30, 2025:" for c in app.caption)
+    april = Period(2025, date(2025, 4, 1), date(2025, 4, 30))
+    assert asked[-1] == ("Batting", "Advanced", "war", april)
+    app.button(key="top_player|batta001").click().run()
+    assert app.session_state["player"] == "batta001"
+    assert period_bar(app).startswith("Apr 1 to Apr 30, 2025")
 
 
 # ---- The Ask tab ----------------------------------------------------------------------------

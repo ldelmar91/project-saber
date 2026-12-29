@@ -113,6 +113,12 @@ class Period:
             return f"{self.season} season through {end}"
         return f"{self.start_date:%b} {self.start_date.day} to {end}, {self.season}"
 
+    @property
+    def is_race(self) -> bool:
+        """The season's standings, whole or up to a date. A date range isn't a race to a finish,
+        so it has no division or wild-card labels."""
+        return self.as_of or not self.by_dates
+
 
 def make_period(kind: str, season: int, first: date, last: date, start: date, end: date) -> Period:
     """The Period a choice in the period bar means. `first` is the season's first game date."""
@@ -164,6 +170,14 @@ def date_note(first: date, last: date) -> str:
 def sentence(text: str) -> str:
     """Text with its first letter capitalized and the rest left alone ("Jun 1", not "jun 1")."""
     return text[:1].upper() + text[1:]
+
+
+def no_games(period: Period) -> str:
+    """What every view says when the period has no games."""
+    when = f"from {period.describe()}"
+    if period.start_date and period.start_date == period.end_date:
+        when = f"on {period.start_date:%b} {period.start_date.day}, {period.season}"
+    return f"No games were played {when}. Pick other dates."
 
 
 def seasons(con: duckdb.DuckDBPyConnection) -> list[int]:
@@ -227,6 +241,29 @@ def wild_card_groups(rows: Rows) -> list[tuple[str, Rows]]:
         ),
     ]
     return [(title, group) for title, group in groups if group]
+
+
+WILD_CARDS = 3  # in each league
+
+
+def wild_cards_taken(rows: Rows) -> str | None:
+    """Why a league has no wild-card table: each extra co-leader of a division takes a spot."""
+    leaders = [row for row in rows if row["is_division_leader"]]
+    if len(leaders) - len({row["division"] for row in leaders}) < WILD_CARDS:
+        return None
+    return f"Teams tied for a division lead hold all three {leaders[0]['league']} wild-card spots."
+
+
+EARLY_GAMES = 10  # until every team has played this many, the standings say it's early
+
+
+def early_season(rows: Rows) -> str | None:
+    """A warning while some team has played fewer than EARLY_GAMES games."""
+    fewest = min((row["wins"] + row["losses"] for row in rows), default=EARLY_GAMES)
+    if fewest >= EARLY_GAMES:
+        return None
+    games = "game" if fewest == 1 else "games"
+    return f"Early season: some teams have played only {fewest} {games}."
 
 
 def wild_card_order(rows: Rows) -> Rows:
@@ -692,17 +729,18 @@ STATCAST = (
     "xwoba", "average_exit_velocity", "hard_hit_rate", "hard_hit_balls", "balls_in_play", "pitches"
 )  # fmt: skip
 # The columns each table shows, in order. Leaderboards lead with the ranked stat and a short
-# set of key stats. Team and player lines read like a box score: counts first, then rates. The
-# sample size (PA or IP) comes before the rates, on Standard and Advanced tables alike.
+# set of key stats. Batting lines put PA, the rates and HR first, so they fit on a small screen,
+# then the box-score counts; pitching lines read like a box score. The sample size (PA or IP)
+# comes before the rates, on Standard batting and on Advanced tables alike.
 LAYOUTS: dict[tuple[str, str, str], tuple[str, ...]] = {
     ("leaders", "Batting", "Standard"): (
         "plate_appearances", "batting_average", "on_base_percentage", "slugging_percentage",
         "on_base_plus_slugging", "home_runs", "runs_batted_in", "stolen_bases",
     ),
     ("lines", "Batting", "Standard"): (
-        "games", "plate_appearances", "at_bats", "runs", "hits", "doubles", "triples",
-        "home_runs", "runs_batted_in", "stolen_bases", "caught_stealing", "walks", "strikeouts",
-        "batting_average", "on_base_percentage", "slugging_percentage", "on_base_plus_slugging",
+        "plate_appearances", "batting_average", "on_base_percentage", "slugging_percentage",
+        "on_base_plus_slugging", "home_runs", "games", "at_bats", "runs", "hits", "doubles",
+        "triples", "runs_batted_in", "stolen_bases", "caught_stealing", "walks", "strikeouts",
     ),
     ("leaders", "Pitching", "Standard"): (
         "innings_pitched", "earned_run_average", "whip", "pitcher_strikeouts", "wins", "losses",
@@ -904,12 +942,16 @@ def tie_notes(rows: Rows) -> list[str]:
         if row.get("is_division_leader") and row.get("tied"):
             division = (row["league"], row["division"])
             leaders.setdefault(division, []).append(row["team_name"] or row["team_id"])
-    return [
-        f"{' and '.join(teams)} are tied for the {league} {division} lead: one wins the "
-        "division and the other takes a wild-card spot."
-        for (league, division), teams in leaders.items()
-        if len(teams) > 1
-    ]
+    notes = []
+    for (league, division), teams in leaders.items():
+        if len(teams) < 2:
+            continue
+        outcome = "one wins the division and the other takes a wild-card spot"
+        if len(teams) > 2:
+            outcome = "only one can win the division, and the others take wild-card spots"
+        named = f"{', '.join(teams[:-1])} and {teams[-1]}"
+        notes.append(f"{named} are tied for the {league} {division} lead: {outcome}.")
+    return notes
 
 
 # ---- Drill paths --------------------------------------------------------------------------

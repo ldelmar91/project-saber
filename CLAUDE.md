@@ -22,7 +22,7 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 - `sql/{raw,staging,analytics,metrics}/` plain SQL, run in filename order. `metrics/` queries use DuckDB named parameters: they take `$start_date` and `$end_date`, or `$first_season` and `$last_season` when they read the season tables (`$season` for leaderboards). Season metrics read the `*_season_totals` tables, which follow `analytics.season_sources`; never choose between Lahman and Retrosheet in a metric. The advanced stats Saber calculates (hard rule 1) are the exception: they always read the Retrosheet tables.
 - `reference/` small hand-made CSVs, such as ID matches that need a person. Never stats.
 - `context/` agent context library (markdown). Changes need human approval. Stat definitions live only in `context/glossary.md`: the dashboard and the agent read it, and nothing repeats it.
-- `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5).
+- `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5): `golden.toml` and its reference SQL in `sql/`. Never use a golden question as a worked example in `context/`.
 - `data/` gitignored raw cache, `saber.duckdb` and saved Ask chats (`data/chats/`, never committed).
 
 ## Hard rules

@@ -9,10 +9,28 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR built as tables, without fielding and not shown yet |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: our own WAR, PR 4 (batters and totals)
+The date fix is merged (#56). The app and the agent now show only Saber's WAR.
+
+**Done**
+- `batter_war` and `war` (batting plus pitching) replace FanGraphs' in the four advanced metrics, for seasons, dates, leagues and teams, with no minimum.
+- Dashboard: Leaders has Total WAR and Batting WAR over dates and by league; traded players have WAR for each team; a card leads with the WAR of the side shown, and a two-way player's also shows Total WAR.
+- Removed `fct_advanced_batting_season` and `fct_advanced_pitching_season`, which held only FanGraphs' WAR and which the agent could read. A rebuild drops them from older databases. FanGraphs' values stay in `staging` for checks.
+- 2025: seasons and full-season date ranges agree for every player. Total WAR is 0.05 wins off FanGraphs on average and 0.57 at most.
+
+**Not done or not checked**
+- The `context/` wording (agent, examples, glossary, metrics, schema) and the two removed tables are for the owner's approval.
+- No WAR question has been asked in Ask since the switch.
+
+**Next**
+1. Owner: approve the wording; review the PR.
+2. Ask a few WAR questions in Ask.
+3. M5.
 
 ### 2026-12-28: suspended games' plays count on the day the game started
 PR 3 is merged (#55). Retrosheet's play file dates each play by the day it happened; its other files date the game.

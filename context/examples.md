@@ -222,32 +222,31 @@ limit 10
 
 **Say:** source Statcast for speed, Lahman for games started (as `season_sources` names); the minimums (10 starts, 200 four-seamers) are assumptions with no official standard, so say them and offer to change them.
 
-## 9. Value per playing time, from two sources
-**Question:** Which hitters with at least 300 plate appearances had the most fWAR per 600 PA?
+## 9. Value per playing time
+**Question:** Which hitters with at least 300 plate appearances had the most WAR per 600 PA?
 
 ```sql
 with latest as (select max(season) as season from analytics.season_sources),
-pa as (
-    select t.season, t.player_id, sum(t.plate_appearances) as plate_appearances
-    from analytics.fct_batting_season_totals as t
-    join latest on t.season = latest.season
-    group by t.season, t.player_id
+totals as (
+    select
+        w.player_id, sum(w.plate_appearances) as plate_appearances, sum(w.batter_war) as batter_war
+    from analytics.fct_batter_war_game as w
+    join latest on w.season = latest.season
+    group by w.player_id
 )
 select
     pl.player_name,
-    pa.plate_appearances,
-    round(a.fwar, 1) as fwar,
-    round(600.0 * a.fwar / pa.plate_appearances, 1) as fwar_per_600_pa
-from pa
-join analytics.fct_advanced_batting_season as a
-    on a.season = pa.season and a.player_id = pa.player_id
-join analytics.dim_players as pl on pl.player_id = pa.player_id
-where pa.plate_appearances >= 300
-order by fwar_per_600_pa desc
+    t.plate_appearances,
+    round(t.batter_war, 1) as batter_war,
+    round(600.0 * t.batter_war / t.plate_appearances, 1) as war_per_600_pa
+from totals as t
+join analytics.dim_players as pl on pl.player_id = t.player_id
+where t.plate_appearances >= 300
+order by war_per_600_pa desc
 limit 10
 ```
 
-**Say:** fWAR from FanGraphs (batting only), PA from Lahman; the 300 PA minimum is an assumption. FanGraphs rows combine a traded player's teams, so PA are summed by player before joining.
+**Say:** batting WAR, calculated from Retrosheet and Statcast; the 300 PA minimum is an assumption. Filter `game_date` or `team_id` for dates or a team.
 
 ## 10. Extra-inning records
 **Question:** Which teams won the most extra-inning games?

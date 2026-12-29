@@ -70,7 +70,8 @@ Each stat has one named source in each answer. Where sources overlap, the others
   - **Extra bases** are our own, by game, plus an equal amount per game that brings each player's season to Savant's total. Savant offers that only by season, so seasons match it and date ranges are close estimates.
   - **Framing** is our own model, the same one pitcher WAR uses.
 - **Total WAR** will be the two added together.
-- **FanGraphs' WAR** (`fwar`) will only check ours and won't be shown. Pitchers have switched to `pitcher_war`; batters and totals still show `fwar` until the next change switches them.
+- **A player's total** (`war`) is his batting WAR plus his pitching WAR.
+- **FanGraphs' WAR** only checks ours and is never shown. It stays in `staging`, which the agent can't read.
 - **Settings chosen to match FanGraphs on 2025**, to recheck when older seasons load: popups within 130 feet count as infield flies, framing is pulled toward average by 1,500 pitches, and extra bases taken are scaled by 0.73.
 
 | Source | Owns | Grain | How we get it |
@@ -174,8 +175,6 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `fct_pitching_season` | season, player, stint | Lahman |
 | `fct_fielding_season` | season, player, stint, position | Lahman |
 | `fct_team_season` | season, team | Lahman |
-| `fct_advanced_batting_season` | season, player | FanGraphs |
-| `fct_advanced_pitching_season` | season, player | FanGraphs |
 | `season_constants` | season | FanGraphs |
 | `park_factors` | season, team | FanGraphs |
 | `league_baselines` | season, league | Retrosheet `plays`, with `season_constants` |
@@ -213,8 +212,6 @@ Staging has one table per raw table, 18 in total, plus three that match sources:
 | `fct_team_game` | `game_id, team_id` | 4,860 |
 | `fct_batting_game` | `game_id, team_id, player_id` | 71,550 |
 | `fct_pitching_game` | `game_id, team_id, player_id` | 20,868 |
-| `fct_advanced_batting_season` | `season, player_id` | 1,470 |
-| `fct_advanced_pitching_season` | `season, player_id` | 873 |
 | `season_constants` | `season` | 1 |
 | `park_factors` | `season, team_id` | 30 |
 | `league_baselines` | `season, league` | 2 |
@@ -246,7 +243,6 @@ Main columns:
 - `league_baselines` (approved Dec 28, 2026): weighted runs created per plate appearance for each league, calculated once so that every wRC+ query divides by the same number.
 - `win_expectancy` (approved Dec 28, 2026): the home team's chance of winning, by home park. Inning 10 stands for any extra inning, and score differences stop at 10 either way.
 - `fct_play_wpa` (approved Dec 28, 2026): the chance before and after each play, `win_probability_added` for the batting team, the batter or runner who gets the credit, and the pitcher. Unlike rates, WPA adds up, so it can be stored by play.
-- `fct_advanced_batting_season` and `fct_advanced_pitching_season`: `fwar` only. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
 - `fct_plays`: inning, batter, pitcher and their sides, score, outs and bases before the play, count, pitch sequence, batted-ball type, runs, and the batter's result as 0-or-1 columns named as in the batting tables.
 - `fct_pitches`: situation before the pitch, pitch type, speed, spin, movement and location, result, contact and expected stats, swing, and change in expected runs. The last pitch of a plate appearance has the `play_number` that ended it.
 - Stat tables: counts only, with the same column names in the season and game versions.

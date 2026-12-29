@@ -23,7 +23,7 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 | Anything over a date range, or by game | `fct_batting_game`, `fct_pitching_game`, `fct_team_game`, with `fct_games` |
 | Situations: runners on, count, inning, score, matchups | `fct_plays` |
 | Pitch types, speed, spin, exit velocity, expected stats | `fct_pitches` |
-| WAR | `fct_advanced_batting_season`, `fct_advanced_pitching_season` |
+| WAR | `fct_batter_war_game`, `fct_pitcher_war_game` |
 | wOBA, wRC+, FIP and the other advanced stats, in a split the tools don't offer | calculated from `fct_plays` with `season_constants`, `park_factors` and `league_baselines` |
 | WPA in a split the tools don't offer, or the plays that swung a game most | `fct_play_wpa`, joined to `fct_plays` |
 | The chance of winning from a game situation | `win_expectancy` |
@@ -118,20 +118,6 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
   - For official results (home runs, hits, strikeouts) use the batting tables; here they are only a check.
   - `plate_x_feet` and `horizontal_movement_feet` are from the catcher's view. `run_expectancy_change` is from the batting team's side: positive is good for the batter.
 
-## WAR (FanGraphs, season only)
-
-### fct_advanced_batting_season
-- **Grain:** one row per season and player, all teams combined. **Key:** `(season, player_id)`.
-- **Source:** FanGraphs.
-- **Columns:** `season`, `player_id`, `fwar`.
-- **Notes:** no counts and no teams: for plate appearances, sum `fct_batting_season_totals` by player first. A two-way player's total WAR adds `fwar` from the pitching table. Can't be split by date.
-
-### fct_advanced_pitching_season
-- **Grain:** one row per season and player, all teams combined. **Key:** `(season, player_id)`.
-- **Source:** FanGraphs.
-- **Columns:** `season`, `player_id`, `fwar`.
-- **Notes:** only for adding to a two-way player's batting `fwar`, or ranking pitchers with batters. For a pitcher's own WAR, sum `pitcher_war` in `fct_pitcher_war_game`. Can't be split by date.
-
 ## Inputs for calculated stats
 
 ### season_constants
@@ -164,8 +150,8 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Columns:** `season`, `game_id`, `play_number`, `game_date`, `batting_team_id`, `fielding_team_id`, `credited_player_id`, `pitcher_id`, `home_win_expectancy_before`, `home_win_expectancy_after`, `win_probability_added` (from the batting team's side).
 - **Notes:** for batters and runners, sum `win_probability_added` by `credited_player_id`, never by `fct_plays.batter_id`, which would give a batter his teammates' steals. For pitchers, sum by `pitcher_id` and reverse the sign.
 
-## Saber's own WAR
-**Pitchers: use `pitcher_war`. Batters: don't answer from `fct_batter_war_game` yet.** The dashboard still shows `fwar` for batters, so use that until it switches.
+## WAR
+For a player's total, sum each table by player first, then add the two; joining them game by game drops games he only batted or only pitched in.
 
 ### fct_pitcher_war_game
 - **Grain:** one row per pitcher per game. **Key:** `(game_id, team_id, player_id)`.

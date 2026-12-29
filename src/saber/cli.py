@@ -22,7 +22,15 @@ from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
 from saber.raw_load import LoadError
 from saber.size_report import format_report, measure
-from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet, savant
+from saber.sources import (
+    chadwick,
+    fangraphs,
+    lahman,
+    mlb_schedule,
+    retrosheet,
+    savant,
+    savant_fielding,
+)
 from saber.transform import run_transforms, unmatched_games
 
 MAX_PROBLEMS_SHOWN = 20
@@ -33,9 +41,10 @@ LOADERS = {
     "fangraphs": fangraphs.load,
     "mlb_schedule": mlb_schedule.load,  # game IDs only
     "savant": savant.load,
+    "savant_fielding": savant_fielding.load,
 }
 # The two sites that might block scripts are last, so a block doesn't stop the other downloads.
-FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs", "savant")
+FETCH_SOURCES = ("retrosheet", "chadwick", "fangraphs", "savant", "savant_fielding")
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -53,6 +62,8 @@ def _fetch_source(
         return fangraphs.fetch(client, raw_dir, args.season, refresh=args.refresh)
     if source == "savant":
         return savant.fetch(client, raw_dir, args.season, refresh=args.refresh)
+    if source == "savant_fielding":
+        return savant_fielding.fetch(client, raw_dir, args.season, refresh=args.refresh)
     if source == "retrosheet":
         files = [retrosheet.season_zip(raw_dir, args.season)]
     else:

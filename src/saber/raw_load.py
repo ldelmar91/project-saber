@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import csv
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import duckdb
@@ -26,6 +26,7 @@ def load_csv(
     season: int | None = None,
     season_column: str | None = None,
     date_format: str | None = None,
+    computed: Mapping[str, str] | None = None,
 ) -> int:
     """Replace one season in raw.<table> with the rows of CSV files, and return the row count.
 
@@ -33,7 +34,8 @@ def load_csv(
 
     With `season_column`, only the rows for that season are loaded. Without it, the files
     are taken to hold that one season. With no `season`, the whole table is replaced. Dates are
-    read as ISO dates unless `date_format` is given.
+    read as ISO dates unless `date_format` is given. `computed` gives the SQL for a column the
+    files don't have; it can use `filename`, the path of the row's file.
 
     Run it inside db.transaction, so an error leaves the old rows in place. Raises LoadError when
     a column is missing or no rows match, and duckdb.Error when a value doesn't fit its column.
@@ -45,7 +47,11 @@ def load_csv(
             raise LoadError(f"{path.name} has different columns from {first.name}")
     values, missing = [], []
     columns = table_columns(con, table)
+    computed = computed or {}
     for name, kind in columns.items():
+        if name in computed:
+            values.append(computed[name])
+            continue
         if name == "season" and season_column is None:
             values.append(str(int(season)))
             continue
@@ -72,7 +78,7 @@ def load_csv(
     # instead of changing the type DuckDB would have guessed. Blanks are read as null.
     con.execute(
         f"insert into raw.{table} ({names}) "
-        f"select {', '.join(values)} from read_csv(?, {CSV_OPTIONS}) "
+        f"select {', '.join(values)} from read_csv(?, {CSV_OPTIONS}, filename = true) "
         f"{file_filter}",
         [[str(path) for path in paths], *file_params],
     )

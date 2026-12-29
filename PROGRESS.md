@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), and the fifth (season charts for the division races) is built on `m6-division-season-chart` |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and the sixth and last (season charts for the wild-card races) is built on `m6-wild-card-season-chart` |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,39 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review PR 6, season charts for the wild-card races
+PR 5 is merged (#77). This is the last of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.
+
+**Done**
+- On Standings, League, each league is one row: its tables, and a season chart to the right (under them on a phone). A line and headings separate the leagues.
+- On the date viewed, teams holding a wild card have solid lines, the closest teams chasing one have dashed lines, and the rest are grey. A thick dashed line is the last wild-card spot on each date. Division leaders are left out, and a line under the chart names them.
+- Pointing at a line gives the team's record, games above .500 and WCGB that day, and who held the last spot.
+- `standings_by_date` also returns each day's wild-card race. `metrics.md` has the rule as decision 20.
+- Fixed in PR 5's charts too: after a change of theme, labels kept the old theme's color (white on white) until the next click. The chart now picks its text color in the browser.
+
+**Decisions made (owner)**
+1. The `context/` wording, approved before building.
+
+**Choices to confirm (owner)**
+1. Highlighted: the three closest teams within 5 games, plus any tied with the third (the review's suggestion).
+2. The scale fits the race, so teams far behind run off the bottom. With every team in view, the 2025 Rockies (76 under .500) flattened the lines that matter.
+
+**Checked**
+- All tests pass, and so do the data tests: on 23 dates from Apr 8 to Sep 28, leaders, wild-card holders, ranks and WCGB equal the standings query's.
+- In a visible window with the real 2025 data, at 1024 px: Jul 1, Aug 15 and the whole season on dark, the whole season on light and in greyscale. At 375 px on dark: the whole season.
+
+**Not done or not checked**
+- On a real phone, whether a tap opens the box of details.
+- The last-spot line has gaps on Mar 18 to 29 and Apr 1 to 3 (AL) and Mar 18 to 26 (NL), when teams tied for division leads held every spot. Not every team had started before Mar 27.
+- The wild-card rules are now in two SQL files (`05` and `21`). A data test compares them.
+
+**Next**
+1. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+2. M8: check the Ask intro's pennants and World Series claim before loading a season Lahman doesn't cover yet.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review PR 5, season charts for the division races
 PR 4 is merged (#76). This is PR 5 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.

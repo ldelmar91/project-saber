@@ -10,9 +10,42 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). The three traps pass on Sonnet 5.5; the full run is next |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5; the judge isn't trusted yet (it agreed with the owner on 15 of 18, and 16 is needed) |
 
 ## Session log
+
+### 2026-12-28: first full run and the owner's grades
+The trap results are merged (#63).
+
+**Done**
+- Ran all 18 questions on Sonnet 5.5, three times each: 54 answers for $1.14 of Console money.
+- The judge passed all 54, with 94% of style checks met. These scores don't count yet.
+- The owner graded 18 answers and agreed with the judge on 15; the target is 16. The owner marked all three traps wrong because their answers differ from the reference. The judge passed them because the checks accept a difference that the stated method explains.
+- By the owner's grades, one answer per question, that is 15 of 18 right and 0 of 3 traps, so the trap target (2 of 3) isn't met.
+- Read every answer. Recalculated all rows of the spin and high-fastball tables, and the curveball leaders: they match under the choices each answer states, apart from the counts below.
+
+**Found**
+- The leader changed between runs in all three traps, and in none of the other 15 questions. The agent picks its own minimum, and its own meaning of "high fastball", each time.
+- "Curveball" isn't defined in `context/`: the agent counts only `CU`, while our reference also counts knuckle and slow curves.
+- The judge sees only the question, the answer and the reference result, so it misses mistakes elsewhere in an answer:
+  - A grand slam table listed two of the four teams tied at six.
+  - One answer gave the Padres the NL's first wild card; they had the second.
+  - Balls in play sometimes included bunts or untracked balls that the average leaves out.
+  - One answer called Savant zones 11 and 12 "just above" the strike zone; they also include pitches beside it.
+
+**Not done or not checked**
+- The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
+- The judge passed everything, so this run doesn't show that it catches wrong answers. Only the four hand-written answers from the runner's PR do.
+
+**Next**
+1. Owner: decide whether to set standard definitions and minimums for pitch-level questions (recommended).
+2. If so: agree the wording in `context/`, match the trap reference SQL and checks to it, rerun the traps (with the owner's OK to spend), and compare grades again.
+3. Compare Sonnet 5.6 and Haiku 5.5, then write the README.
+
+**Open questions**
+- Should an answer that differs from the reference, but explains why, count as right?
+- How should the eval catch mistakes in supporting rows, which the judge can't see?
+- The open questions in the entries below still stand.
 
 ### 2026-12-28: first trap run
 The eval runner is merged (#62).

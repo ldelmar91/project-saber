@@ -275,6 +275,115 @@ def test_league_baselines_compare_each_league_with_the_season(con):
     assert [row[2] for row in rows] == pytest.approx([0.05 / 1.25 + 0.12, 0.7 / 1.25 + 0.12])
 
 
+def half_innings(con, bases, runs, season=2025):
+    """One-play half-innings in inning 1, one for each number of runs, starting with `bases`."""
+    for number, scored in enumerate(runs):
+        gid = f"CCC{season}{'05' if bases else '04'}{number:02}0"
+        play = PLAY | {"season": season, "gid": gid, "score_v": 0, "runs": scored}
+        insert(
+            con, "retrosheet_plays", play | {"score_h": 0, "outs_pre": 0, "outs_post": 3} | bases
+        )
+
+
+def add_run_chances(con, *, park=100, season=2025):
+    """A made-up league: an inning gives 0 or 1 run, equally likely, or 1 from a man on second."""
+    team = TEAM | {"season": season}
+    insert(con, "lahman_teams", team)
+    factor = {"season": season, "Team": "Testers", "Basic (5yr)": park}
+    insert(con, "fangraphs_park_factors", factor)
+    half_innings(con, {}, [0, 1], season)
+    half_innings(con, {"br2_pre": "x"}, [1], season)
+
+
+def chances(con, inning, is_bottom, bases="___"):
+    """Home win expectancy by home score difference, with nobody out."""
+    rows = con.execute(
+        "select home_score_difference, home_win_expectancy from analytics.win_expectancy "
+        "where inning = ? and is_bottom = ? and bases = ? and outs = 0",
+        [inning, is_bottom, bases],
+    ).fetchall()
+    return dict(rows)
+
+
+def test_win_expectancy_works_back_from_the_end_of_the_game(con):
+    add_run_chances(con)
+    run_transforms(con)
+    ninth = chances(con, 9, True)
+    # Tied, a run wins and no run means extra innings. A run behind, a run only ties.
+    assert [ninth[d] for d in (-2, -1, 0, 1)] == pytest.approx([0, 0.25, 0.75, 1])
+    for inning in range(1, 10):  # two equal teams, before either has batted in the inning
+        assert chances(con, inning, False)[0] == pytest.approx(0.5)
+    # Two behind with two turns left: a run, none for the visitors, a run, then even in extras.
+    assert chances(con, 8, True)[-2] == pytest.approx(0.5 * 0.5 * 0.5 * 0.5)
+    assert (min(ninth), max(ninth)) == (-10, 10)
+
+
+@pytest.mark.parametrize(("season", "tied"), [(2025, 1.0), (2019, 0.75)])
+def test_extra_innings_start_with_a_runner_on_second_from_2020(con, season, tied):
+    add_run_chances(con, season=season)
+    run_transforms(con)
+    assert chances(con, 10, True, "_2_")[0] == 1.0
+    assert chances(con, 10, True)[0] == pytest.approx(0.75)
+    # The visitors failing to score hands over to a bottom half that starts by that year's rule.
+    # A run from second is certain, so in 2025 the home team would then win.
+    assert chances(con, 10, False)[0] == pytest.approx(
+        0.5 * tied + 0.5 * (0.5 if tied == 1 else 0.25)
+    )
+
+
+def test_win_expectancy_scales_run_chances_to_the_home_park(con):
+    """A factor of 110 is already halved, so runs there are up by about 20%."""
+    add_run_chances(con, park=110)
+    run_transforms(con)
+    odds = 1.2 ** (0.5 / 0.25)  # exp(ln(1.2) * mean / variance)
+    run = odds / (1 + odds)
+    assert run / 0.5 == pytest.approx(1.2, abs=0.03)
+    assert chances(con, 9, True)[0] == pytest.approx(run + (1 - run) * 0.5)
+
+
+def test_wpa_is_the_change_in_the_batting_teams_chance(con):
+    add_run_chances(con)
+    ninth = PLAY | {"inning": 9, "score_v": 0, "score_h": 0, "pa": 1, "outs_pre": 0}
+    insert(con, "retrosheet_plays", ninth | {"runs": 0, "outs_post": 3})
+    walk_off = {"pn": 2, "top_bot": 1, "batteam": "AAA", "pitteam": "BBB", "runs": 1}
+    insert(con, "retrosheet_plays", ninth | walk_off | {"outs_post": 0})
+    run_transforms(con)
+    rows = fetch(
+        con,
+        "select home_win_expectancy_before, home_win_expectancy_after, win_probability_added "
+        "from analytics.fct_play_wpa where game_id = 'AAA202505010' order by play_number",
+    )
+    assert rows[0] == pytest.approx((0.5, 0.75, -0.25))  # the visitors lost a quarter
+    assert rows[1] == pytest.approx((0.75, 1, 0.25))
+
+
+def test_wpa_is_null_without_park_factors(con):
+    insert(con, "retrosheet_plays", PLAY | {"outs_pre": 0, "outs_post": 1, "runs": 0})
+    run_transforms(con)
+    query = "select credited_player_id, home_win_expectancy_before from analytics.fct_play_wpa"
+    assert fetch(con, query) == [("testa001", None)]
+    assert fetch(con, "select count(*) from analytics.win_expectancy") == [(0,)]
+
+
+@pytest.mark.parametrize(
+    ("result", "credited"),
+    [
+        ({"pa": 1, "sb2": 1}, "testa001"),  # a strikeout with a steal is the batter's play
+        ({"sb2": 1}, "first"),
+        ({"cs2": 1}, "first"),
+        ({"pko3": 1}, "third"),
+        ({"sb2": 1, "sb3": 1}, "second"),  # a double steal: the runner furthest along who ran
+        ({"wp": 1}, "third"),
+        ({"wp": 1, "br1_pre": None, "br2_pre": None, "br3_pre": None}, "testa001"),
+    ],
+)
+def test_wpa_credits_the_runner_on_plays_without_a_plate_appearance(con, result, credited):
+    runners = {"br1_pre": "first", "br2_pre": "second", "br3_pre": "third"}
+    insert(con, "retrosheet_plays", PLAY | {"pa": 0} | runners | result)
+    run_transforms(con)
+    assert fetch(con, "select credited_player_id from analytics.fct_play_wpa") == [(credited,)]
+
+
 def test_fangraphs_innings_become_outs(con):
     for number, innings in enumerate(["0.1", "6.0", "6.2", "200.1"]):
         insert(con, "fangraphs_pitching", {"season": 2025, "playerid": number, "IP": innings})

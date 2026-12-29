@@ -727,6 +727,8 @@ STARTERS = (
 
 
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
+FITS_IN_LIST = 6  # past chats shown without scrolling
+LIST_HEIGHT = 340  # pixels, for a longer list
 
 
 def ask_tab() -> None:
@@ -739,11 +741,11 @@ def ask_tab() -> None:
         )
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
-    chat_sidebar()
+    chat_bar()
     if turns:
         st.caption(
             "Follow-ups remember this conversation. It is saved after each answer; start "
-            "another with New chat in the sidebar."
+            "another with New chat above."
         )
 
     answers = 0
@@ -810,9 +812,17 @@ def start_new_chat() -> None:
 
 
 def open_chat(chat_id: str) -> None:
-    """Reopen a saved chat: its turns to show and its history, so follow-ups work."""
-    saved = history_files.load_chat(chat_id)
+    """Reopen a saved chat: its turns to show and its history, so follow-ups work.
+
+    The list closes either way. If the file can't be read, the chat that was open stays.
+    """
     state = st.session_state
+    state["ask_past_chats"] = False
+    try:
+        saved = history_files.load_chat(chat_id)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        state["ask_open_failed"] = True
+        return
     state["ask_turns"] = saved["turns"]
     state["ask_history"] = saved["history"]
     state["ask_chat_id"] = chat_id
@@ -828,6 +838,7 @@ def delete_chat(chat_id: str) -> None:
     if st.session_state.get("ask_chat_id") == chat_id:
         start_new_chat()
     st.session_state["ask_confirm_delete"] = None
+    st.session_state["ask_past_chats"] = True  # stay open, to delete another
 
 
 def ask_to_delete(chat_id: str | None) -> None:
@@ -845,71 +856,86 @@ def forget_chat_display() -> None:
     forget_state("ask_details_", "ask_rating_outcome_")
 
 
-def chat_sidebar() -> None:
-    """Past chats in the sidebar, newest first, under Today, Yesterday and Earlier.
+def chat_bar() -> None:
+    """The row at the top of Ask: New chat, and Past chats, which opens the list of them."""
+    chats = history_files.list_chats()
+    row = st.container(horizontal=True, gap="small")
+    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
+    # on_change="rerun" keeps whether the list is open in the session state, so that open_chat
+    # can close it.
+    past = row.popover(
+        f"Past chats ({len(chats)})" if chats else "Past chats",
+        key="ask_past_chats",
+        on_change="rerun",
+    )
+    with past:
+        past_chats(chats)
+    if st.session_state.pop("ask_open_failed", False):
+        st.error("This chat couldn't be opened.")
+
+
+def past_chats(chats: list[dict[str, Any]]) -> None:
+    """Saved chats, newest first, under Today, Yesterday and Earlier.
 
     The open chat's button is highlighted. Delete asks first, then moves the file to
     data/chats/deleted/.
     """
-    sidebar = st.sidebar
-    sidebar.button(
-        "New chat",
-        key="ask_new_chat",
-        icon=":material/add:",
-        on_click=start_new_chat,
-        width="stretch",
-    )
-    chats = history_files.list_chats()
     if not chats:
-        sidebar.caption("Your chats are saved here after each answer.")
+        st.caption("Your chats are saved here after each answer.")
         return
-    sidebar.markdown("##### Chats")
-    shown = chats[: history_files.LISTED]
-    older = chats[history_files.LISTED :]
-    if older and sidebar.toggle(f"Show older chats ({len(older)})", key="ask_show_older"):
-        shown = chats
+    older = len(chats) - history_files.LISTED
+    show_older = older > 0 and st.session_state.get("ask_show_older")
+    shown = chats if show_older else chats[: history_files.LISTED]
     today = history_files.now().date()
     group = None
-    for saved in shown:
-        label = history_files.group_label(saved["updated"], today)
-        if label != group:
-            group = label
-            sidebar.caption(label)
-        chat_entry(sidebar, saved)
+    # A long list scrolls; a short one is only as tall as it needs to be.
+    with st.container(height=LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content", border=False):
+        for saved in shown:
+            label = history_files.group_label(saved["updated"], today)
+            if label != group:
+                group = label
+                st.caption(label)
+            chat_entry(saved)
+    if older > 0:
+        st.toggle(f"Show older chats ({older})", key="ask_show_older")
 
 
-def chat_entry(sidebar: Any, saved: dict[str, Any]) -> None:
-    """One chat in the sidebar: its title to open it and a delete button, or the confirm step."""
-    chat_id = saved["id"]
+def chat_entry(saved: dict[str, Any]) -> None:
+    """One chat in the list: its title to open it and a delete button, or the confirm step."""
+    chat_id, title = saved["id"], saved["title"]
     if st.session_state.get("ask_confirm_delete") == chat_id:
-        box = sidebar.container(border=True)
-        box.markdown("**Delete this chat?**")
-        box.caption(saved["title"])
-        row = box.container(horizontal=True)
-        row.button(
-            "Delete",
-            key=f"ask_delete_yes_{chat_id}",
-            type="primary",
-            on_click=delete_chat,
-            args=(chat_id,),
-        )
-        row.button("Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,))
+        with st.container(border=True):
+            st.markdown("**Delete this chat?**")
+            st.markdown(title)
+            st.caption("It leaves this list. A copy stays in data/chats/deleted, with any ratings.")
+            row = st.container(horizontal=True)
+            row.button(
+                "Delete",
+                key=f"ask_delete_yes_{chat_id}",
+                type="primary",
+                on_click=delete_chat,
+                args=(chat_id,),
+            )
+            row.button(
+                "Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,)
+            )
         return
-    row = sidebar.container(horizontal=True, vertical_alignment="center", gap="small")
+    # Columns that never wrap keep the delete button on its own chat's row at every width.
+    name, delete = st.columns([7, 1], wrap=False, vertical_alignment="center")
     is_open = st.session_state.get("ask_chat_id") == chat_id
-    row.button(
-        saved["title"],
+    name.button(
+        title,
         key=f"ask_open_{chat_id}",
         type="secondary" if is_open else "tertiary",
         on_click=open_chat,
         args=(chat_id,),
-        width="stretch",
+        wrap=False,  # a long title is cut with an ellipsis
     )
-    row.button(
+    delete.button(
         "",
         key=f"ask_delete_{chat_id}",
         icon=":material/delete:",
-        help="Delete this chat",
+        help=f"Delete: {title}",
         type="tertiary",
         on_click=ask_to_delete,
         args=(chat_id,),

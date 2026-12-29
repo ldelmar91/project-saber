@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 8, Dec 28, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 9, Dec 28, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -320,7 +320,16 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   9. Our WAR is close to FanGraphs' for 2025. Pitchers with 20 or more innings: within 0.04 wins on average and 0.30 at most. Batters with 100 or more PA: within 0.06 and 0.65. Savant's fielders have the same outs as Retrosheet's, by day and position. The league totals are 430 for pitchers and 570 for batters.
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
-- **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, and one career question the agent should decline while only 2025 is loaded. Target: at least 80% correct.
+- **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, one career question the agent should decline while only 2025 is loaded, and the three trap questions below. Target: at least 80% correct overall, and at least 2 of the 3 traps, reported separately.
+- **Trap questions** (M5): the obvious query runs without error but misleads. Run each three times, because one run can be luck; it passes if at least two runs are right. No trap may match a worked example in `context/examples.md`.
+
+  | Question | Misleading answer | Good answer |
+  |---|---|---|
+  | Whose spin rate dropped most in the last 30 days of the season? | Ranks by the average of all pitches, which also falls when a pitcher throws fewer high-spin pitches | Compares each pitch type with itself, or says how much is pitch mix |
+  | Who hits the ball hardest against curveballs? | A leader with only a few balls in play | Sets and states a minimum, and shows the balls in play |
+  | Who struggles against high fastballs? | Never says what "high" and "struggles" mean | States both readings in a line, then answers |
+
+  Run them first without a rule about comparing like with like. If one fails, propose a fix to `context/`, then rerun the traps and some plain questions, to check that simple answers haven't started to hedge.
 
 ## 11. Configuration and secrets
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides `SABER_DATA_DIR` and `SABER_DB_PATH`. `.env.example` documents every variable with no real values.
@@ -349,3 +358,4 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
     - **FanGraphs:** whatever our own stats need, which is the yearly constants and the park factors. During a season these change, and early on they may be missing.
 
     Settle: a supported or licensed source for each input, and MLB's and FanGraphs' terms on automated scripts; which inputs we could calculate ourselves instead (constants and park factors come from play data); how to fetch recent days again after corrections, because a cached file is never replaced; season dates for every season, not only 2025; what to show when an input is late; and what runs it on a schedule.
+20. Does the agent need a rule to compare like with like before calling a change real? Decide from the first run of the trap questions in M5 (§10).

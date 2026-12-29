@@ -2,7 +2,7 @@
 
 Every table the agent's own SQL may read (Tier 2), with its grain, key, source and columns. Only the `analytics` schema can be queried. Stat meanings live in `glossary.md` and formulas in `metrics.md`; this file says where the counts are and how to join them. Changes need human approval (CLAUDE.md).
 
-Status: **draft** for review (Dec 27, 2026). The tables behind the calculated advanced stats are **approved** (Dec 28, 2026), except `win_expectancy` and `fct_play_wpa`, which are drafts.
+Status: **draft** for review (Dec 27, 2026). The tables behind the calculated advanced stats are **approved** (Dec 28, 2026).
 
 ## Rules for every query
 - **Join players on `player_id`** (the Retrosheet ID, such as `judga001`) and teams on `team_id` (Retrosheet's code, such as `NYA`). Never join on names: in 2025 two players are called Max Muncy. To find a player by name, use the `find_player` tool or `dim_players.player_name`, then use the ID.

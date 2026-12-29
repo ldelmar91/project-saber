@@ -22,6 +22,7 @@ WPA for batters, runners and pitchers, for seasons and date ranges, from our own
 2. Credit goes to the batter on a plate appearance, otherwise to the runner; the pitcher gets the opposite.
 3. WPA is stored by play in `analytics.fct_play_wpa`, because it adds up.
 4. Limits against FanGraphs (design doc check 8): 0.10 wins on average and 0.75 at most for batters, 0.07 and 0.70 for pitchers. This settles §12.18.
+5. The context wording: the WPA glossary entry, `metrics.md` decision 14, the two tables in `schema.md`, and WPA in `agent.md`'s stat list.
 
 Rejected: a home advantage (the match got slightly worse), and tuning the Athletics' park factor, which causes many of the largest misses left.
 
@@ -31,15 +32,13 @@ Rejected: a home advantage (the match got slightly worse), and tuning the Athlet
 - 2025 against FanGraphs: 0.08 wins off on average and 0.59 at most for batters, 0.05 and 0.57 for pitchers. Every game adds up to half a win. Leaders: Ohtani 5.72, Skenes 5.15.
 
 **Not done or not checked**
-- The context wording is a draft until the owner approves it: glossary entry, `metrics.md` decision 14, `schema.md`, one word in `agent.md`.
 - No live question was asked in the Ask tab.
 - The limits rest on one season; look again when older seasons are loaded.
 
 **Next**
-1. Owner approves the WPA context wording.
-2. WAR study (design doc §12.17).
-3. M5.
-4. Discuss splits as a feature.
+1. WAR study (design doc §12.17).
+2. M5.
+3. Discuss splits as a feature.
 
 **Open questions**
 - Can we calculate WAR closely enough (design doc §12.17)?

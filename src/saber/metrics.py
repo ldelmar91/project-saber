@@ -119,6 +119,18 @@ def standings(
     return run_metric(con, "standings", params)
 
 
+def standings_by_date(con: duckdb.DuckDBPyConnection, start_date: date, end_date: date) -> Rows:
+    """Every team's record, games above .500 and games behind at the end of each day.
+
+    One row per date and team, days off included. Start on the season's first game date
+    (season_dates), so the last date's records are the standings.
+    """
+    if start_date.year != end_date.year:
+        raise ValueError("standings cover one season: both dates must be in the same year")
+    params = {"start_date": start_date, "end_date": end_date}
+    return run_metric(con, "standings_by_date", params)
+
+
 def team_season_lines(con: duckdb.DuckDBPyConnection, first_season: int, last_season: int) -> Rows:
     """Each team's record, batting and pitching for whole seasons (source per season_sources)."""
     params = {"first_season": first_season, "last_season": last_season}

@@ -3,6 +3,8 @@
 Expected values are the Baseball Reference lookups from check 7 (Dec 15, 2026).
 """
 
+from datetime import date
+
 import pytest
 
 from saber import metrics
@@ -112,6 +114,16 @@ def test_season_standings(con):
     records = {r["team_name"]: (r["wins"], r["losses"]) for r in rows}
     assert records["Athletics"] == (76, 86)
     assert records["Tampa Bay Rays"] == (77, 85)
+
+
+@pytest.mark.parametrize("day", [date(2025, 4, 8), date(2025, 7, 1), date(2025, 9, 28)])
+def test_standings_by_date_match_the_standings(con, day):
+    first, _ = metrics.season_dates(con, SEASON)
+    keys = ("team_id", "wins", "losses", "games_behind")
+    by_date = metrics.standings_by_date(con, first, day)
+    assert len(by_date) == 30 * ((day - first).days + 1)
+    last = {tuple(r[key] for key in keys) for r in by_date if r["standings_date"] == day}
+    assert last == {tuple(r[key] for key in keys) for r in metrics.standings(con, first, day)}
 
 
 @pytest.fixture(scope="module")

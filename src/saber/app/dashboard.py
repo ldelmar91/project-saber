@@ -29,6 +29,8 @@ reload.stamp_modules(CODE_VERSION)
 DB_PATH = get_settings().db_path
 WIDE_COLUMNS = {"player_name", "team_name"}
 NARROW_WIDTHS = {"team_name": 136, "status": 78, "*": 42}  # pixels, for two tables side by side
+# A league's tables have the full page, so nearly every team name fits; W and L fit on a phone too.
+LEAGUE_WIDTHS = NARROW_WIDTHS | {"team_name": 156}
 PINNED_COLUMNS = {"rank", "player_name", "team_name"}  # stay in view on a narrow screen
 
 
@@ -72,7 +74,7 @@ def show_table(
     opens: str | None = None,
     came_from: tuple[str, str] | None = None,
     footer: bool = True,
-    narrow: bool = False,
+    widths: dict[str, int] | None = None,
     height: int | Literal["content"] = "content",
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
@@ -82,9 +84,9 @@ def show_table(
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
     (with `came_from` for its Back button) or that team's page. A player table also gets an
     "Open a player's card" picker under it, which works from the keyboard. `footer=False`
-    leaves the source line to the caller, for a grid of small tables. `narrow` sets tight
-    column widths, for two tables side by side. A `height` in pixels makes a long table scroll
-    inside, with its headers in view.
+    leaves the source line to the caller, for a grid of small tables. `widths` sets the
+    column widths in pixels ("*" for the rest), as NARROW_WIDTHS does. A `height` in
+    pixels makes a long table scroll inside, with its headers in view.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -93,8 +95,8 @@ def show_table(
     config = {}
     for column in shown:
         width: Any = "medium" if column.name in WIDE_COLUMNS else None
-        if narrow:
-            width = NARROW_WIDTHS.get(column.name, NARROW_WIDTHS["*"])
+        if widths:
+            width = widths.get(column.name, widths["*"])
         pinned = True if column.name in PINNED_COLUMNS else None
         header = column.header or " "
         help_text = views.column_help(column.name)
@@ -421,34 +423,16 @@ def standings_tab(period: Period) -> None:
         standings_footer(rows, hide, *notes, TIE_RULE if notes else "", explained=above)
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
-        notes = []
-        if race:
-            hide = ("league", "division", "games_behind", "last_10", *TWO_UP_HIDE)
-        else:
-            hide = ("league", "division", "status", "wild_card_games_behind", "last_10")
-            hide += TWO_UP_HIDE
-        if no_chart:
-            st.caption(no_chart)
-        for table, chart, league_name, group in league_places(rows, charts=not no_chart):
-            with table:
-                if no_chart:
-                    st.markdown(f"**{league_name}**")
-                if not race:
-                    standings_table(group, hide, state, league_name, period)
-                    continue
-                notes += views.tie_notes(group)
-                for title, part in views.wild_card_groups(group):
-                    st.caption(title)
-                    standings_table(part, hide, state, league_name, title, period)
-                    if title == "Division leaders" and (taken := views.wild_cards_taken(group)):
-                        st.caption(taken)  # where the wild-card table would be
-            if chart:
-                with chart:
-                    wild_card_chart(league_name, [r for r in daily if r["league"] == league_name])
-        if not no_chart:
-            st.caption(views.RACE_NOTE)
-        above = () if no_chart else ("games_above_500",)
-        standings_footer(rows, hide, *notes, TIE_RULE if race else "", explained=above)
+        # Always both, in this order: a changed tab row would go back to the American League.
+        for code, tab in zip(LEAGUE_NAMES, st.tabs(list(LEAGUE_NAMES.values())), strict=True):
+            with tab:
+                league_standings(
+                    code,
+                    [row for row in rows if row["league"] == code],
+                    [row for row in daily if row["league"] == code],
+                    period,
+                    no_chart,
+                )
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
         show_table(
@@ -489,26 +473,33 @@ def division_places(rows: Rows, charts: bool) -> list[tuple[Any, Any, str, Rows]
     return places
 
 
-def league_places(rows: Rows, charts: bool) -> list[tuple[Any, Any, str, Rows]]:
-    """(tables' place, chart's place, "AL", its rows) for each league.
-
-    With charts, each league has its own row, as each division does in division_places: its
-    tables, and its wild-card chart to the right. Without, the leagues sit side by side.
-    """
-    columns = [] if charts else st.columns(2)
-    places = []
-    for n, league in enumerate(("AL", "NL")):
-        group = [r for r in rows if r["league"] == league]
-        if not group:
-            continue
-        if not charts:
-            places.append((columns[n], None, league, group))
-            continue
-        if places:
-            st.divider()
-        st.markdown(f"#### {LEAGUE_NAMES[league]}")
-        places.append((*st.columns(2), league, group))
-    return places
+def league_standings(
+    league: str, rows: Rows, daily: Rows, period: Period, no_chart: str | None
+) -> None:
+    """One league's tab: its tables, then its wild-card chart under them at the full width."""
+    if not rows:
+        st.caption(f"No {LEAGUE_NAMES[league]} games in these dates.")
+        return
+    state = st.session_state
+    hide = ("league", "division", "last_10", *TWO_UP_HIDE)
+    if no_chart:
+        st.caption(no_chart)
+    if not period.is_race:
+        hide += ("status", "wild_card_games_behind")
+        standings_table(rows, hide, state, league, period, widths=LEAGUE_WIDTHS)
+        standings_footer(rows, hide)
+        return
+    hide += ("games_behind",)
+    for title, part in views.wild_card_groups(rows):
+        st.caption(title)
+        standings_table(part, hide, state, league, title, period, widths=LEAGUE_WIDTHS)
+        if title == "Division leaders" and (taken := views.wild_cards_taken(rows)):
+            st.caption(taken)  # where the wild-card table would be
+    if not no_chart:
+        wild_card_chart(league, daily)
+        st.caption(views.RACE_NOTE)
+    above = () if no_chart else ("games_above_500",)
+    standings_footer(rows, hide, *views.tie_notes(rows), TIE_RULE, explained=above)
 
 
 def season_chart(name: str, rows: Rows) -> None:
@@ -559,8 +550,14 @@ def _pick_team() -> None:
         views.show_team(state, team_id)
 
 
-def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: Any) -> None:
-    """One small standings table in a grid; the grid's footer says the source."""
+def standings_table(
+    rows: Rows,
+    hide: tuple[str, ...],
+    state: Any,
+    *key_parts: Any,
+    widths: dict[str, int] = NARROW_WIDTHS,
+) -> None:
+    """One small standings table in a group; the group's footer says the source."""
     show_table(
         rows,
         views.STANDINGS_LAYOUT,
@@ -569,7 +566,7 @@ def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: A
         key=views.table_key(state, "standings", *key_parts),
         opens="team",
         footer=False,
-        narrow=True,
+        widths=widths,
     )
 
 

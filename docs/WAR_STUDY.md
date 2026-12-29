@@ -1,6 +1,8 @@
 # WAR study
 
-_Research for design doc §12.17, done Dec 28, 2026, on the 2025 season. Nothing was built. **Decision: open.**_
+_Research for design doc §12.17, done Dec 28, 2026, on the 2025 season. Nothing was built. **Decided the same day:** Saber calculates pitching, batting and total WAR. FanGraphs' WAR becomes a check that only tests read, and Saber never shows it._
+
+_The first round, below, concluded that fielding could not be calculated. The second round solved it with Savant's fielding values; its results replace the batter figures in the first round._
 
 ## Summary
 We can calculate pitcher WAR almost exactly as FanGraphs does, from data we already have, for any dates. For batters, everything but fielding can be calculated to within about 0.1 wins. Fielding can't: our own version misses by more than it is worth.
@@ -49,6 +51,23 @@ About 10 runs make a win. With FanGraphs' fielding and baserunning, the rest com
 
 **A way around it.** Savant publishes Fielding Run Value, the numbers FanGraphs switched to in 2022 and 2024. Its page has start and end dates back to 2018, grouping by month and position, and a CSV link, and Savant's `robots.txt` allows scripts. No file was downloaded, so whether it matches FanGraphs and works for short ranges is unproven. Savant's baserunning page seems to offer only whole seasons, so our own version would still cover date ranges.
 
+## Second round: batter WAR with Savant's fielding
+Small files for 2025 were downloaded from Savant to test the way around. Batters with 100+ PA (461), misses in wins against FanGraphs' WAR:
+
+| Version | Average miss | 95% are within | Worst miss |
+|---|---:|---:|---:|
+| Savant fielding and baserunning, our framing | 0.049 | 0.17 | 0.56 |
+| The same with Savant's framing | 0.047 | 0.15 | 0.59 |
+| The same with FanGraphs' framing | 0.034 | 0.10 | 0.31 |
+
+- **Fielding.** FanGraphs takes Savant's range and arm runs (throwing and blocking for catchers), then subtracts each position's league average per inning. Without that step the average miss for non-catchers is 1.0 runs; with it, 0.19. Savant's double-play and first-base receiving runs are not used.
+- **Baserunning.** Savant's `runner_runs_XB` is FanGraphs' XBR: no player differs by more than 0.24 runs. Savant offers it by season only.
+- **Framing** causes the largest misses left, all of them catchers. FanGraphs uses its own model. Ours and Savant's match it about equally well (correlations 0.94 and 0.95). Both do best scaled down, ours to 0.8 and Savant's to 0.85, values chosen on this same season.
+- **Dates.** Fielding can be downloaded for any range, even one day, and by position. The months of 2025 add up exactly to the season.
+- **Not tested:** any other season; adding up single days; batter WAR over a date range against FanGraphs'. Savant's date filters start in 2018, so 2015 to 2017 need another answer before history is loaded.
+
+A prototype of pitcher WAR stored per game, with leverage and framing in SQL, kept the 0.024 average and 0.20 worst miss, and makes any dates add up exactly.
+
 ## Date ranges
 - Every pitcher input has a date. Two half-seasons add up to the season within 0.02 wins on average and 0.19 at worst. Six months add up less well: 0.06 on average, 0.36 at worst, and 0.04 too high. Relievers' leverage is averaged over each range, which is one likely cause.
 - FanGraphs' WAR for date ranges was not compared, because we have no copy of it.
@@ -59,7 +78,7 @@ About 10 runs make a win. With FanGraphs' fielding and baserunning, the rest com
 - FanGraphs' overview pages are partly out of date, so some steps were confirmed by fitting its 2025 numbers, not by reading them.
 - "All our own" still uses FanGraphs' yearly constants and park factors, as wRC+ does.
 
-## If we build it
+## First plan, replaced by the decision above
 1. **Pitcher WAR.** Load the FIP park factor. Add tables for leverage, infield flies and framing. The framing model is the largest piece: it needs a strike chance for every called pitch, in SQL.
 2. **Fielding test.** Download one season and one month of Fielding Run Value and compare them with FanGraphs.
 3. **Batter WAR,** if step 2 passes.

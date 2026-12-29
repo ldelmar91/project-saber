@@ -10,9 +10,33 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner. No run yet |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). The three traps pass on Sonnet 5.5; the full run is next |
 
 ## Session log
+
+### 2026-12-28: first trap run
+The eval runner is merged (#62).
+
+**Decisions made**
+1. The agent doesn't need a like-for-like rule (design doc §12.20): it compared each pitch type with itself in all three spin answers without one.
+
+**Done**
+- Ran the three traps on Sonnet 5.5, three times each: 9 of 9 answers right and 94% of style checks met, for $0.33 of Console money.
+- Read every answer, and recalculated its leader and top rows with separate queries. All matched.
+
+**Found**
+- The same question can name a different leader each run, because the agent picks a new minimum or pitch type each time. The spin question gave three leaders and the curveball question two. Each answer was right for the choices it stated.
+- The judge can't verify players outside the reference result. It accepts them when the stated minimum explains the difference, so check those numbers separately.
+
+**Next**
+1. Full run on Sonnet 5.5: `uv run saber eval --yes` (54 answers, about $2 of Console money, with the owner's OK). Read the answers, not only the scores.
+2. Owner grades 18 answers with `uv run saber eval --grade FILE`; the judge counts once it agrees on at least 16.
+3. If other answers change between runs too, propose standard minimums for `context/`.
+4. Compare Sonnet 5.6 and Haiku 5.5, then write the README.
+
+**Open questions**
+- Should `context/` set standard minimums for pitch-level questions, so repeated answers agree?
+- The open questions in the entries below still stand, except the like-for-like rule.
 
 ### 2026-12-28: the eval runner
 The golden questions are merged (#61), with the reworded doubleheader question.

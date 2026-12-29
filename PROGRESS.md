@@ -11,14 +11,14 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback and standings chart | Next |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | Next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
 | M11 Harder questions | Not started |
 | M12 Daily updates | Not started; timing depends on the 2027 season |
-| M13 Public version | Not started |
+| M13 Public version: website and Claude connector | Not started |
 
 ## Session log
 
@@ -33,8 +33,9 @@ Planning docs only. M5's wrap-up is merged (#68).
 5. Keep Savant's CSV export for history, and test MLB's game feed for daily data.
 6. Running cost: free first, $5 a month at most. One-time fees are fine.
 7. Hard rule 1 lets M7 compare MLB Stats API data with ours. It still supplies no stat.
+8. Add a Claude connector (MCP) as an extra way in: a private trial at the end of M6, then a public one in M13. Reason: the person's own Claude plan pays for the model. The website's capped chat stays.
 
-Rejected: keeping the unordered list (no direction); live 2027 first (uncertain start, design not ready); public version first (2025 only, then rework); our own constants now (more upkeep, slightly different numbers); careers and charts in Streamlit (built twice); paid data feeds (cost).
+Rejected: keeping the unordered list (no direction); live 2027 first (uncertain start, design not ready); public version first (2025 only, then rework); our own constants now (more upkeep, slightly different numbers); careers and charts in Streamlit (built twice); paid data feeds (cost); signing in with Claude on our site (Anthropic doesn't permit it); asking people for an API key (few have one, and we'd handle their secrets).
 
 **Found**
 - All 2025 MLB schedules and box scores are already cached, so daily updates can be rehearsed with few new downloads.
@@ -48,12 +49,14 @@ Rejected: keeping the unordered list (no direction); live 2027 first (uncertain 
 **Next**
 1. M6: rating buttons with a reason, saved with the chat.
 2. M6: a line chart of the standings over the season.
-3. M7: read MLB's current terms, then the 2025 rehearsal.
-4. Follow the README's setup steps from a fresh clone.
+3. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+4. M7: read MLB's current terms, then the 2025 rehearsal.
+5. Follow the README's setup steps from a fresh clone.
 
 **Open questions**
 - Fielding for 2015 to 2017, before Savant's date filters start: does WAR begin in 2018?
 - Can Savant and FanGraphs data, or stats built from them, be shown publicly?
+- The connector's data rights, answer quality, hosting and audience (design doc §12.22).
 - The open questions in the entries below still stand.
 
 ### 2026-12-28: README

@@ -54,6 +54,7 @@ The database range depends on how much free space the file holds after a rebuild
 - `config.py`, `db.py` and `cli.py` assume the database is a local file.
 - The planned agent guard (`enable_external_access=false`) may also block MotherDuck. Read-only access needs a new design there.
 - During the MVP, keep paths and connections in `config.py` and `db.py`, and avoid extra copies of the pitch data.
+- The public Claude connector (M13) needs a small running server that Anthropic's servers can reach over the internet. Prebuilt pages alone can't do that, so look for one free host that can run both it and the live chat.
 
 ## Questions to answer after the MVP
 1. Which option suits both the history and an eventual public version? Size alone doesn't force a move ([size report](SIZE_REPORT.md)). Savant and FanGraphs data can't simply be shown publicly (design doc §12.16).

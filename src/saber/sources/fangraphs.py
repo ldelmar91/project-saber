@@ -1,4 +1,7 @@
-"""FanGraphs season leaderboards: WAR, FIP, wOBA and wRC+. Private use only, never republished."""
+"""FanGraphs season leaderboards, yearly constants and park factors.
+
+Private use only, never republished.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +11,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -16,17 +20,21 @@ from saber.download import FetchError, FetchResult, PoliteClient, write_cache_fi
 from saber.raw_load import LoadError, load_csv
 
 URL = "https://www.fangraphs.com/leaders/major-league"
-EXPORT_HELP = "Export the leaderboard by hand with a FanGraphs membership instead"
+GUTS_URL = "https://www.fangraphs.com/tools/guts"  # the inputs behind FanGraphs' own stats
+EXPORT_HELP = "Get the file by hand instead (docs/DOWNLOADS.md)"
 STATS = {"batting": "bat", "pitching": "pit"}  # our file name -> FanGraphs' name
+GUTS = {"constants": "cn", "park_factors": "pf"}
+TABLES = (*STATS, *GUTS)
 # robots.txt forbids asking for every row at once (pageitems=2000000000), so read it in pages.
 PAGE_SIZE = 100
 # The page embeds its data as JSON in this tag, with one entry per query it ran.
 PAGE_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 QUERY_NAME = "leaders/major-league/data"
+GUTS_QUERY_NAME = "tools/guts/data"
 
 
 def season_file(raw_dir: Path, season: int, table: str) -> Path:
-    """Return the cache path of one leaderboard. `table` is "batting" or "pitching"."""
+    """Return the cache path of one file. `table` is one of TABLES."""
     return raw_dir / "fangraphs" / str(season) / f"{table}.csv"
 
 
@@ -38,34 +46,37 @@ def fetch(
     refresh: bool = False,
     log: Callable[[str], None] = print,
 ) -> FetchResult:
-    """Download a season's batting and pitching leaderboards, one CSV row per player.
+    """Download a season's leaderboards, constants and park factors, one CSV each.
 
     Skips files already cached unless `refresh` is set. A file is written only once every page
     has arrived and passed its checks. Raises FetchError, without retrying, when FanGraphs
     refuses the request or sends a page with no data, such as a CAPTCHA.
     """
     result = FetchResult()
-    for table, stats in STATS.items():
+    for table in TABLES:
         path = season_file(raw_dir, season, table)
         if path.exists() and not refresh:
             result.cached += 1
             log(f"cached      {path}")
             continue
-        rows = _fetch_rows(client, season, stats)
+        if table in STATS:
+            rows = _fetch_rows(client, season, STATS[table])
+        else:
+            rows = _fetch_guts(client, season, table)
         write_cache_file(path, _to_csv(rows))
         result.downloaded += 1
-        log(f"downloaded  {path}  ({len(rows):,} players)")
+        log(f"downloaded  {path}  ({len(rows):,} rows)")
     return result
 
 
 def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str, int]:
-    """Replace one season in both FanGraphs tables, and return the rows loaded per table.
+    """Replace one season in every FanGraphs table, and return the rows loaded per table.
 
-    Needs the tables from db.create_raw_tables. Both files load in one transaction. Raises
+    Needs the tables from db.create_raw_tables. All files load in one transaction. Raises
     LoadError when a file or column is missing or a file holds another season, and duckdb.Error
     when a value doesn't fit its column.
     """
-    paths = {table: season_file(raw_dir, season, table) for table in STATS}
+    paths = {table: season_file(raw_dir, season, table) for table in TABLES}
     for path in paths.values():
         if not path.exists():
             raise LoadError(
@@ -103,29 +114,64 @@ def _fetch_rows(client: PoliteClient, season: int, stats: str) -> list[dict]:
     return rows
 
 
+def _fetch_guts(client: PoliteClient, season: int, table: str) -> list[dict]:
+    """Return one season's constants (one row) or park factors (one row per team)."""
+    query: dict[str, str | int] = {"type": GUTS[table]}
+    if table == "park_factors":
+        query |= {"season": season, "teamid": 0}  # 0 is every team
+    # As in _fetch_rows, any body is accepted here so a page with no data isn't retried.
+    body = client.get_checked(GUTS_URL, lambda _: None, query)
+    answered, data = _page_query(body, GUTS_QUERY_NAME)
+    _check_answer(answered, query)
+    try:
+        # The constants page always lists every season.
+        rows = [row for row in data if row["Season"] == season]
+        keys = {row["Team"] if table == "park_factors" else row["Season"] for row in rows}
+    except (KeyError, TypeError) as exc:
+        raise _layout_error(exc) from exc
+    if not rows or len(keys) != len(rows):
+        raise FetchError(f"FanGraphs {season} {table}: got {len(rows)} rows for {len(keys)} keys")
+    return rows
+
+
 def parse_page(body: bytes, query: dict[str, str | int]) -> tuple[list[dict], int]:
     """Return one page's rows and the leaderboard's total row count.
 
     Raises FetchError when the page has no data or answers a different query than `query`.
     """
+    answered, data = _page_query(body, QUERY_NAME)
+    try:
+        rows, total = data["data"], data["totalCount"]
+    except (KeyError, TypeError) as exc:
+        raise _layout_error(exc) from exc
+    names = ("stats", "season", "season1", "qual", "pageitems", "pagenum")
+    _check_answer(answered, {name: query[name] for name in names})
+    return rows, total
+
+
+def _page_query(body: bytes, name: str) -> tuple[dict, Any]:
+    """Return the settings and the data of the query called `name` that a page embeds."""
     match = PAGE_DATA.search(body.decode("utf-8", errors="replace"))
     if match is None:
         raise FetchError(f"FanGraphs sent a page with no data; it may be blocking scripts. "
                          f"{EXPORT_HELP}")  # fmt: skip
     try:
         queries = json.loads(match[1])["props"]["pageProps"]["dehydratedState"]["queries"]
-        entry = next(q for q in queries if q["queryKey"][0] == QUERY_NAME)
-        answered = entry["queryKey"][1]
-        rows, total = entry["state"]["data"]["data"], entry["state"]["data"]["totalCount"]
+        entry = next(q for q in queries if q["queryKey"][0] == name)
+        return entry["queryKey"][1], entry["state"]["data"]
     except (ValueError, KeyError, IndexError, TypeError, StopIteration) as exc:
-        raise FetchError(f"FanGraphs changed its page layout ({exc!r}). {EXPORT_HELP}") from exc
-    # FanGraphs repeats the query it ran, so a setting it ignored can't go unnoticed.
-    for name in ("stats", "season", "season1", "qual", "pageitems", "pagenum"):
-        if str(answered.get(name)) != str(query[name]):
-            raise FetchError(
-                f"FanGraphs answered {name}={answered.get(name)}, not {name}={query[name]}"
-            )
-    return rows, total
+        raise _layout_error(exc) from exc
+
+
+def _check_answer(answered: dict, asked: dict[str, str | int]) -> None:
+    """FanGraphs repeats the query it ran, so a setting it ignored can't go unnoticed."""
+    for name, value in asked.items():
+        if str(answered.get(name)) != str(value):
+            raise FetchError(f"FanGraphs answered {name}={answered.get(name)}, not {name}={value}")
+
+
+def _layout_error(exc: Exception) -> FetchError:
+    return FetchError(f"FanGraphs changed its page layout ({exc!r}). {EXPORT_HELP}")
 
 
 def _to_csv(rows: list[dict]) -> bytes:

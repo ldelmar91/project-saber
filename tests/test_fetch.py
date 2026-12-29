@@ -101,4 +101,4 @@ def test_cli_fetch(handler, code, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "PoliteClient", lambda: make_client(missing))
     assert cli.main(["fetch", "--season", "2025"]) == code
     output = capsys.readouterr()
-    assert ("58 files downloaded" in output.out) if code == 0 else ("404" in output.err)
+    assert ("60 files downloaded" in output.out) if code == 0 else ("404" in output.err)

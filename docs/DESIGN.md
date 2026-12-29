@@ -59,7 +59,7 @@ Each stat has one named source in each answer. Where sources overlap, the others
 
 **Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover. One flag decides it for each season: `analytics.season_sources` sets `lahman_complete` when Lahman has every team in Retrosheet's season with at least as many games, and three totals tables (`fct_batting_season_totals`, `fct_pitching_season_totals`, `fct_team_season_totals`) hold each season's rows from the source it names. Season metrics and the agent read those tables, so nothing else chooses a source. The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
 
-**Calculated advanced stats (approved Dec 28, 2026).** Saber calculates wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for full seasons too, so a date range covering the season gives the season's number. The formulas are FanGraphs' published ones. wOBA, wRC+ and FIP also need its yearly constants, and wRC+ its five-year park factors; the season's constants apply to every date range in it. FanGraphs' published values for these stats stay in staging, where only tests read them. WAR is still FanGraphs' published season value.
+**Calculated advanced stats (approved Dec 28, 2026).** Saber calculates wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for full seasons too, so a date range covering the season gives the season's number. The formulas are FanGraphs' published ones. wOBA, wRC+ and FIP also need its yearly constants, and wRC+ its five-year park factors; the season's constants apply to every date range in it. wRC+ is worked out for each team a player batted for, with that team's park and league, then averaged by plate appearances; on 2025 that came within 0.2 of FanGraphs for every batter with 100 PA, against 1.1 when his whole wOBA was used with each park. FanGraphs' published values for these stats stay in staging, where only tests read them. WAR is still FanGraphs' published season value.
 
 **WPA** (win probability added) is how much a player's plays changed his team's chance of winning. A win-expectancy table gives that chance for each inning, score, outs and bases, assuming two average teams; we build it from how many runs Retrosheet's plays show scoring from each outs-and-bases situation. A play's change goes to the batter, or to the runner on steals and other plays that aren't plate appearances, and the opposite goes to the pitcher. FanGraphs uses licensed tables, so our values come close but don't match exactly.
 
@@ -168,6 +168,7 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `fct_advanced_pitching_season` | season, player | FanGraphs |
 | `season_constants` | season | FanGraphs |
 | `park_factors` | season, team | FanGraphs |
+| `league_baselines` | season, league | Retrosheet `plays`, with `season_constants` |
 | `win_expectancy` | season, inning, half, score difference, outs, bases | Retrosheet `plays` |
 | `dim_players` | player | Lahman, Chadwick Register |
 | `dim_teams` | season, team | Lahman |
@@ -181,7 +182,7 @@ The Lahman season tables store counts only; rates such as AVG and ERA are calcul
 
 **Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built. The FanGraphs and plays tables were added for step 2.
 
-Staging has one table per raw table, 16 in total, plus three that match sources: `game_matches` (every attempt, with a status), `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows) and `plate_appearance_crosswalk` (182,926 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
+Staging has one table per raw table, 18 in total, plus three that match sources: `game_matches` (every attempt, with a status), `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows) and `plate_appearance_crosswalk` (182,926 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
 
 | Analytics table | Key | 2025 rows |
 |---|---|---|
@@ -199,6 +200,7 @@ Staging has one table per raw table, 16 in total, plus three that match sources:
 | `fct_advanced_pitching_season` | `season, player_id` | 873 |
 | `season_constants` | `season` | 1 |
 | `park_factors` | `season, team_id` | 30 |
+| `league_baselines` | `season, league` | 2 |
 | `win_expectancy` | set when built | set when built |
 | `fct_plays` | `game_id, play_number` | 189,311 |
 | `fct_pitches` | `game_id, at_bat_number, pitch_number` | 712,528 |
@@ -215,7 +217,10 @@ Main columns:
 - `season_sources`: `lahman_complete`, `season_totals_source` (`lahman` or `retrosheet`), and each source's teams and team games, which show why the flag is set.
 - Season totals tables: `league`, `team_order` (the order a player joined his teams), `source`, and only the counts check 2 shows both sources agree on. Lahman stints with the same team are added together, because Retrosheet can't tell them apart. Team earned runs are the pitchers' sum in both sources.
 - `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are counted for Savant, the only source whose games need matching.
-- `season_constants`, `park_factors` and `win_expectancy`: inputs for the calculated stats. Columns are approved in the PRs that build them.
+- `season_constants`: the league's wOBA and runs per plate appearance, the wOBA scale and weights, and the FIP constant.
+- `park_factors`: FanGraphs' five-year factor as a ratio, already halved because a team plays half its games at home. FanGraphs gives nicknames, matched to Lahman's team names within the season; a test checks that every team matches.
+- `league_baselines` (approved Dec 28, 2026): weighted runs created per plate appearance for each league, calculated once so that every wRC+ query divides by the same number.
+- `win_expectancy`: an input for WPA. Columns are approved in the PR that builds it.
 - `fct_advanced_batting_season` and `fct_advanced_pitching_season`: `fwar` only. WAR is named `fwar` because Baseball-Reference calculates its own version differently. A two-way player's total is the sum of both tables.
 - `fct_plays`: inning, batter, pitcher and their sides, score, outs and bases before the play, count, pitch sequence, batted-ball type, runs, and the batter's result as 0-or-1 columns named as in the batting tables.
 - `fct_pitches`: situation before the pitch, pitch type, speed, spin, movement and location, result, contact and expected stats, swing, and change in expected runs. The last pitch of a plate appearance has the `play_number` that ended it.

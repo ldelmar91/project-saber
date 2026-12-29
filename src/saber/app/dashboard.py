@@ -742,32 +742,40 @@ def ask_tab() -> None:
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
     chat_bar()
-    if turns:
-        st.caption(
-            "Follow-ups remember this conversation. It is saved after each answer; start "
-            "another with New chat above."
-        )
+    follow_ups = st.empty()  # filled as soon as a question is asked, so the page doesn't shift
 
     answers = 0
     for number, turn in enumerate(turns):
         show_turn(turn, number, answers)
         answers += "error" not in turn
 
+    new_turn = st.container()  # above the question box, where the answer will be
     question = None
+    starters = st.empty()
     if not turns:
-        st.caption("Try one of these, or ask your own below:")
-        starters = st.container(horizontal=True)
-        for number, text in enumerate(STARTERS):
-            if starters.button(text, key=f"ask_starter_{number}"):
-                question = text
+        with starters.container():
+            st.caption("Try one of these, or ask your own below:")
+            row = st.container(horizontal=True)
+            for number, text in enumerate(STARTERS):
+                if row.button(text, key=f"ask_starter_{number}"):
+                    question = text
     question = st.chat_input("Ask a question, such as: Who led the AL in home runs?") or question
+    if turns or question:
+        follow_ups.caption(
+            "Follow-ups remember this conversation. It is saved after each answer; start "
+            "another with New chat above."
+        )
     if not question:
         return
-    with st.chat_message("user"):  # show the question at once, before the answer comes
+    starters.empty()
+    with new_turn.chat_message("user"):  # show the question at once, before the answer comes
         st.markdown(question)
     asked_at = history_files.now()
     turn: dict[str, Any] = {"question": question, "asked_at": asked_at.isoformat()}
-    with st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."):
+    with (
+        new_turn,
+        st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."),
+    ):
         try:
             agent = make_agent()
             answer = agent.ask(question, history)
@@ -783,7 +791,7 @@ def ask_tab() -> None:
     turns.append(turn)
     if "error" not in turn:
         save_current_chat(turns, history, asked_at)
-    st.rerun()  # draw the new turn above the question box, with the earlier ones
+    st.rerun()  # draw the new turn with the earlier ones
 
 
 def save_current_chat(

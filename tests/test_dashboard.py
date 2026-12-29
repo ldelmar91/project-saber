@@ -1194,6 +1194,28 @@ def test_an_empty_chat_offers_starter_questions_and_says_what_it_cant_do(db_path
     assert not app.exception
 
 
+@pytest.mark.parametrize("asked", ["first", "starter", "follow-up"])
+def test_a_new_question_waits_above_the_question_box(db_path, fake_agent, monkeypatch, asked):
+    # Regression: the question and its spinner were drawn under the box, then jumped above it.
+    app = page("Ask")
+    if asked == "follow-up":
+        app.chat_input[0].set_value("Before?").run()
+    # Without the rerun that follows an answer, the page stays as it looks while waiting.
+    monkeypatch.setattr(st, "rerun", lambda *args, **kwargs: None)
+    if asked == "starter":
+        app.button(key="ask_starter_0").click().run()
+    else:
+        app.chat_input[0].set_value("Waiting?").run()
+    question = fake_agent[-1]
+    assert f"Answer to: {question}" not in replies(app)  # still waiting
+    drawn = list(app.main)
+    shown = next(n for n, e in enumerate(drawn) if e.type == "markdown" and e.value == question)
+    box = next(n for n, e in enumerate(drawn) if e.type == "chat_input")
+    assert shown < box
+    assert not [b for b in app.button if (b.key or "").startswith("ask_starter")]
+    assert not app.exception
+
+
 def test_an_api_failure_shows_an_error_and_keeps_the_chat(db_path, fake_agent):
     app = page("Ask")
     app.chat_input[0].set_value("fail").run()

@@ -451,8 +451,8 @@ TOOLS: list[Tool] = [
         "player_lines",
         "Stat lines for up to 25 players (player_ids from find_player) over a season or a date "
         "range. kind: batting or pitching (counts and rates), advanced (fWAR, for whole seasons "
-        "only; wOBA, wRC+, ISO, BABIP, BB%, K%, BB/K; for pitchers FIP, BABIP, BB% and K%) or "
-        "statcast (xwOBA, exit velocity, hard-hit rate). by_team "
+        "only; wOBA, wRC+, ISO, BABIP, BB%, K%, BB/K, WPA; for pitchers FIP, BABIP, BB%, K% and "
+        "WPA) or statcast (xwOBA, exit velocity, hard-hit rate). by_team "
         "splits a traded player's line by team.",
         schema(
             PERIOD_PROPERTIES

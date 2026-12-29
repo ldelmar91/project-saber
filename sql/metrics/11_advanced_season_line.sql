@@ -5,13 +5,15 @@
 -- which is FanGraphs' (fwar_source). fwar is batting plus pitching, so a two-way player's WAR is
 -- his total. FanGraphs combines a traded player's teams, so when $by_team the fwar columns are
 -- filled in only for players with one team.
--- Batting stats are null for players who never batted, pitching stats (fip and pitcher_*) for
+-- Batting rates are null for players who never batted, pitching stats (fip and pitcher_*) for
 -- players who never pitched. plate_appearances, innings_pitched and earned_run_average come from
 -- the season totals tables (counts_source names which), beside the stats they put in context.
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
 -- park and league, then averaged by plate appearances. A season's constants apply to every date
 -- in it. Shown to: wOBA, ISO and BABIP three places, wRC+ whole, FIP and BB/K two, and BB% and
--- K% as percentages to one.
+-- K% as percentages to one. WPA to two.
+-- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
+-- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
 with one_team_players as (
     select season, player_id, any_value(team_id) as team_id
     from (
@@ -154,8 +156,28 @@ pitching as (
     group by season, player_id, if($by_team, team_id, null)
 ),
 
+batting_wpa as (
+    select
+        w.season, w.credited_player_id as player_id, if($by_team, w.batting_team_id, null) as team_id,
+        sum(w.win_probability_added) as wpa
+    from analytics.fct_play_wpa as w
+    where w.season between $first_season and $last_season
+    group by w.season, w.credited_player_id, if($by_team, w.batting_team_id, null)
+),
+
+pitching_wpa as (
+    select
+        w.season, w.pitcher_id as player_id, if($by_team, w.fielding_team_id, null) as team_id,
+        -sum(w.win_probability_added) as pitcher_wpa
+    from analytics.fct_play_wpa as w
+    where w.season between $first_season and $last_season
+    group by w.season, w.pitcher_id, if($by_team, w.fielding_team_id, null)
+),
+
 players as (
     select season, player_id, team_id from fwar
+    union
+    select season, player_id, team_id from batting_wpa
     union
     select season, player_id, team_id from batting
     union
@@ -214,9 +236,11 @@ select
     round(b.isolated_power, 3) as isolated_power, round(b.babip, 3) as babip,
     round(b.walk_rate, 1) as walk_rate, round(b.strikeout_rate, 1) as strikeout_rate,
     round(b.walks_per_strikeout, 2) as walks_per_strikeout,
+    round(bw.wpa, 2) as wpa,
     round(p.fip, 2) as fip, round(p.pitcher_babip, 3) as pitcher_babip,
     round(p.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(p.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
+    round(pw.pitcher_wpa, 2) as pitcher_wpa,
     round(27 * c.earned_runs / nullif(c.outs_pitched, 0), 2) as earned_run_average,
     c.plate_appearances, c.outs_pitched,
     (nullif(c.outs_pitched, 0) // 3)::varchar || '.' || (c.outs_pitched % 3)::varchar
@@ -234,6 +258,12 @@ left join batting as b
 left join pitching as p
     on p.season = r.season and p.player_id = r.player_id
     and p.team_id is not distinct from r.team_id
+left join batting_wpa as bw
+    on bw.season = r.season and bw.player_id = r.player_id
+    and bw.team_id is not distinct from r.team_id
+left join pitching_wpa as pw
+    on pw.season = r.season and pw.player_id = r.player_id
+    and pw.team_id is not distinct from r.team_id
 left join counts as c
     on c.season = r.season and c.player_id = r.player_id
     and c.team_id is not distinct from r.team_id

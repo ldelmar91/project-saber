@@ -703,6 +703,65 @@ def test_wrc_plus_uses_each_teams_own_park_and_league(con):
     }
 
 
+def wpa(con, value, player="batta001", pitcher="pitcp001", teams=("AAA", "CCC"), day=MAY):
+    """One play's WPA from the batting team's side. teams: (batting, fielding)."""
+    row = {"season": day.year, "game_date": day, "credited_player_id": player}
+    row |= {"pitcher_id": pitcher, "batting_team_id": teams[0], "fielding_team_id": teams[1]}
+    insert(con, "fct_play_wpa", row | {"win_probability_added": value})
+
+
+def test_wpa_adds_up_plays_and_reverses_the_sign_for_pitchers(con):
+    add_leaders_season(con)
+    add_constants(con)
+    plays(con, singles=1)
+    wpa(con, 0.5)
+    wpa(con, -0.124)
+    wpa(con, 0.25, teams=("CCC", "BBB"), day=date(2025, 8, 1))
+    wpa(con, 0.03, "battb001")  # a pinch-runner: no plate appearance
+    end = date(2025, 8, 1)
+    for rows in (
+        metrics.advanced_season_lines(con, 2025, 2025),
+        metrics.advanced_lines_by_dates(con, MAY, end),
+    ):
+        values = {r["player_id"]: (r["wpa"], r["pitcher_wpa"]) for r in rows}
+        assert values == {
+            "batta001": (0.63, None),
+            "battb001": (0.03, None),
+            "pitcp001": (None, -0.66),
+        }
+    for rows in (
+        metrics.advanced_season_lines(con, 2025, 2025, by_team=True),
+        metrics.advanced_lines_by_dates(con, MAY, end, by_team=True),
+    ):
+        mine = {r["team_id"]: r["wpa"] for r in rows if r["player_id"] == "batta001"}
+        assert mine == {"AAA": 0.38, "CCC": 0.25}
+    [first_day] = [r for r in metrics.advanced_lines_by_dates(con, MAY, MAY) if r["woba"]]
+    assert first_day["wpa"] == 0.38
+
+
+def test_wpa_leaders_have_no_minimum_and_rank_highest_first(con):
+    add_leaders_season(con)
+    add_constants(con)
+    add_game(con, "G1", MAY, "AAA", "CCC", True)
+    for player in ("batta001", "battb001"):
+        game_batting(con, "G1", MAY, "AAA", player)
+    start = {"season": 2025, "game_id": "G1", "team_id": "CCC", "player_id": "pitcp001"}
+    insert(con, "fct_pitching_game", start | {"game_date": MAY, "earned_runs": 1})
+    plays(con, singles=1)
+    wpa(con, 0.1)
+    wpa(con, 0.3, "battb001")
+    build_season_tables(con)
+    for leaders in (
+        lambda stat, league: metrics.advanced_leaders(con, 2025, stat, league=league),
+        lambda stat, league: metrics.advanced_leaders_by_dates(con, MAY, MAY, stat, league=league),
+    ):
+        names = [(r["player_name"], r["value"]) for r in leaders("wpa", "MLB")]
+        assert names == [("Bo Batter", 0.3), ("Ann Batter", 0.1)]
+        assert leaders("wpa", "NL") == []
+        [pitcher] = leaders("pitcher_wpa", "NL")
+        assert (pitcher["player_name"], pitcher["value"]) == ("Pat Pitcher", -0.4)
+
+
 def test_rates_without_a_denominator_are_null(con):
     add_leaders_season(con)
     add_constants(con)

@@ -1,7 +1,8 @@
 """Saved Ask chats: one JSON file per conversation under data/chats/ (gitignored).
 
-Each file holds what the Ask tab shows (the questions, replies, steps, SQL and token use) and
-the API message history, so a reopened chat can take follow-ups. Saved chats also feed the M5
+Each file holds what the Ask tab shows (the questions, replies, steps, SQL, token use and any
+thumbs up or down, with its reason) and the API message history, so a reopened chat can take
+follow-ups. Saved chats also feed the M5
 golden set and let past answers be checked. Pure functions, so tests can check them without
 Streamlit; dashboard.py draws the sidebar.
 """
@@ -62,6 +63,16 @@ def to_json(value: Any) -> Any:
     return value
 
 
+def make_feedback(rating: str, reason: str, rated: datetime) -> dict[str, str]:
+    """A rating of one answer, "up" or "down", as it is saved. Only a "down" keeps a reason."""
+    if rating not in ("up", "down"):
+        raise ValueError(f"A rating is up or down, not {rating!r}")
+    feedback = {"rating": rating, "rated_at": rated.isoformat()}
+    if rating == "down" and reason.strip():
+        feedback["reason"] = reason.strip()
+    return feedback
+
+
 def turn_to_json(turn: dict[str, Any]) -> dict[str, Any]:
     """One answered turn, with its Step and Usage objects as dicts."""
     return {
@@ -71,6 +82,7 @@ def turn_to_json(turn: dict[str, Any]) -> dict[str, Any]:
         "usage": asdict(turn["usage"]),
         "asked_at": turn.get("asked_at"),
         "model": turn.get("model"),
+        "feedback": turn.get("feedback"),
     }
 
 

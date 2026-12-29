@@ -2,6 +2,8 @@
 
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
+
 from saber.agent.loop import Step, Usage
 from saber.app import history
 
@@ -49,6 +51,25 @@ def test_a_saved_chat_loads_back_with_steps_usage_and_plain_json_history(tmp_pat
     assert saved["turns"][0]["usage"] == turn("First?")["usage"]
     assert saved["history"][1]["content"] == [{"type": "text", "text": "Raleigh hit 60."}]
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_a_rating_is_saved_with_its_answer(tmp_path):
+    rated = turn("First?") | {"feedback": history.make_feedback("down", " Wrong team \n", at(2))}
+    history.save_chat(
+        "c1", [rated, turn("Second?")], [], created=at(1), updated=at(1), folder=tmp_path
+    )
+    first, second = history.load_chat("c1", folder=tmp_path)["turns"]
+    assert first["feedback"] == {
+        "rating": "down", "reason": "Wrong team", "rated_at": at(2).isoformat()
+    }  # fmt: skip
+    assert second["feedback"] is None
+
+
+def test_only_a_thumbs_down_keeps_a_reason_and_other_ratings_are_refused():
+    assert "reason" not in history.make_feedback("up", "left over", at(1))
+    assert "reason" not in history.make_feedback("down", "  ", at(1))
+    with pytest.raises(ValueError, match="up or down"):
+        history.make_feedback("sideways", "", at(1))
 
 
 def test_chats_are_listed_newest_first_and_unreadable_files_are_skipped(tmp_path):

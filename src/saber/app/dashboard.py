@@ -726,6 +726,9 @@ STARTERS = (
 )
 
 
+THUMBS = ("down", "up")  # in the order st.feedback numbers them
+
+
 def ask_tab() -> None:
     """Chat with the agent. Each reply lists the tools it used and the SQL behind it."""
     st.caption(
@@ -794,6 +797,7 @@ def save_current_chat(
     history_files.save_chat(
         state["ask_chat_id"], turns, history, created=state["ask_chat_created"], updated=updated
     )
+    state["ask_chat_updated"] = updated
 
 
 def start_new_chat() -> None:
@@ -814,6 +818,7 @@ def open_chat(chat_id: str) -> None:
     state["ask_history"] = saved["history"]
     state["ask_chat_id"] = chat_id
     state["ask_chat_created"] = saved["created"]
+    state["ask_chat_updated"] = saved["updated"]
     state["ask_confirm_delete"] = None
     forget_detail_toggles()
 
@@ -932,6 +937,50 @@ def show_turn(turn: dict[str, Any], number: int) -> None:
                     if arguments := chat.step_arguments(step):
                         st.code(arguments, language="json", wrap_lines=True)
                 st.caption(chat.usage_line(turn["usage"]))
+        rating_buttons(turn, number)
+
+
+def rating_buttons(turn: dict[str, Any], number: int) -> None:
+    """Thumbs up or down under a reply. A thumbs down is saved at once, then asks why."""
+    feedback = turn.get("feedback") or {}
+    # The chat's id is in the keys, so a rating never carries over to another chat.
+    key = f"{st.session_state.get('ask_chat_id')}_{number}"
+    st.feedback(
+        "thumbs",
+        key=f"ask_rating_{key}",
+        default=THUMBS.index(feedback["rating"]) if feedback else None,
+        on_change=rate_answer,
+        args=(number, key),
+    )
+    if feedback.get("rating") == "down":
+        with st.form(f"ask_reason_form_{key}", border=False):
+            st.text_area(
+                "What was wrong with this answer? (optional)",
+                value=feedback.get("reason", ""),
+                key=f"ask_reason_{key}",
+                max_chars=1000,
+                placeholder="Such as: a wrong number, or it answered a different question",
+            )
+            st.form_submit_button("Save reason", on_click=rate_answer, args=(number, key))
+    if feedback:
+        what = "Rating and reason" if feedback.get("reason") else "Rating"
+        st.caption(f"{what} saved with this chat.")
+
+
+def rate_answer(number: int, key: str) -> None:
+    """Save what the thumbs and the reason box hold. Clicking a chosen thumb again clears it."""
+    state = st.session_state
+    turn = state["ask_turns"][number]
+    thumb = state.get(f"ask_rating_{key}")
+    now = history_files.now()
+    turn["feedback"] = (
+        None
+        if thumb is None
+        else history_files.make_feedback(THUMBS[thumb], state.get(f"ask_reason_{key}") or "", now)
+    )
+    # Keep the chat's own time, so rating an old answer doesn't move the chat up the list.
+    updated = state.get("ask_chat_updated") or now
+    save_current_chat(state["ask_turns"], state["ask_history"], updated)
 
 
 def site_header() -> None:

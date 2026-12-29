@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | Next |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,26 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: M6, rating answers
+The roadmap is merged (#69).
+
+**Done**
+- Each Ask answer has thumbs up and down. A thumbs down is saved at once, then asks for an optional reason. Clicking the chosen thumb again clears the rating.
+- Ratings are saved with the answer in the chat's file (`data/chats/`, never committed), as `feedback`: the rating, the time and any reason. Rating an old answer doesn't move its chat up the list.
+- Checked in the browser with made-up chats: rating, giving a reason, clearing, reopening a chat, and leaving for Explore and back.
+
+**Not done or not checked**
+- There is no list of all ratings yet; they are read from the chat files.
+- No live question was asked.
+
+**Next**
+1. Owner: run `/ux-review thorough`, with the standings chart and navigation as starting preferences, then approve a list of enhancements to build.
+2. M6: build the approved list, including the line chart of the standings over the season.
+3. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: replan, the next phase
 Planning docs only. M5's wrap-up is merged (#68).

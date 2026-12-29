@@ -23,6 +23,7 @@ PR 2 is merged (#54). Batting WAR now includes fielding and framing. The app sti
 3. Fielding by FanGraphs' method, each position averaging zero. Our own framing at full strength.
 4. Then switch batters and totals to our WAR and hide FanGraphs' everywhere, in the next PR.
 5. Enhancement to pursue: a sturdier, repeating way to get Savant's data and FanGraphs' constants and park factors, for past seasons and from 2027 for a season in progress (design doc §12.19).
+6. The `context/schema.md` wording for fielding and batting WAR.
 
 **Done**
 - `saber fetch --source savant_fielding`: 195 daily files and one for the season's baserunning, about 6 MB. It refuses a day unless all eight positions have the same outs, and a baserunning file with only the qualified runners.
@@ -31,13 +32,12 @@ PR 2 is merged (#54). Batting WAR now includes fielding and framing. The app sti
 - Savant's days add up to its season, and every fielder's outs match Retrosheet by day and position.
 
 **Not done or not checked**
-- The `context/schema.md` changes are a draft for the owner's approval.
 - Catchers are the least accurate, because FanGraphs has its own framing model.
 - Batting WAR over a date range has nothing to be compared with.
 - Found, not fixed: `fct_plays.game_date` is the day a play happened, so in 2025's four suspended games (201 plays) it breaks our rule that a game counts on the day it started. Date ranges that split one of those games are slightly off in the calculated stats and WPA.
 
 **Next**
-1. Owner: approve the `context/schema.md` changes; review the PR.
+1. Owner: review the PR.
 2. Fix the date of suspended games' plays in `fct_plays`.
 3. Switch batters and total WAR (`war`) to ours in the metrics, dashboard and agent.
 4. M5.

@@ -10,6 +10,14 @@ from saber.db import transaction
 LAYERS = ("staging", "analytics")  # in build order: analytics reads staging
 
 
+# Tables whose models were removed. A database built before then still has them, and the agent can
+# read all of analytics, so each rebuild drops them.
+RETIRED = (
+    "analytics.fct_advanced_batting_season",
+    "analytics.fct_advanced_pitching_season",
+)
+
+
 def run_transforms(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     """Rebuild every staging and analytics table, and return the rows in each.
 
@@ -24,6 +32,8 @@ def run_transforms(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
                 con.execute(path.read_text(encoding="utf-8"))
                 table = f"{layer}.{path.stem.split('_', 1)[1]}"
                 counts[table] = con.execute(f"select count(*) from {table}").fetchone()[0]
+        for table in RETIRED:
+            con.execute(f"drop table if exists {table}")
     return counts
 
 

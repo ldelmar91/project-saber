@@ -188,16 +188,6 @@ def tool_leaders(con: duckdb.DuckDBPyConnection, args: dict[str, Any]) -> dict[s
         raise ToolError("limit must be between 1 and 50.")
     try:
         if category == "advanced":
-            if stat in metrics.FWAR_STATS and not period.is_season:
-                raise ToolError(
-                    "fWAR is imported for whole seasons only, so it can't be cut by date. "
-                    "Ask for the season, or use another stat: pitcher_war for pitchers, wrc_plus "
-                    "for batters."
-                )
-            if stat in metrics.FWAR_STATS and league != "MLB":
-                raise ToolError(
-                    "fWAR leaderboards are MLB-wide only. For pitchers, pitcher_war takes a league."
-                )
             rows = (
                 metrics.advanced_leaders(con, period.season, stat, league=league, limit=limit)
                 if period.is_season
@@ -435,9 +425,8 @@ TOOLS: list[Tool] = [
         "A leaderboard for one stat over a season or a date range, ties included. Rate stats "
         "list only qualified players (metrics.md). Stats by category: "
         + "; ".join(f"{category}: {', '.join(stats)}" for category, stats in LEADER_STATS.items())
-        + ". In advanced, fip and pitcher_* are for pitchers and the rest for batters; the fwar "
-        "stats are whole seasons and MLB-wide only, and pitcher_war is a pitcher's WAR for any "
-        "period or league. statcast takes a role.",
+        + ". In advanced, fip and pitcher_* are for pitchers and the rest for batters, except "
+        "war, a player's whole value: batter_war plus pitcher_war. statcast takes a role.",
         schema(
             PERIOD_PROPERTIES
             | {
@@ -454,10 +443,10 @@ TOOLS: list[Tool] = [
     Tool(
         "player_lines",
         "Stat lines for up to 25 players (player_ids from find_player) over a season or a date "
-        "range. kind: batting or pitching (counts and rates), advanced (fWAR, for whole seasons "
-        "only; wOBA, wRC+, ISO, BABIP, BB%, K%, BB/K, WPA; for pitchers pitcher_war (any "
-        "dates), FIP, BABIP, BB%, K% and WPA) or statcast (xwOBA, exit velocity, hard-hit rate). "
-        "by_team splits a traded player's line by team.",
+        "range. kind: batting or pitching (counts and rates), advanced (war in total; "
+        "for batters batter_war, wOBA, wRC+, ISO, BABIP, BB%, K%, BB/K and WPA; for pitchers "
+        "pitcher_war, FIP, BABIP, BB%, K% and WPA) or statcast (xwOBA, exit "
+        "velocity, hard-hit rate). by_team splits a traded player's line by team.",
         schema(
             PERIOD_PROPERTIES
             | {

@@ -1,7 +1,7 @@
 -- analytics.fct_pitcher_war_game: a pitcher's WAR (wins above replacement) for one game.
 -- Grain: one row per pitcher in fct_pitching_game. Key: (game_id, team_id, player_id).
 -- pitcher_war adds up over any games. It follows FanGraphs' method, so it is based on FIP and not
--- on runs allowed, but Saber calculates it: FanGraphs' own number is fwar, and only checks this.
+-- on runs allowed, but Saber calculates it: FanGraphs' own number only checks this.
 -- How it works:
 -- 1. FIP, with infield flies counted like strikeouts, on the scale of runs per nine innings.
 --    Add the runs his catchers saved by framing, then divide by the park's FIP factor.

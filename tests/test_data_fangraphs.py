@@ -99,15 +99,20 @@ def test_fip_matches_the_published_formula(con):
 
 
 def test_war_adds_up_to_the_league_total(con):
-    """FanGraphs shares out 1,000 WAR over a full season."""
-    query = """
-        select sum(fwar) from (
-            select fwar from analytics.fct_advanced_batting_season where season = $1
+    """FanGraphs shares out 1,000 WAR over a full season, and so does Saber."""
+    published = """
+        select sum(WAR) from (
+            select fwar as WAR from staging.fangraphs_batting where season = $1
             union all
-            select fwar from analytics.fct_advanced_pitching_season where season = $1
+            select fwar as WAR from staging.fangraphs_pitching where season = $1
         )
     """
-    assert con.execute(query, [SEASON]).fetchone()[0] == pytest.approx(1000, abs=1)
+    ours = """
+        select (select sum(batter_war) from analytics.fct_batter_war_game where season = $1)
+            + (select sum(pitcher_war) from analytics.fct_pitcher_war_game where season = $1)
+    """
+    for query in (published, ours):
+        assert con.execute(query, [SEASON]).fetchone()[0] == pytest.approx(1000, abs=1)
 
 
 def test_every_team_has_a_park_factor(con):
@@ -338,7 +343,7 @@ def test_dates_covering_the_season_equal_the_season_line(con, by_team):
 
 
 @pytest.mark.parametrize("league", metrics.LEAGUES)
-@pytest.mark.parametrize("stat", metrics.CALCULATED_LEADER_STATS)
+@pytest.mark.parametrize("stat", metrics.ADVANCED_LEADER_STATS)
 def test_leaders_agree_with_the_lines_and_with_the_full_date_range(con, stat, league):
     start, end = metrics.season_dates(con, SEASON)
     season = metrics.advanced_leaders(con, SEASON, stat, league=league)

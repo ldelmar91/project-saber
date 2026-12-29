@@ -180,14 +180,14 @@ def test_the_sql_of_every_run_sql_call_is_kept(fake_tools):
 def test_a_refused_tool_call_goes_back_as_an_error_and_the_loop_goes_on(fake_tools):
     client = FakeClient(
         response(tool_use("broken", {}), stop_reason="tool_use"),
-        response(text("FanGraphs stats can't be cut by date.")),
+        response(text("Career totals aren't loaded.")),
     )
     history = []
-    answer = agent(client).ask("fWAR in July?", history)
+    answer = agent(client).ask("Career WAR?", history)
     assert answer.steps[0].ok is False
     assert answer.steps[0].summary == "That can't be answered."
     assert history[2]["content"][0]["is_error"] is True
-    assert answer.text == "FanGraphs stats can't be cut by date."
+    assert answer.text == "Career totals aren't loaded."
 
 
 def test_parallel_tool_calls_go_back_together(fake_tools):

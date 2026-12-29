@@ -1611,16 +1611,60 @@ def test_pointing_at_a_line_tells_the_record_and_who_held_the_last_spot():
     }  # fmt: skip
 
 
-def test_each_league_has_its_wild_card_chart_beside_its_tables(db_path, charts):
+def league_tab(app, name):
+    return next(tab for tab in app.tabs if tab.label == name)
+
+
+def add_national_league(db_path):
+    """Two NL East teams that play ten games, as the AL East's do in play_ten_games."""
+    with connect(db_path) as con:
+        for team in ("CCC", "DDD"):
+            add_team(con, 2025, team, team, league="NL")
+        for day in range(1, 11):
+            add_game(con, f"CCC202506{day:02}0", date(2025, 6, day), "CCC", "DDD", home_won=True)
+
+
+def test_each_league_has_its_wild_card_chart_under_its_tables(db_path, charts):
     app = page()  # two games each, so no charts yet
     early = "The chart starts once every team has played 10 games."
-    assert [c.value for c in app.caption].count(early) == 2  # on Division and League
+    assert early in [c.value for c in league_tab(app, "American League").caption]
     play_ten_games(db_path)
     app = page()
     assert [key for key, _ in charts] == ["season_chart|AL East", "season_chart|AL wild-card"]
     shown = [caption.value for caption in app.caption]
     assert "Division leaders not shown: AAA." in shown and views.RACE_NOTE in shown
     assert any("|AL|Division leaders|" in frame.key for frame in app.dataframe)
+    tab = league_tab(app, "American League")
+    assert not tab.columns  # nothing beside anything: the chart has the full width
+    in_order = [c.value for c in tab.caption]
+    assert in_order.index("Chasing a wild card") < in_order.index(
+        "Division leaders not shown: AAA."
+    )
+    assert not app.exception
+
+
+@pytest.mark.parametrize("quick_period", [None, "June"])
+def test_each_league_tab_has_only_that_leagues_tables_and_chart(db_path, charts, quick_period):
+    play_ten_games(db_path)
+    add_national_league(db_path)
+    app = page()
+    if quick_period:  # a date range has the same two tabs, without charts
+        app.selectbox(key="quick_period").select(quick_period).run()
+    for name, code, other in (("American League", "AL", "NL"), ("National League", "NL", "AL")):
+        tab = league_tab(app, name)
+        keys = [frame.key for frame in tab.dataframe]
+        assert keys and all(key.startswith(f"standings|{code}|") for key in keys)
+        shown = " ".join(caption.value for caption in tab.caption)
+        leaders = {"AL": "AAA", "NL": "CCC"}
+        assert (f"not shown: {leaders[code]}." in shown) == (quick_period is None)
+        assert f"not shown: {leaders[other]}." not in shown
+    assert not app.exception
+
+
+def test_a_league_with_no_games_keeps_its_tab(db_path):
+    app = page()  # the small database has only AL teams
+    message = "No National League games in these dates."
+    assert [c.value for c in league_tab(app, "National League").caption] == [message]
     assert not app.exception
 
 

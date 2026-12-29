@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and the sixth and last (season charts for the wild-card races) is built on `m6-wild-card-season-chart` |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is built on `m6-league-tabs`, then Cleanup 1 to 4 |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,34 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: A tab for each league, with its chart under its tables
+PR 6 is merged (#78), but without the two changes the owner had noted for it: P1 and P2 in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored). This builds them.
+
+**Done**
+- Inside Standings, League, there are two tabs: American League and National League. Each has only that league's tables, chart and notes. Date ranges have the same two tabs, without charts.
+- The wild-card chart is under its league's tables, at the page's full width. The Division charts stay beside their tables.
+- Team names have more room, so "Arizona Diamondbacks" is no longer cut off there. On a phone, W and L still show without scrolling.
+- If a league has no games in the dates, its tab stays and says so.
+
+**Decisions made (owner)**
+1. The chart goes under the tables. This replaces PR 6's chart to the right of them.
+2. These two come before Cleanup 1.
+
+**Checked**
+- All tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In a visible window with the real 2025 data on the dark theme: both leagues at 1024 px, and the National League at 375 px. The National League chart fills the page's width, though its tab starts hidden. Going from Whole season to Season as of, to Date range and back stays on the National League.
+
+**Not done or not checked**
+- "Los Angeles Angels of Anaheim" is still cut off.
+- The light theme and a real phone.
+
+**Next**
+1. Cleanup 1 in the same notes: remove the "What do these columns mean?" button, shorten the tooltips and make Glossary a main tab. The plan and its questions are with the owner.
+2. Cleanup 2 to 4, then M6's private connector trial. Ask the owner before adding the MCP Python SDK.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review PR 6, season charts for the wild-card races
 PR 5 is merged (#77). This is the last of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.

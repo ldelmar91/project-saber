@@ -1,5 +1,6 @@
 """Saved Ask chats: files, titles, the JSON form of steps and API messages, and listing."""
 
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -65,11 +66,37 @@ def test_a_rating_is_saved_with_its_answer(tmp_path):
     assert second["feedback"] is None
 
 
-def test_only_a_thumbs_down_keeps_a_reason_and_other_ratings_are_refused():
-    assert "reason" not in history.make_feedback("up", "left over", at(1))
+def test_a_blank_reason_is_left_out_and_other_ratings_are_refused():
     assert "reason" not in history.make_feedback("down", "  ", at(1))
     with pytest.raises(ValueError, match="up or down"):
         history.make_feedback("sideways", "", at(1))
+
+
+def test_a_cleared_rating_keeps_its_reason_but_counts_as_unrated():
+    cleared = history.make_feedback(None, "Wrong team", at(1))
+    assert cleared == {"rating": None, "reason": "Wrong team"}
+    assert not history.is_rated(cleared) and not history.is_rated(None)
+    assert history.make_feedback(None, " ", at(1)) is None
+    assert history.is_rated(history.make_feedback("up", "", at(1)))
+
+
+@pytest.mark.parametrize(
+    "feedback", [None, {"rating": "down", "rated_at": "2026-12-29T09:00:00-08:00", "reason": "Old"}]
+)
+def test_chats_saved_before_cleared_ratings_kept_a_reason_still_open(tmp_path, feedback):
+    path = history.save_chat(
+        "c1", [turn("Q?")], [], created=at(1), updated=at(1), folder=tmp_path
+    )  # fmt: skip
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["turns"][0]["feedback"] = feedback
+    path.write_text(json.dumps(document), encoding="utf-8")
+    [loaded] = history.load_chat("c1", folder=tmp_path)["turns"]
+    assert loaded["feedback"] == feedback
+    del document["turns"][0]["feedback"]  # saved before there were ratings at all
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert not history.is_rated(
+        history.load_chat("c1", folder=tmp_path)["turns"][0].get("feedback")
+    )
 
 
 def test_chats_are_listed_newest_first_and_unreadable_files_are_skipped(tmp_path):

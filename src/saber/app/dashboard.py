@@ -750,8 +750,10 @@ def ask_tab() -> None:
             "another with New chat in the sidebar."
         )
 
+    answers = 0
     for number, turn in enumerate(turns):
-        show_turn(turn, number)
+        show_turn(turn, number, answers)
+        answers += "error" not in turn
 
     question = None
     if not turns:
@@ -798,6 +800,7 @@ def save_current_chat(
         state["ask_chat_id"], turns, history, created=state["ask_chat_created"], updated=updated
     )
     state["ask_chat_updated"] = updated
+    forget_state("ask_rating_outcome_")  # any rating that couldn't be saved before is saved now
 
 
 def start_new_chat() -> None:
@@ -807,7 +810,7 @@ def start_new_chat() -> None:
     state["ask_history"] = []
     state["ask_chat_id"] = None
     state["ask_confirm_delete"] = None
-    forget_detail_toggles()
+    forget_chat_display()
 
 
 def open_chat(chat_id: str) -> None:
@@ -820,7 +823,7 @@ def open_chat(chat_id: str) -> None:
     state["ask_chat_created"] = saved["created"]
     state["ask_chat_updated"] = saved["updated"]
     state["ask_confirm_delete"] = None
-    forget_detail_toggles()
+    forget_chat_display()
 
 
 def delete_chat(chat_id: str) -> None:
@@ -835,10 +838,15 @@ def ask_to_delete(chat_id: str | None) -> None:
     st.session_state["ask_confirm_delete"] = chat_id
 
 
-def forget_detail_toggles() -> None:
-    """Close every "Technical details" toggle, so another chat opens with them folded."""
-    for key in [key for key in st.session_state if str(key).startswith("ask_details_")]:
+def forget_state(*prefixes: str) -> None:
+    """Drop the session values whose keys start with any of these."""
+    for key in [key for key in st.session_state if str(key).startswith(prefixes)]:
         del st.session_state[key]
+
+
+def forget_chat_display() -> None:
+    """Fold "Technical details" and drop rating messages, so another chat opens without them."""
+    forget_state("ask_details_", "ask_rating_outcome_")
 
 
 def chat_sidebar() -> None:
@@ -912,7 +920,7 @@ def chat_entry(sidebar: Any, saved: dict[str, Any]) -> None:
     )
 
 
-def show_turn(turn: dict[str, Any], number: int) -> None:
+def show_turn(turn: dict[str, Any], number: int, answer_number: int) -> None:
     """One question and its reply, with the steps behind the reply folded away: plain steps
     and their SQL first, the tools' names, arguments and token use behind a toggle."""
     with st.chat_message("user"):
@@ -937,50 +945,88 @@ def show_turn(turn: dict[str, Any], number: int) -> None:
                     if arguments := chat.step_arguments(step):
                         st.code(arguments, language="json", wrap_lines=True)
                 st.caption(chat.usage_line(turn["usage"]))
-        rating_buttons(turn, number)
+        rating_buttons(turn, answer_number)
 
 
 def rating_buttons(turn: dict[str, Any], number: int) -> None:
-    """Thumbs up or down under a reply. A thumbs down is saved at once, then asks why."""
+    """Thumbs up or down under a reply. A thumbs down is saved at once, then asks why.
+
+    `number` counts the chat's answers from 0, leaving out failed questions, as its file does.
+    """
+    state = st.session_state
     feedback = turn.get("feedback") or {}
+    rating = feedback.get("rating")
     # The chat's id is in the keys, so a rating never carries over to another chat.
-    key = f"{st.session_state.get('ask_chat_id')}_{number}"
-    st.feedback(
+    chat_id = state.get("ask_chat_id")
+    key = f"{chat_id}_{number}"
+    row = st.container(horizontal=True, vertical_alignment="center", gap="small")
+    row.caption("Was this answer helpful?", width="content")
+    row.feedback(
         "thumbs",
         key=f"ask_rating_{key}",
-        default=THUMBS.index(feedback["rating"]) if feedback else None,
+        default=THUMBS.index(rating) if rating else None,
         on_change=rate_answer,
-        args=(number, key),
+        args=(chat_id, number),
     )
-    if feedback.get("rating") == "down":
-        with st.form(f"ask_reason_form_{key}", border=False):
-            st.text_area(
-                "What was wrong with this answer? (optional)",
-                value=feedback.get("reason", ""),
-                key=f"ask_reason_{key}",
-                max_chars=1000,
-                placeholder="Such as: a wrong number, or it answered a different question",
-            )
-            st.form_submit_button("Save reason", on_click=rate_answer, args=(number, key))
-    if feedback:
-        what = "Rating and reason" if feedback.get("reason") else "Rating"
-        st.caption(f"{what} saved with this chat.")
+    outcome = state.get(f"ask_rating_outcome_{key}")
+    if outcome == "failed":  # stays until a save works
+        st.error("Your rating couldn't be saved.")
+    elif rating:
+        st.caption(chat.rating_line(rating, feedback.get("reason")))
+    elif outcome == "removed":
+        st.caption("Rating removed.")  # once: an unrated answer shows only the thumbs
+        del state[f"ask_rating_outcome_{key}"]
+    if rating == "down":
+        # Not in a form: a form holds the text back until its button is pressed. This saves as
+        # soon as the box loses focus, which a click on the button, a tab or a chat also causes.
+        st.text_area(
+            "What was wrong with this answer? (optional)",
+            value=feedback.get("reason", ""),
+            key=f"ask_reason_{key}",
+            max_chars=1000,
+            placeholder="Such as: a wrong number, or it answered a different question",
+            on_change=rate_answer,
+            args=(chat_id, number),
+        )
+        st.button(
+            "Save reason",
+            key=f"ask_reason_save_{key}",
+            on_click=rate_answer,
+            args=(chat_id, number),
+        )
 
 
-def rate_answer(number: int, key: str) -> None:
-    """Save what the thumbs and the reason box hold. Clicking a chosen thumb again clears it."""
+def rate_answer(chat_id: str, number: int) -> None:
+    """Save what the thumbs and the reason box hold. Clicking a chosen thumb again clears it.
+
+    One click can both leave the reason box and open another chat, so the rating goes to the
+    chat it was given in, which may no longer be the open one.
+    """
     state = st.session_state
-    turn = state["ask_turns"][number]
-    thumb = state.get(f"ask_rating_{key}")
+    key = f"{chat_id}_{number}"
+    is_open = state.get("ask_chat_id") == chat_id
     now = history_files.now()
-    turn["feedback"] = (
-        None
-        if thumb is None
-        else history_files.make_feedback(THUMBS[thumb], state.get(f"ask_reason_{key}") or "", now)
-    )
-    # Keep the chat's own time, so rating an old answer doesn't move the chat up the list.
-    updated = state.get("ask_chat_updated") or now
-    save_current_chat(state["ask_turns"], state["ask_history"], updated)
+    try:
+        if is_open:
+            turns, history = state["ask_turns"], state["ask_history"]
+            created, updated = state["ask_chat_created"], state.get("ask_chat_updated") or now
+        else:
+            saved = history_files.load_chat(chat_id)
+            turns, history = saved["turns"], saved["history"]
+            created, updated = saved["created"], saved["updated"]
+        turn = [turn for turn in turns if "error" not in turn][number]
+        thumb = state.get(f"ask_rating_{key}")
+        reason = state.get(f"ask_reason_{key}")
+        if reason is None:  # the box isn't shown, so keep the reason given before
+            reason = (turn.get("feedback") or {}).get("reason", "")
+        rating = None if thumb is None else THUMBS[thumb]
+        turn["feedback"] = history_files.make_feedback(rating, reason, now)
+        # Keep the chat's own time, so rating an old answer doesn't move it up the list.
+        history_files.save_chat(chat_id, turns, history, created=created, updated=updated)
+    except OSError:
+        state[f"ask_rating_outcome_{key}"] = "failed"
+    else:
+        state[f"ask_rating_outcome_{key}"] = None if rating else "removed"
 
 
 def site_header() -> None:

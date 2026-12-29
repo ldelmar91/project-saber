@@ -1270,47 +1270,84 @@ def rate(app: AppTest, db_path, number: int, thumb: int | None) -> AppTest:
     return app.feedback(key=f"ask_rating_{chat_id}_{number}").set_value(thumb).run()
 
 
+def rating_lines(app: AppTest) -> list[str]:
+    """What the page says about ratings, leaving out the question beside the thumbs."""
+    return [c.value for c in app.caption if c.value.startswith(("Rated ", "Rating "))]
+
+
+def rated_down(db_path, reason: str) -> AppTest:
+    """A chat with one answer, rated not helpful for this reason, without pressing the button."""
+    app = page("Ask")
+    app.chat_input[0].set_value("First?").run()
+    rate(app, db_path, 0, 0)
+    app.text_area[0].set_value(reason).run()
+    return app
+
+
 def test_a_thumbs_down_is_saved_at_once_and_then_takes_a_reason(db_path, fake_agent):
     app = page("Ask")
     app.chat_input[0].set_value("fail").run()  # a failed question can't be rated or saved
     assert not app.feedback
     app.chat_input[0].set_value("First?").run()
     app.chat_input[0].set_value("Second?").run()
+    assert [c.value for c in app.caption].count("Was this answer helpful?") == 2
     before = saved_chats(db_path)
-    assert not app.text_area
-    rate(app, db_path, 2, 0)
+    assert not app.text_area and not rating_lines(app)
+    rate(app, db_path, 1, 0)
     first, second = saved_feedback(db_path)
     assert first is None and second["rating"] == "down" and "reason" not in second
-    app.text_area[0].set_value("Wrong team")
-    next(b for b in app.button if b.label == "Save reason").click().run()
+    assert rating_lines(app) == ["Rated not helpful. Saved with this chat."]
+    app.text_area[0].set_value("Wrong team").run()  # leaving the box is enough
     assert saved_feedback(db_path)[1]["reason"] == "Wrong team"
-    assert any(c.value == "Rating and reason saved with this chat." for c in app.caption)
+    assert rating_lines(app) == ["Rated not helpful, with your reason. Saved with this chat."]
     assert saved_chats(db_path) == before  # rating doesn't change the chat's place in the list
     app.chat_input[0].set_value("Third?").run()  # the next answer saves the chat again
     assert saved_feedback(db_path)[1]["reason"] == "Wrong team"
+    app.text_area[0].set_value("")
+    next(b for b in app.button if b.label == "Save reason").click().run()
+    assert "reason" not in saved_feedback(db_path)[1]  # an emptied box removes it
+    assert rating_lines(app) == ["Rated not helpful. Saved with this chat."]
     assert not app.exception
 
 
-def test_a_rating_can_change_or_be_cleared(db_path, fake_agent):
+def test_a_reason_survives_a_visit_to_explore(db_path, fake_agent):
+    # Regression: the box was in a form, so text was lost unless "Save reason" was pressed.
+    app = rated_down(db_path, "Wrong team")
+    app.session_state["main_tab"] = "Explore"
+    app.run()
+    assert not app.text_area
+    app.session_state["main_tab"] = "Ask"
+    app.run()
+    assert app.feedback[0].value == 0 and app.text_area[0].value == "Wrong team"
+    assert not app.exception
+
+
+def test_a_reason_survives_clearing_the_rating_and_choosing_it_again(db_path, fake_agent):
+    app = rated_down(db_path, "Wrong team")
+    rate(app, db_path, 0, None)
+    assert saved_feedback(db_path) == [{"rating": None, "reason": "Wrong team"}]
+    assert rating_lines(app) == ["Rating removed."] and not app.text_area
+    app.run()
+    assert rating_lines(app) == []  # said once; then it looks like any unrated answer
+    rate(app, db_path, 0, 1)  # a slip onto the other thumb doesn't lose it either
+    assert rating_lines(app) == ["Rated helpful. Saved with this chat."] and not app.text_area
+    rate(app, db_path, 0, 0)
+    assert app.text_area[0].value == "Wrong team"
+    assert saved_feedback(db_path)[0]["reason"] == "Wrong team"
+    assert not app.exception
+
+
+def test_a_rating_without_a_reason_clears_to_nothing(db_path, fake_agent):
     app = page("Ask")
     app.chat_input[0].set_value("First?").run()
-    rate(app, db_path, 0, 0)
-    app.text_area[0].set_value("Wrong team")
-    next(b for b in app.button if b.label == "Save reason").click().run()
     rate(app, db_path, 0, 1)
-    assert saved_feedback(db_path)[0]["rating"] == "up"
-    assert "reason" not in saved_feedback(db_path)[0] and not app.text_area
     rate(app, db_path, 0, None)
     assert saved_feedback(db_path) == [None]
     assert not app.exception
 
 
 def test_a_reopened_chat_shows_its_rating_and_a_new_chat_starts_unrated(db_path, fake_agent):
-    app = page("Ask")
-    app.chat_input[0].set_value("First?").run()
-    rate(app, db_path, 0, 0)
-    app.text_area[0].set_value("Wrong team")
-    next(b for b in app.button if b.label == "Save reason").click().run()
+    rated_down(db_path, "Wrong team")
     chat_id = saved_chats(db_path)[0]["id"]
 
     app = page("Ask")  # a reload: a new browser session
@@ -1319,6 +1356,53 @@ def test_a_reopened_chat_shows_its_rating_and_a_new_chat_starts_unrated(db_path,
     app.sidebar.button(key="ask_new_chat").click().run()
     app.chat_input[0].set_value("Other?").run()
     assert app.feedback[0].value is None and not app.text_area
+    assert not app.exception
+
+
+@pytest.mark.parametrize("leave_by", ["ask_new_chat", "ask_open_"])
+def test_a_reason_goes_to_its_own_chat_when_one_click_also_leaves_it(db_path, fake_agent, leave_by):
+    # Leaving the box and the click that left it can arrive together, in either order.
+    app = page("Ask")
+    app.chat_input[0].set_value("Other?").run()
+    other = saved_chats(db_path)[0]["id"]
+    app.sidebar.button(key="ask_new_chat").click().run()
+    app.chat_input[0].set_value("fail").run()  # not in the file, so it must not shift the count
+    app.chat_input[0].set_value("Rated?").run()
+    rated = saved_chats(db_path)[0]["id"]
+    rate(app, db_path, 0, 0)
+    app.text_area[0].set_value("Wrong team")
+    key = leave_by if leave_by == "ask_new_chat" else f"{leave_by}{other}"
+    app.sidebar.button(key=key).click().run()
+
+    from saber.app import history
+
+    folder = db_path.parent / "data" / "chats"
+    [saved] = history.load_chat(rated, folder)["turns"]
+    assert saved["feedback"]["rating"] == "down" and saved["feedback"]["reason"] == "Wrong team"
+    assert history.load_chat(other, folder)["turns"][0]["feedback"] is None
+    assert not app.exception
+
+
+def test_a_rating_that_cant_be_saved_says_so_and_keeps_the_reason(db_path, fake_agent, monkeypatch):
+    from saber.app import history
+
+    app = page("Ask")
+    app.chat_input[0].set_value("First?").run()
+    rate(app, db_path, 0, 0)
+
+    def refuse(*args, **kwargs):
+        raise PermissionError("file in use")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(history, "save_chat", refuse)
+        app.text_area[0].set_value("Wrong team").run()
+        assert [error.value for error in app.error] == ["Your rating couldn't be saved."]
+        assert app.text_area[0].value == "Wrong team" and not rating_lines(app)
+        app.run()
+        assert app.error  # still not saved, so it still says so
+    assert "reason" not in saved_feedback(db_path)[0]
+    next(b for b in app.button if b.label == "Save reason").click().run()
+    assert saved_feedback(db_path)[0]["reason"] == "Wrong team" and not app.error
     assert not app.exception
 
 

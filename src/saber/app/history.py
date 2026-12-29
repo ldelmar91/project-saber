@@ -1,9 +1,8 @@
 """Saved Ask chats: one JSON file per conversation under data/chats/ (gitignored).
 
 Each file holds what the Ask tab shows (the questions, replies, steps, SQL, token use and any
-thumbs up or down, with its reason) and the API message history, so a reopened chat can take
-follow-ups. Saved chats also feed the M5
-golden set and let past answers be checked. Pure functions, so tests can check them without
+rating, with its reason) and the API message history, so a reopened chat can take follow-ups.
+Saved chats also let past answers be checked. Pure functions, so tests can check them without
 Streamlit; dashboard.py draws the sidebar.
 """
 
@@ -63,14 +62,24 @@ def to_json(value: Any) -> Any:
     return value
 
 
-def make_feedback(rating: str, reason: str, rated: datetime) -> dict[str, str]:
-    """A rating of one answer, "up" or "down", as it is saved. Only a "down" keeps a reason."""
-    if rating not in ("up", "down"):
+def make_feedback(rating: str | None, reason: str, rated: datetime) -> dict[str, Any] | None:
+    """A rating of one answer, "up" or "down", as it is saved, with any reason typed for it.
+
+    A cleared rating is None. Its reason is kept, so choosing thumbs down again brings it back;
+    without a reason there is nothing to save. Use is_rated() to tell a rating from a cleared one.
+    """
+    if rating not in ("up", "down", None):
         raise ValueError(f"A rating is up or down, not {rating!r}")
+    reason = reason.strip()
+    if rating is None:
+        return {"rating": None, "reason": reason} if reason else None
     feedback = {"rating": rating, "rated_at": rated.isoformat()}
-    if rating == "down" and reason.strip():
-        feedback["reason"] = reason.strip()
-    return feedback
+    return feedback | {"reason": reason} if reason else feedback
+
+
+def is_rated(feedback: dict[str, Any] | None) -> bool:
+    """Whether saved feedback holds a rating. A cleared one may still hold its reason."""
+    return bool(feedback and feedback.get("rating"))
 
 
 def turn_to_json(turn: dict[str, Any]) -> dict[str, Any]:

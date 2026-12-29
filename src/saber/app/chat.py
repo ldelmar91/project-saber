@@ -37,6 +37,15 @@ def step_title(number: int, step: Step) -> str:
     return f"{number}. {label}: {outcome}"
 
 
+def rating_line(rating: str, reason: str | None) -> str:
+    """What the line under the thumbs says once an answer is rated "up" or "down"."""
+    if rating == "up":
+        return "Rated helpful. Saved with this chat."
+    if reason:
+        return "Rated not helpful, with your reason. Saved with this chat."
+    return "Rated not helpful. Saved with this chat."
+
+
 def step_arguments(step: Step) -> str:
     """The tool's arguments as compact JSON, leaving out the SQL, which is shown on its own."""
     shown = {key: value for key, value in step.arguments.items() if key != "query"}

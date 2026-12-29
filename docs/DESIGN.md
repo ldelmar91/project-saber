@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 9, Dec 28, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 10, Dec 28, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs, then extend it back to 2015. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -48,7 +48,7 @@ sql/
 reference/           small hand-made CSVs, such as ID matches that need a person; never stats
 context/             context library: schema docs, glossary, metrics, examples, agent instructions
 tests/               pytest; fixtures are tiny hand-made files, never real bulk data
-evals/               golden question set + runner (M5)
+evals/               golden questions, reference SQL and summary scores (M5); `saber eval` runs them
 data/                gitignored: raw cache and saber.duckdb
 docs/                this doc, the download checklist (M2) and later design notes
 ```
@@ -295,7 +295,7 @@ M2 builds basic standings (W, L, pct) and the player and team season lines, beca
 Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **Ask** tab in the dashboard.
 
 - **Loop:** our own small loop on the `anthropic` Python SDK (dependency approved), not the SDK's beta tool runner: ask Claude, run the tool it picked, send back the result, repeat until it answers. Owning the loop lets us record every SQL statement for display and stop after about 8 tool calls per question, which caps cost.
-- **Model:** `claude-sonnet-5-5` at a low effort setting, with the API's automatic refusal fallback turned on. Compared against `claude-haiku-5-5` on the golden set in M5; `SABER_AGENT_MODEL` switches it.
+- **Model:** `claude-sonnet-5-5` at a low effort setting, with the API's automatic refusal fallback turned on. Compared with `claude-sonnet-5-6` and `claude-haiku-5-5` on the golden set in M5; `SABER_AGENT_MODEL` switches it.
 - **Modules:** `agent/prompt.py` assembles the system prompt, `agent/tools.py` holds the tools, `agent/sql_guard.py` the Tier 2 guard, `agent/loop.py` the loop; `app/chat.py` formats each answer's steps and `app/dashboard.py` draws the Ask tab. The agent is built fresh for each question, so edits to `context/` apply at once. The SDK is imported only when a question is asked, because importing it takes seconds.
 - **Tier 1 tools** wrap the tested metric functions in `saber.metrics`, grouped so the model has few to choose from: `standings`, `leaders` (batting, pitching, advanced or Statcast; season or dates), `player_lines`, `team_lines`, `player_roles`, `seasons` (which are loaded, and their dates) and `find_player` (a name to Retrosheet IDs, every match listed, because hard rule 5 forbids joining on names). Preferred whenever a question maps to one.
 - **Tier 2 tool:** `run_sql(query)`. Its own read-only DuckDB connection with external access off and configuration locked (so it can't read files such as `.env`); DuckDB's parser must find exactly one `SELECT` whose tables are all in `analytics`; at most 200 rows; stopped after about 10 seconds.
@@ -320,14 +320,34 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   9. Our WAR is close to FanGraphs' for 2025. Pitchers with 20 or more innings: within 0.04 wins on average and 0.30 at most. Batters with 100 or more PA: within 0.06 and 0.65. Savant's fielders have the same outs as Retrosheet's, by day and position. The league totals are 430 for pitchers and 570 for batters.
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
-- **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, one career question the agent should decline while only 2025 is loaded, and the three trap questions below. Target: at least 80% correct overall, and at least 2 of the 3 traps, reported separately.
-- **Trap questions** (M5): the obvious query runs without error but misleads. Run each three times, because one run can be luck; it passes if at least two runs are right. No trap may match a worked example in `context/examples.md`.
+- **Golden set** (M5, approved Dec 28, 2026): 18 questions, listed below. Target: at least 15 correct (80%), and at least 2 of the 3 traps, reported separately. No golden question may match a worked example in `context/examples.md`, now or later, because that would test memory.
+  - **Files:** `evals/golden.toml` holds each question, its must-haves and the name of its reference SQL file in `evals/sql/`. Expected answers are calculated from the database when the eval runs, so none are committed.
+  - **Correct** means the facts match the reference SQL and the answer meets the question's must-haves, such as "states a minimum". The style rules in `agent.md` (source named, assumptions stated, sample size shown) get a separate score and never fail an answer.
+  - **Repeats:** every question runs three times and passes if at least two runs are right, because one run can be luck.
+  - **Scoring:** code checks names and numbers. An AI judge answers yes or no for each must-have and style rule, and sees the question, the answer and the reference result.
+  - **Trusting the judge:** the owner grades the first 18 answers (one per question) without seeing the judge's grades. The judge counts once it agrees on at least 16; until then, reword its instructions and compare again.
+  - **Running it:** `saber eval`, with the code in `src/saber/`. It calls the same agent as the Ask tab. Full results go in `data/evals/` (gitignored), saved after each answer so a run can stop and resume; only summary scores are committed.
+  - **Who pays:** the agent's answers use the Claude API. The judge, `claude-opus-5-6`, runs through Claude Code (`claude -p`) on the owner's Claude plan, with no tools and outside this repo's folder, so it doesn't read our instructions. `claude -p` bills the API whenever it finds an API key, so the runner removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its environment, and a test checks that. If the plan's limit is reached, the run pauses. A setting can move the judge to the API, but it never switches by itself. This suits private, local evals only: a public version would need the API.
+  - **Before building the runner:** make one test call to confirm that Opus 5.6 works this way on the owner's plan. Ask the owner before any run that spends API money.
 
-  | Question | Misleading answer | Good answer |
+  | Kind | Questions |
+  |---|---|
+  | Tested metrics | Who led the AL in home runs? · How did the NL West finish? · Who had the best ERA in August? · How did Juan Soto hit in June? · Which pitcher had the most WAR? · What did Rafael Devers do for each of his teams? |
+  | Agent writes SQL | Which team had the best record in doubleheaders? · What did batters hit against Paul Skenes with two strikes? · Which team hit the most grand slams? · Who had the most games with three or more hits? |
+  | Two sources | Of the top 10 home run hitters, who had the highest average exit velocity? |
+  | Follow-up | Who led the NL in steals? Then: And the AL? |
+  | Two players, one name | How many home runs did Max Muncy hit? |
+  | Should decline | How many career home runs does Aaron Judge have? · What was Shohei Ohtani's wRC+ at home? (Offer wOBA instead.) |
+  | Traps | The three below |
+
+  A question may be swapped, with the owner's approval, if its reference SQL shows it is ambiguous.
+- **Trap questions** (M5): the obvious query runs without error but misleads. Checked against 2025 on Dec 28, 2026: for the first two, the obvious and careful queries name different players; for the third, so do two fair readings of "struggles".
+
+  | Question | Misleading answer | To pass |
   |---|---|---|
   | Whose spin rate dropped most in the last 30 days of the season? | Ranks by the average of all pitches, which also falls when a pitcher throws fewer high-spin pitches | Compares each pitch type with itself, or says how much is pitch mix |
-  | Who hits the ball hardest against curveballs? | A leader with only a few balls in play | Sets and states a minimum, and shows the balls in play |
-  | Who struggles against high fastballs? | Never says what "high" and "struggles" mean | States both readings in a line, then answers |
+  | Who hits the ball hardest against curveballs? | A leader with only a few balls in play | States a minimum of at least 20 balls in play, and shows the count |
+  | Who struggles against high fastballs? | Never says what "high" and "struggles" mean | Defines both in a line, then answers |
 
   Run them first without a rule about comparing like with like. If one fails, propose a fix to `context/`, then rerun the traps and some plain questions, to check that simple answers haven't started to hedge.
 

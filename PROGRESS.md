@@ -10,9 +10,38 @@ _Updated at the end of every session. Newest session first._
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
-| M5 Golden-set eval and README | — |
+| M5 Golden-set eval and README | 🚧 In progress: golden set and scoring designed (design doc §10) |
 
 ## Session log
+
+### 2026-12-28: M5 design (golden set and scoring)
+The pitch questions PR is merged (#59). Planning docs only: nothing is built yet.
+
+**Decisions made (owner, this session)**
+1. The golden set and scoring in design doc §10: 18 questions, each run three times, with expected answers calculated from reference SQL at run time.
+2. Correct means right facts plus the question's must-haves. Style is scored separately.
+3. Saber's answers use the Claude API. The judge, Opus 5.6, runs through Claude Code on the owner's Claude plan, so judging doesn't spend Console money.
+4. Sonnet 5.6 joins the model comparison.
+
+Rejected from the earlier M5 sketch: a simulated user (the agent now states a reading instead of asking), a comparison with commit 5cb8388 (the stats and tools have changed too much), and a `/run-evals` skill until the runner has proved useful.
+
+**Found**
+- All three traps mislead on 2025 data. For spin, the pitcher with the largest drop overall barely changed within each pitch type.
+
+**Not done or not checked**
+- The agent hasn't been asked any golden question, and the reference SQL isn't written, so a question may turn out ambiguous.
+- No judging call has been made. The `claude` command wasn't found in the session's shell, and Opus 5.6 through it on the owner's plan is unconfirmed.
+- API cost is a rough estimate from one saved chat: $1 to $2 for a full Sonnet run.
+
+**Next**
+1. Owner: review the PR.
+2. Write `evals/golden.toml` and the reference SQL, for the owner's review.
+3. Owner: install Claude Code's command line and sign in; then one test judging call.
+4. Build `saber eval`, then run the traps first (design doc §12.20).
+
+**Open questions**
+- Does the agent need the like-for-like rule (design doc §12.20)?
+- The open questions in the entries below still stand.
 
 ### 2026-12-28: pitch questions
 The replan is merged (#58). The agent now has a whiff rate definition and the list of pitch outcomes.

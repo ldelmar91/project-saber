@@ -37,7 +37,7 @@ wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K now come from Retrosheet's plays, 
 - Tests: 861 pass (662 unit, 199 data), including design doc check 8. Leaders, Teams and a player card checked in the browser.
 
 **Not done or not checked**
-- No live question was asked in the Ask tab with the new tools and context (it spends API money).
+- Only one live question was asked in the Ask tab (owner's OK): "Who had the best wRC+ in July?". The answer matched the metric (Nick Kurtz, 276 in 101 PA) and named the source, minimum and season baseline. The home/road wRC+ refusal and wOBA by pitcher hand haven't been tried live.
 - The "excellent" benchmarks in the new glossary entries are rules of thumb, not computed.
 
 **Next**

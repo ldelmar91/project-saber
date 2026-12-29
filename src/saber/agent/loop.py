@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -115,24 +116,39 @@ class Agent:
         self.tools = tools.definitions()
         self.drop_stale_thinking = False
 
-    def ask(self, question: str, history: list[dict[str, Any]]) -> Answer:
+    def ask(
+        self,
+        question: str,
+        history: list[dict[str, Any]],
+        *,
+        before_request: Callable[[], None] | None = None,
+    ) -> Answer:
         """Answer one question, adding it and every turn it takes to `history`.
 
-        If the API fails part-way, `history` is put back as it was, so the chat can go on.
+        `before_request` is called before each request to the API. It can raise to stop the
+        question there, so no more requests are paid for. If it does, or the API fails
+        part-way, `history` is put back as it was, so the chat can go on.
         """
         start = len(history)
         history.append({"role": "user", "content": question})
         answer = Answer(text="")
         try:
-            self._run(history, answer)
+            self._run(history, answer, before_request)
         except BaseException:
             del history[start:]
             raise
         return answer
 
-    def _run(self, history: list[dict[str, Any]], answer: Answer) -> None:
+    def _run(
+        self,
+        history: list[dict[str, Any]],
+        answer: Answer,
+        before_request: Callable[[], None] | None,
+    ) -> None:
         calls = 0
         while True:
+            if before_request:
+                before_request()
             response = self._respond(history, tools_allowed=calls < self.max_tool_calls)
             answer.usage.add(response.usage)
             answer.stop_reason = response.stop_reason

@@ -176,6 +176,29 @@ def test_other_api_errors_are_not_hidden_and_the_retry_happens_once(fake_tools, 
     assert len(client.requests) == len(script) and history == []
 
 
+class Stopped(BaseException):
+    """Like Streamlit's own signal for Stop, which `except Exception` doesn't catch."""
+
+
+def test_a_stopped_question_sends_no_more_requests_and_leaves_the_history(fake_tools):
+    # Regression: after Stop the agent went on to its answer, and every request was paid for.
+    client = FakeClient(
+        response(tool_use("run_sql", {"query": "select 1"}), stop_reason="tool_use"),
+        response(text("never sent")),
+    )
+    before = [{"role": "user", "content": "before"}, {"role": "assistant", "content": "x"}]
+    history = list(before)
+
+    def stop_after_the_first_request():
+        if client.requests:
+            raise Stopped
+
+    with pytest.raises(Stopped):
+        agent(client).ask("hi", history, before_request=stop_after_the_first_request)
+    assert len(client.requests) == 1
+    assert history == before
+
+
 def test_the_model_can_be_set_in_the_environment(monkeypatch, fake_tools):
     monkeypatch.setenv("SABER_AGENT_MODEL", "claude-haiku-5-5")
     assert agent(FakeClient()).model == "claude-haiku-5-5"

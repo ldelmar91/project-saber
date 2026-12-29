@@ -1,13 +1,13 @@
 # Cloud storage and compute options
 
-_Research from Dec 15, 2026. **No service is chosen.** Decided Dec 15, 2026: the database stays local for the MVP, then these options are explored before any history is added. Recheck every price and limit first._
+_Research from Dec 15, 2026. **No service is chosen.** Changed Dec 29, 2026: history is loaded locally first, and storage is chosen in M12. Recheck every price and limit first._
 
 ## Goal and constraints
 - Don't keep many GB of baseball data on the owner's computer.
-- Spend **under $20 a month** in a month of heavy use, and about $0 in a quiet one.
+- Spend **$0 a month if possible, and never more than $5**, including the public chat. One-time fees are fine.
 - **No runaway costs.** Prefer services that stop over services that only send an alert.
 - **No paying forever to keep the project.** Cancelling any service must not lose data or code.
-- Storage and the app stay private: the Savant and FanGraphs data is for private use only.
+- Storage stays private, and so does the app until M13: the Savant and FanGraphs data is for private use only. The public site shows only data its sources allow.
 
 ## Current leaning
 1. **R2 + MotherDuck Lite for the project itself.** It's the cheapest fit and keeps DuckDB and most of the SQL.
@@ -54,6 +54,7 @@ The database range depends on how much free space the file holds after a rebuild
 - `config.py`, `db.py` and `cli.py` assume the database is a local file.
 - The planned agent guard (`enable_external_access=false`) may also block MotherDuck. Read-only access needs a new design there.
 - During the MVP, keep paths and connections in `config.py` and `db.py`, and avoid extra copies of the pitch data.
+- The public Claude connector (M13) needs a small running server that Anthropic's servers can reach over the internet. Prebuilt pages alone can't do that, so look for one free host that can run both it and the live chat.
 
 ## Questions to answer after the MVP
 1. Which option suits both the history and an eventual public version? Size alone doesn't force a move ([size report](SIZE_REPORT.md)). Savant and FanGraphs data can't simply be shown publicly (design doc §12.16).

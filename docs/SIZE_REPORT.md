@@ -2,6 +2,8 @@
 
 _Measured Dec 15, 2026, on the owner's laptop (8 GB of memory, 12 logical processors, 132 GB of free disk). MB means 1,000,000 bytes. **Decided the same day:** the database stays local for the MVP, and cloud hosting is explored before any history is added (design doc §12.7 and §12.15)._
 
+_Changed Dec 29, 2026: history is loaded locally first, without waiting for hosting._
+
 ## Summary
 A local database looks big enough for 2015–2025: about 6 GB of downloads and a 3–4 GB database file. Queries stay fast. The slow part is rebuilding every table after each load, which grows from about 3–7 seconds to 1.5–3.5 minutes.
 

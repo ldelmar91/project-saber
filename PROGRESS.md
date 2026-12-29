@@ -9,10 +9,35 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere. Next: a small PR for pitch-level questions |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: pitch questions
+The replan is merged (#58). The agent now has a whiff rate definition and the list of pitch outcomes.
+
+**Decisions made (owner, this session)**
+1. Whiff rate follows Savant's rule: foul tips and missed bunts are misses, and every bunt attempt is a swing. This replaces the proposal's version, which left bunts out.
+2. The wording in `context/` (`glossary.md`, `metrics.md` decision 17, `schema.md`, `examples.md` #14) and design doc §5.
+
+**Done**
+- Checked the rule against Savant's 2025 leaderboards: it matches all 52 qualified pitchers, 137 of 145 qualified batters (the rest within 0.2 points) and 1,223 of 1,230 pitcher and pitch-type rows.
+- The Ask tab offers "Whose slider gets the most swings and misses?" instead of Seattle's record after the All-Star break.
+- Data tests: whiff rate for four players equals Savant's, and `schema.md` lists every pitch outcome in the database.
+
+**Not done or not checked**
+- No live question was asked in the Ask tab.
+- The cause of the few differences from Savant wasn't traced. By pitch type, some rows are up to 2.4 points off for pitchers and 5.7 for batters.
+- Until M5, the agent has no rule about comparing like with like: a question about who lost spin or speed may get a misleading answer.
+
+**Next**
+1. Owner: review the PR.
+2. M5, with the trap questions (design doc §10).
+
+**Open questions**
+- Does the agent need the like-for-like rule (design doc §12.20)?
+- The open questions in the entries below still stand.
 
 ### 2026-12-28: replan, pitch questions and trap questions
 **Decisions made (owner)**

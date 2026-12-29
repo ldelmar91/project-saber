@@ -63,6 +63,22 @@ def test_schema_md_lists_every_column_of_every_analytics_table():
     assert not missing, f"add these to context/schema.md: {sorted(missing)}"
 
 
+@pytest.mark.data
+def test_schema_md_lists_every_pitch_outcome():
+    """The agent filters on these values, so one missing here is one it would have to guess."""
+    documented = set(re.findall(r"`(\w+)`", schema_sections()["fct_pitches"]))
+    con = duckdb.connect(str(get_settings().db_path), read_only=True)
+    try:
+        rows = con.execute(
+            "select distinct pitch_description from analytics.fct_pitches"
+            " where pitch_description is not null"
+        ).fetchall()
+    finally:
+        con.close()
+    missing = {value for (value,) in rows} - documented
+    assert rows and not missing, f"add these to context/schema.md: {sorted(missing)}"
+
+
 EXAMPLES_MD = REPO_DIR / "context" / "examples.md"
 
 

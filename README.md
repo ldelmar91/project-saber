@@ -89,7 +89,7 @@ You need [uv](https://docs.astral.sh/uv/) (it installs the right Python for you)
    uv run saber dashboard
    ```
 
-**To use the Ask tab,** add an `ANTHROPIC_API_KEY` to `.env`. It's billed to your Anthropic Console account, so set a spend limit there. A question costs about 2 cents. The first one after a break costs roughly 11 cents more, because the agent's instructions have to be cached again. Explore needs no key.
+**To use the Ask tab,** add an `ANTHROPIC_API_KEY` to `.env`. It's billed to your Anthropic Console account, so set a spend limit there. A question costs about 2 cents. The first question, or the first after about 5 minutes without one, costs roughly 11 cents more, because the agent's instructions have to be cached again. Explore needs no key.
 
 Other commands:
 

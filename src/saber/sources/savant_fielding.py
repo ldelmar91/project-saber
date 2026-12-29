@@ -26,6 +26,7 @@ FIELDING_COLUMNS = {
     "id", "position", "range_runs", "arm_runs", "throwing_runs", "blocking_runs", "outs_total",
 }  # fmt: skip
 BASERUNNING_COLUMNS = {"player_id", "start_year", "end_year", "runner_runs_XB"}
+MIN_RUNNERS = 400  # a season has over 600; Savant lists about 250 when it keeps to qualified ones
 BY_HAND = "Savant may be blocking scripts or may have changed its format"
 
 
@@ -82,7 +83,8 @@ def _requests(
     """Each file's cache path, address, query, and the check that counts its rows."""
     query: dict[str, str | int] = {
         "csv": "true", "game_type": "Regular", "season_start": season, "season_end": season,
-        "n": 0,
+        "type": "Run", "split": "no", "with_team_only": 1,
+        "n": 1,  # the fewest chances to list a runner: 0 gives only Savant's qualified runners
     }  # fmt: skip
     yield (
         baserunning_file(raw_dir, season),
@@ -126,8 +128,8 @@ def count_runners(body: bytes, season: int) -> int:
     """Return how many runners a season's CSV holds, or raise FetchError if it isn't that."""
     where = f"Savant baserunning {season}"
     rows = _rows(body, BASERUNNING_COLUMNS, where)
-    if not rows:
-        raise FetchError(f"{where}: no runners")
+    if len(rows) < MIN_RUNNERS:
+        raise FetchError(f"{where}: only {len(rows)} runners, so most of them are missing")
     if len({row["player_id"] for row in rows}) != len(rows):
         raise FetchError(f"{where}: repeated runners")
     if {(row["start_year"], row["end_year"]) for row in rows} != {(str(season), str(season))}:

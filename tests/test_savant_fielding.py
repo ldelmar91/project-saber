@@ -23,9 +23,10 @@ def fielding_csv(outs=27, skip=(), extra=""):
     return b"\xef\xbb\xbf" + ("\n".join(lines) + "\n" + extra).encode()
 
 
-def baserunning_csv(season=2025):
-    header = '"player_id","start_year","end_year","runner_runs_XB"'
-    return f"{header}\n12,{season},{season},1.5\n".encode()
+def baserunning_csv(season=2025, runners=600):
+    lines = ['"player_id","start_year","end_year","runner_runs_XB"']
+    lines += [f"{number},{season},{season},1.5" for number in range(runners)]
+    return "\n".join(lines).encode()
 
 
 def fake_savant_fielding(request):
@@ -90,6 +91,12 @@ def test_a_day_without_games_is_empty_and_another_seasons_running_is_refused():
         savant_fielding.count_runners(baserunning_csv(2024), 2025)
 
 
+def test_a_file_with_only_the_qualified_runners_is_refused():
+    """Regression: asking for a minimum of 0 gave 253 of 2025's 631 runners."""
+    with pytest.raises(FetchError, match="only 253 runners"):
+        savant_fielding.count_runners(baserunning_csv(runners=253), 2025)
+
+
 def test_other_seasons_are_refused(tmp_path):
     client = make_client()
     with pytest.raises(FetchError, match="2024"):
@@ -103,7 +110,7 @@ def test_load_takes_the_date_from_the_file_name_and_repeats_safely(tmp_path):
         create_raw_tables(con)
         for _ in range(2):
             counts = savant_fielding.load(con, tmp_path, 2025)
-            assert counts == {"savant_fielding": 194 * 8, "savant_baserunning": 1}
+            assert counts == {"savant_fielding": 194 * 8, "savant_baserunning": 600}
         query = """
             select season, id, range_runs, arm_runs, outs_total from raw.savant_fielding
             where game_date = '2025-05-01' and position = 6

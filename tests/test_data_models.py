@@ -29,6 +29,8 @@ KEYS = {
     "staging.game_matches": "game_id, game_pk",
     "staging.game_crosswalk": "game_id",
     "staging.savant_pitches": "game_pk, at_bat_number, pitch_number",
+    "staging.savant_fielding": "game_date, mlb_id, position",
+    "staging.savant_baserunning": "season, mlb_id",
     "staging.plate_appearance_crosswalk": "game_id, at_bat_number",
     "analytics.dim_players": "player_id",
     "analytics.dim_teams": "season, team_id",
@@ -60,6 +62,7 @@ KEYS = {
     "analytics.fct_framing_game": "game_id, catcher_id, pitcher_id",
     "analytics.fct_pitcher_war_game": "game_id, team_id, player_id",
     "analytics.fct_runner_advances": "game_id, play_number, runner_id",
+    "analytics.fct_fielding_runs_game": "game_id, team_id, player_id, position",
     "analytics.fct_batter_war_game": "game_id, team_id, player_id",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
@@ -90,6 +93,7 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.fct_framing_game": 21287,
     "analytics.fct_pitcher_war_game": 20868,
     "analytics.fct_runner_advances": 31562,
+    "analytics.fct_fielding_runs_game": 45645,
     "analytics.fct_batter_war_game": 71550,
 }
 

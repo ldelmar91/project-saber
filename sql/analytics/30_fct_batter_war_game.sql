@@ -1,21 +1,24 @@
 -- analytics.fct_batter_war_game: a position player's WAR (wins above replacement) for one game.
 -- Grain: one row per player in fct_batting_game. Key: (game_id, team_id, player_id).
--- FIELDING IS NOT INCLUDED YET, nor a catcher's framing, throwing and blocking. A good fielder's
--- batter_war is too low and a poor one's too high, by as much as 2.5 wins in 2025.
--- batter_war is the sum of the six *_runs columns divided by runs_per_win, and adds up over any
+-- batter_war is the sum of the eight *_runs columns divided by runs_per_win, and adds up over any
 -- games. It follows FanGraphs' method, but Saber calculates it: FanGraphs' own number is fwar.
 -- batting_runs     runs created above the league average, adjusted for park and league.
 -- steal_runs       steals and times caught, against the average for his times on first.
--- advance_runs     extra bases taken on hits and fly balls, from fct_runner_advances.
+-- advance_runs     extra bases taken on hits and fly balls: fct_runner_advances, plus an equal
+--                  amount per game that brings the season to Savant's total. Savant has no
+--                  dates for it, so a season is Savant's number and a date range is close to it.
 -- position_runs    credit for playing a hard position, by innings; a designated hitter's is by
 --                  plate appearances, at 4.2 to a game.
+-- fielding_runs    range and arm, or a catcher's throwing and blocking, from
+--                  fct_fielding_runs_game.
+-- framing_runs     strikes a catcher won by framing, from fct_framing_game.
 -- league_runs      the same per plate appearance for a whole league, so each league's players
 --                  average zero before replacement_runs.
 -- replacement_runs what an average player is worth over a replacement, by plate appearances. A
 --                  full season's players total 570 wins.
 -- A pitcher gets no position_runs for pitching: that is in pitcher WAR.
--- Has no rows for a season without FanGraphs' constants and park factors.
--- Source: Retrosheet, with FanGraphs' constants and park factors.
+-- Has no rows for a season without FanGraphs' constants and park factors or Savant's fielding.
+-- Source: Retrosheet and Savant, with FanGraphs' constants and park factors.
 create or replace table analytics.fct_batter_war_game as
 with batting as (
     select
@@ -37,38 +40,33 @@ with batting as (
     group by p.game_id, p.batting_team_id, p.batter_id
 ),
 
--- The fielders' outs on each play, with runs per 1,458 innings (162 games) at the position.
-positions as (
-    select game_id, fielding_team_id as team_id, catcher_id as player_id, 12.5 as season_runs,
-        outs_after - outs_before as outs
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, first_baseman_id, -12.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, second_baseman_id, 2.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, third_baseman_id, 2.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, shortstop_id, 7.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, left_fielder_id, -7.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, center_fielder_id, 2.5, outs_after - outs_before
-    from staging.retrosheet_plays
-    union all
-    select game_id, fielding_team_id, right_fielder_id, -7.5, outs_after - outs_before
-    from staging.retrosheet_plays
+-- position_runs credit runs per 1,458 innings (162 games) at the position.
+fielding as (
+    select
+        game_id, team_id, player_id,
+        sum(outs_played * case position
+            when 2 then 12.5
+            when 3 then -12.5
+            when 6 then 7.5
+            when 7 then -7.5
+            when 9 then -7.5
+            else 2.5  -- second, third and center
+        end) / (3 * 1458) as position_runs,
+        sum(fielding_runs) as fielding_runs
+    from analytics.fct_fielding_runs_game
+    group by game_id, team_id, player_id
 ),
 
-fielding as (
-    select game_id, team_id, player_id, sum(season_runs * outs) / (3 * 1458) as position_runs
-    from positions
-    group by game_id, team_id, player_id
+framing as (
+    select game_id, catcher_id as player_id, sum(framing_runs) as framing_runs
+    from analytics.fct_framing_game
+    group by game_id, catcher_id
+),
+
+savant_advances as (
+    select b.season, d.player_id, b.extra_base_runs
+    from staging.savant_baserunning as b
+    inner join analytics.dim_players as d on d.mlb_id = b.mlb_id
 ),
 
 advances as (
@@ -86,9 +84,13 @@ lines as (
         coalesce(b.times_on_first, 0) as times_on_first,
         coalesce(g.stolen_bases, 0) * c.stolen_base_runs
             + coalesce(g.caught_stealing, 0) * c.caught_stealing_runs as raw_steal_runs,
-        coalesce(a.advance_runs, 0) as advance_runs,
+        coalesce(a.advance_runs, 0) + (
+            coalesce(v.extra_base_runs, 0) - sum(coalesce(a.advance_runs, 0)) over player_games
+        ) / count(*) over player_games as advance_runs,
         coalesce(f.position_runs, 0)
             - 17.5 * coalesce(b.hitter_appearances, 0) / (162 * 4.2) as position_runs,
+        coalesce(f.fielding_runs, 0) as fielding_runs,
+        coalesce(m.framing_runs, 0) as framing_runs,
         k.park_factor, l.wrc_per_plate_appearance, c.league_woba, c.woba_scale,
         c.runs_per_plate_appearance, c.runs_per_win
     from analytics.fct_batting_game as g
@@ -103,6 +105,10 @@ lines as (
         on f.game_id = g.game_id and f.team_id = g.team_id and f.player_id = g.player_id
     left join advances as a
         on a.game_id = g.game_id and a.team_id = g.team_id and a.player_id = g.player_id
+    left join framing as m on m.game_id = g.game_id and m.player_id = g.player_id
+    left join savant_advances as v on v.season = g.season and v.player_id = g.player_id
+    where g.season in (select season from staging.savant_fielding)
+    window player_games as (partition by g.season, g.player_id)
 ),
 
 runs as (
@@ -131,8 +137,10 @@ runs as (
 totals as (
     select
         *,
-        -plate_appearances * sum(batting_runs + steal_runs + advance_runs + position_runs)
-            over (partition by season, league)
+        -plate_appearances * sum(
+            batting_runs + steal_runs + advance_runs + position_runs + fielding_runs
+            + framing_runs
+        ) over (partition by season, league)
             / nullif(sum(plate_appearances) over (partition by season, league), 0) as league_runs,
         -- 570 wins for the 2,430 games of a full season.
         plate_appearances * runs_per_win * 570
@@ -143,8 +151,10 @@ totals as (
 
 select
     season, game_id, game_date, team_id, player_id, plate_appearances,
-    batting_runs, steal_runs, advance_runs, position_runs, league_runs, replacement_runs,
+    batting_runs, steal_runs, advance_runs, position_runs, fielding_runs, framing_runs,
+    league_runs, replacement_runs,
     (
-        batting_runs + steal_runs + advance_runs + position_runs + league_runs + replacement_runs
+        batting_runs + steal_runs + advance_runs + position_runs + fielding_runs + framing_runs
+        + league_runs + replacement_runs
     ) / runs_per_win as batter_war
 from totals;

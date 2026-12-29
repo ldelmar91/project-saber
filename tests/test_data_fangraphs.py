@@ -241,25 +241,19 @@ def test_wpa_is_close_to_the_published_values(con, table, ours, counted, minimum
         ),
         (
             "batting", "fct_batter_war_game", "batter_war", "plate_appearances",
-            100, 0.10, 0.85, 570,
+            100, 0.06, 0.65, 570,
         ),
     ],
 )  # fmt: skip
 def test_war_is_close_to_the_published_values(
     con, table, model, ours, counted, minimum, average, worst, total
 ):
-    """Check 9. batter_war has no fielding yet, so FanGraphs' fielding runs are taken out."""
+    """Check 9. The league totals are 430 wins for pitchers and 570 for batters."""
     path = fangraphs.season_file(get_settings().raw_dir, SEASON, table)
     if not path.exists():
         pytest.skip(f"{path} is missing")
-    [(runs_per_win,)] = con.execute(
-        "select runs_per_win from analytics.season_constants where season = $1", [SEASON]
-    ).fetchall()
     with path.open(encoding="utf-8", newline="") as file:
-        published = {
-            row["playerid"]: float(row["WAR"]) - float(row.get("Fielding") or 0) / runs_per_win
-            for row in csv.DictReader(file)
-        }
+        published = {row["playerid"]: float(row["WAR"]) for row in csv.DictReader(file)}
     query = f"""
         select p.fangraphs_id, p.player_name, sum({ours}), sum({counted})
         from analytics.{model} as w

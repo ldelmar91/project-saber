@@ -149,3 +149,46 @@ def test_formulas_match_savants_leaderboards(con, name, xwoba, exit_velocity, ha
         where d.player_name = ? and p.season = ?
     """
     assert con.execute(query, [name, SEASON]).fetchone() == (xwoba, exit_velocity, hard_hit)
+
+
+def test_fielding_covers_every_out_retrosheet_has(con):
+    """Every fielder's outs match by day and position, so no day is missing or cut short."""
+    query = """
+        with savant as (
+            select d.player_id, f.game_date, f.position, f.outs_played
+            from staging.savant_fielding as f
+            left join analytics.dim_players as d on d.mlb_id = f.mlb_id
+            where f.season = $1 and f.outs_played > 0
+        ),
+        retrosheet as (
+            select player_id, game_date, position, sum(outs_played) as outs_played
+            from analytics.fct_fielding_runs_game
+            where season = $1
+            group by player_id, game_date, position
+            having sum(outs_played) > 0
+        )
+        select count(*), count(*) filter (where s.outs_played is distinct from r.outs_played)
+        from savant as s
+        full join retrosheet as r using (player_id, game_date, position)
+    """
+    rows, different = con.execute(query, [SEASON]).fetchone()
+    assert rows > 40_000 and different == 0
+
+
+def test_fielding_runs_average_zero_at_each_position(con):
+    query = """
+        select position from analytics.fct_fielding_runs_game where season = $1
+        group by position having abs(sum(fielding_runs)) > 0.01
+    """
+    assert con.execute(query, [SEASON]).fetchall() == []
+
+
+def test_no_fielding_runs_are_lost_between_savants_days_and_our_games(con):
+    query = """
+        select
+            (select sum(range_runs + arm_runs + throwing_runs + blocking_runs)
+             from staging.savant_fielding where season = $1)
+            - (select sum(range_runs + arm_runs + throwing_runs + blocking_runs)
+               from analytics.fct_fielding_runs_game where season = $1)
+    """
+    assert abs(con.execute(query, [SEASON]).fetchone()[0]) < 1e-6

@@ -204,9 +204,14 @@ def test_batter_war_adds_up_and_credits_hard_positions(con):
         steals = {"stolen_bases": int(position == 10), "caught_stealing": 0}
         line = {"team_id": "AAA", "player_id": player}
         insert(con, "analytics.fct_batting_game", GAME | line | steals)
-    caught = {"play_number": 9, "fielding_team_id": "AAA", "catcher_id": "catca001"}
-    insert(con, "staging.retrosheet_plays", blank | caught | {"outs_after": 27})
-    run_model(con, "29_fct_batter_war_game")
+    caught = GAME | {"team_id": "AAA", "player_id": "catca001", "position": 2, "outs_played": 27}
+    insert(con, "analytics.fct_fielding_runs_game", caught | {"fielding_runs": 0.4})
+    framed = {"game_id": GAME["game_id"], "catcher_id": "catca001", "framing_runs": 0.3}
+    insert(con, "analytics.fct_framing_game", SEASON | framed)
+    insert(con, "staging.savant_fielding", SEASON | {"mlb_id": 1, "position": 2})
+    insert(con, "analytics.dim_players", {"player_id": "hitta001", "mlb_id": 5})
+    insert(con, "staging.savant_baserunning", SEASON | {"mlb_id": 5, "extra_base_runs": 0.6})
+    run_model(con, "30_fct_batter_war_game")
     cursor = con.execute("select * from analytics.fct_batter_war_game order by player_id")
     names = [column[0] for column in cursor.description]
     catcher, hitter = (dict(zip(names, row, strict=True)) for row in cursor.fetchall())
@@ -214,6 +219,9 @@ def test_batter_war_adds_up_and_credits_hard_positions(con):
     assert catcher["batting_runs"] == pytest.approx((1 - 0.3) / 1.25)
     assert catcher["position_runs"] == pytest.approx(12.5 / 162)
     assert hitter["position_runs"] == pytest.approx(-17.5 / 162 / 4.2)
+    assert (catcher["fielding_runs"], catcher["framing_runs"]) == (0.4, 0.3)
+    assert (hitter["fielding_runs"], hitter["framing_runs"]) == (0, 0)
+    assert (catcher["advance_runs"], hitter["advance_runs"]) == (0, 0.6)
     # One steal in two times on first, so an average player had half a steal.
     assert (catcher["steal_runs"], hitter["steal_runs"]) == pytest.approx((-0.1, 0.1))
     parts = [name for name in names if name.endswith("_runs")]
@@ -222,3 +230,40 @@ def test_batter_war_adds_up_and_credits_hard_positions(con):
     for player in (catcher, hitter):
         assert player["batter_war"] == pytest.approx(sum(player[n] for n in parts) / 10)
     assert catcher["batter_war"] + hitter["batter_war"] == pytest.approx(570 / 2430)
+
+
+def test_batter_war_has_no_rows_without_fielding(con):
+    insert(con, "analytics.fct_batting_game", GAME | {"team_id": "AAA", "player_id": "a"})
+    run_model(con, "30_fct_batter_war_game")
+    assert con.execute("select * from analytics.fct_batter_war_game").fetchall() == []
+
+
+def test_fielding_runs_split_a_doubleheader_and_average_zero_at_each_position(con):
+    """One shortstop plays 27 and 9 outs in two games on a day, another plays 36 for the rivals."""
+    for number, name in ((1, "shora001"), (2, "shorb001")):
+        insert(con, "analytics.dim_players", {"player_id": name, "mlb_id": number})
+    for game, team, player, outs in (
+        ("G1", "AAA", "shora001", 27),
+        ("G2", "AAA", "shora001", 9),
+        ("G1", "BBB", "shorb001", 36),
+    ):
+        # Regression: a play from a suspended game's second day still belongs to its first.
+        play = GAME | {"game_id": game, "fielding_team_id": team, "shortstop_id": player}
+        play |= {"game_date": "2025-05-02"} if game == "G2" else {}
+        insert(con, "staging.retrosheet_plays", play | {"outs_before": 0, "outs_after": outs})
+    insert(con, "staging.retrosheet_games", GAME | {"game_id": "G1"}, GAME | {"game_id": "G2"})
+    day = SEASON | {"game_date": GAME["game_date"], "position": 6, "outs_played": 36}
+    day |= {"arm_runs": 0.4, "throwing_runs": 0, "blocking_runs": 0}
+    insert(con, "staging.savant_fielding", day | {"mlb_id": 1, "range_runs": 1.6})
+    insert(con, "staging.savant_fielding", day | {"mlb_id": 2, "range_runs": 0.6})
+    run_model(con, "29_fct_fielding_runs_game")
+    rows = con.execute(
+        "select game_id, player_id, range_runs, fielding_runs "
+        "from analytics.fct_fielding_runs_game order by player_id, game_id"
+    ).fetchall()
+    assert [row[:2] for row in rows] == [
+        ("G1", "shora001"), ("G2", "shora001"), ("G1", "shorb001")
+    ]  # fmt: skip
+    # Three runs in 72 outs is the average, so 1.5 comes off each player's day.
+    assert [row[2] for row in rows] == pytest.approx([1.2, 0.4, 0.6])
+    assert [row[3] for row in rows] == pytest.approx([0.375, 0.125, -0.5])

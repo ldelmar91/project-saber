@@ -54,8 +54,8 @@ Rejected: keeping the unordered list (no direction); live 2027 first (uncertain 
 5. Follow the README's setup steps from a fresh clone.
 
 **Open questions**
-- Fielding for 2015 to 2017, before Savant's date filters start: does WAR begin in 2018?
-- Can Savant and FanGraphs data, or stats built from them, be shown publicly?
+- Which fielding source covers 2015 to 2017, before Savant's date filters start? WAR history starts in 2015 (owner, Dec 29, 2026).
+- Can Savant and FanGraphs data, or stats built from them, be shown publicly? Deferred by the owner; settle it before M13.
 - The connector's data rights, answer quality, hosting and audience (design doc §12.22).
 - The open questions in the entries below still stand.
 

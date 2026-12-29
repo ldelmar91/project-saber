@@ -466,7 +466,7 @@ def standings_footer(rows: Rows, hide: tuple[str, ...], *notes: str) -> None:
 
 CATEGORY_CAPTIONS = (
     "Box-score counts",
-    "Overall value and rates, such as fWAR and wRC+",
+    "Overall value and rates, such as WAR and wRC+",
     "Ball tracking: how hard it was hit",
 )
 
@@ -662,9 +662,13 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         side = st.radio("Stats", sides, horizontal=True, key="player_side", persist_state="page")
     tiles = views.card_tiles(mine, side)
     if role == "two_way" and (summary := views.fwar_summary(mine)):
-        own = summary[views.SIDE_FWAR[side]]
-        if own is not None:
-            tiles.insert(1, (f"{side} fWAR", f"{own:.1f}", views.SOURCE_NAMES["fangraphs"]))
+        # Batting shows total fWAR first, so add its batting part; Pitching shows our WAR first.
+        label, key = {
+            "Batting": ("Batting fWAR", "batting_fwar"),
+            "Pitching": ("Total fWAR", "fwar"),
+        }[side]
+        if summary[key] is not None:
+            tiles.insert(1, (label, f"{summary[key]:.1f}", views.SOURCE_NAMES["fangraphs"]))
     for column, (name, value, _) in zip(st.columns(max(len(tiles), 4)), tiles, strict=False):
         column.metric(name, value, help=views.stat_help(name))
     if tiles:

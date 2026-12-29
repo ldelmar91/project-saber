@@ -194,7 +194,7 @@ def test_known_2025_fangraphs_values(con):
         line["player_name"]: line for line in metrics.advanced_season_lines(con, SEASON, SEASON)
     }
     ohtani = lines["Shohei Ohtani"]  # a two-way player: his WAR is batting plus pitching
-    assert (ohtani["batting_fwar"], ohtani["pitching_fwar"], ohtani["fwar"]) == (7.5, 1.9, 9.4)
+    assert (ohtani["batting_fwar"], ohtani["pitcher_war"], ohtani["fwar"]) == (7.5, 1.9, 9.4)
     assert (ohtani["woba"], ohtani["wrc_plus"]) == (0.418, 172)
     [judge] = metrics.advanced_leaders(con, SEASON, "fwar", limit=1)
     assert (judge["player_name"], judge["value"]) == ("Aaron Judge", 10.0)

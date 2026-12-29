@@ -201,7 +201,7 @@ def pitching_leaders_by_dates(
     return run_metric(con, "pitching_leaders_by_dates", params)
 
 
-FWAR_STATS = ("fwar", "batting_fwar", "pitching_fwar")  # FanGraphs: whole seasons, MLB-wide
+FWAR_STATS = ("fwar", "batting_fwar")  # FanGraphs: whole seasons, MLB-wide
 CALCULATED_LEADER_STATS = (  # pitching stats are fip and pitcher_*; the rest are batting
     "woba",
     "wrc_plus",
@@ -211,6 +211,7 @@ CALCULATED_LEADER_STATS = (  # pitching stats are fip and pitcher_*; the rest ar
     "strikeout_rate",
     "walks_per_strikeout",
     "wpa",
+    "pitcher_war",
     "fip",
     "pitcher_babip",
     "pitcher_walk_rate",
@@ -235,6 +236,7 @@ def advanced_season_lines(
 
     One row per season and player, batting and pitching together. With by_team, one per team too:
     then only players with one team have fWAR, because FanGraphs combines a traded player's teams.
+    A pitcher's own WAR is Saber's (pitcher_war); fwar is the FanGraphs total.
     """
     params = {"first_season": first_season, "last_season": last_season, "by_team": by_team}
     return run_metric(con, "advanced_season_line", params)
@@ -243,7 +245,7 @@ def advanced_season_lines(
 def advanced_lines_by_dates(
     con: duckdb.DuckDBPyConnection, start_date: date, end_date: date, *, by_team: bool = False
 ) -> Rows:
-    """The advanced stats Saber calculates between two dates, inclusive. No fWAR."""
+    """Saber's advanced stats between two dates, inclusive: pitcher_war, but no fWAR."""
     params = {"start_date": start_date, "end_date": end_date, "by_team": by_team}
     return run_metric(con, "advanced_line_by_dates", params)
 
@@ -253,7 +255,7 @@ def advanced_leaders(
 ) -> Rows:
     """The top players in a season for fWAR or one calculated advanced stat, ties included.
 
-    fWAR (total, batting or pitching) and WPA have no minimum; fWAR is MLB-wide only. The other
+    fWAR (total or batting), pitcher_war and WPA have no minimum; fWAR is MLB-wide only. The other
     stats need qualified batters or pitchers.
     """
     params = _leader_params(stat, ADVANCED_LEADER_STATS, league, limit) | {"season": season}
@@ -273,7 +275,7 @@ def advanced_leaders_by_dates(
 ) -> Rows:
     """The top players between two dates, inclusive, for one calculated stat.
 
-    All but WPA, a total, need qualified batters or pitchers.
+    All but pitcher_war and WPA, which are totals, need qualified batters or pitchers.
     """
     if stat in FWAR_STATS:
         raise ValueError("fWAR is imported for whole seasons only, not date ranges")

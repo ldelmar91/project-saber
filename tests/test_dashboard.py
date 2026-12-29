@@ -98,6 +98,12 @@ def test_each_leaderboard_calls_its_metric_with_the_choices(
 def test_only_fwar_is_mlb_wide_and_season_only():
     assert views.leagues("batting_fwar") == ("MLB",)
     assert views.leagues("wrc_plus") == ("MLB", "AL", "NL")
+    assert views.leagues("pitcher_war") == ("MLB", "AL", "NL")
+    pitching = [
+        views.leader_stats("Pitching", "Advanced", period)
+        for period in (Period(2025), Period(2025, START, END))
+    ]
+    assert pitching[0] == pitching[1] and pitching[0][0] == "pitcher_war"
     season = views.leader_stats("Batting", "Advanced", Period(2025))
     dates = views.leader_stats("Batting", "Advanced", Period(2025, START, END))
     assert season[:3] == ("fwar", "batting_fwar", "wrc_plus")
@@ -109,9 +115,9 @@ def test_only_fwar_is_mlb_wide_and_season_only():
 def test_stats_are_grouped_by_side_and_type_with_hr_and_era_first():
     assert views.LEADER_STATS["Batting", "Standard"][0] == "home_runs"
     assert views.LEADER_STATS["Pitching", "Standard"][0] == "earned_run_average"
-    # Total fWAR leads Batting, since "who leads in WAR" means total; Pitching leads with its own.
+    # Total fWAR leads Batting, since "who leads in WAR" means total; Pitching has Saber's own.
     assert views.LEADER_STATS["Batting", "Advanced"][:2] == ("fwar", "batting_fwar")
-    assert views.LEADER_STATS["Pitching", "Advanced"][:3] == ("pitching_fwar", "fwar", "fip")
+    assert views.LEADER_STATS["Pitching", "Advanced"][:2] == ("pitcher_war", "fip")
     every_stat = set(metrics.BATTING_LEADER_STATS) | set(metrics.PITCHING_LEADER_STATS)
     every_stat |= set(metrics.ADVANCED_LEADER_STATS)
     assert every_stat <= {s for stats in views.LEADER_STATS.values() for s in stats}
@@ -156,7 +162,6 @@ LINES = {
         | {
             "team_id": "AAA",
             "batting_fwar": 3.0,
-            "pitching_fwar": None,
             "fwar": 3.0,
             "walk_rate": 9.0,
         },
@@ -164,7 +169,7 @@ LINES = {
         ADAMS | {"team_id": "BBB", "walk_rate": 8.0},
     ],
     ("Pitching", "Advanced"): [
-        SMITH_2 | {"team_id": "BBB", "batting_fwar": None, "pitching_fwar": 2.0, "fwar": 2.0}
+        SMITH_2 | {"team_id": "BBB", "batting_fwar": None, "pitcher_war": 2.1, "fwar": 2.0}
     ],
     ("Batting", "Statcast"): [SMITH_1 | {"team_id": "AAA", "pitches": 2000}],
     ("Pitching", "Statcast"): [],
@@ -204,7 +209,7 @@ def test_a_players_lines_keep_only_the_sides_he_played():
     ]
     smith = views.lines_for(LINES, "smitj001")
     assert ("Pitching", "Standard") not in smith  # no outs and no games
-    assert views.fwar_summary(smith) == {"fwar": 3.0, "batting_fwar": 3.0, "pitching_fwar": None}
+    assert views.fwar_summary(smith) == {"fwar": 3.0, "batting_fwar": 3.0}
 
 
 def test_cards_show_the_main_side_first_and_both_only_for_two_way_players():
@@ -235,6 +240,7 @@ def test_a_team_table_says_why_only_some_fwar_is_blank():
     assert "blank for traded players" in views.fwar_note(alphas, "Batting")
     dates = [row | {"batting_fwar": None} for row in alphas]
     assert views.fwar_note(dates, "Batting") == ""  # the column isn't shown at all
+    assert views.fwar_note(alphas, "Pitching") == ""  # pitchers have Saber's WAR for every team
 
 
 def test_a_traded_players_advanced_card_has_a_row_per_team_and_a_total_with_fwar():
@@ -374,6 +380,14 @@ def test_card_tiles_show_the_headline_numbers_the_period_has_and_their_sources()
     assert views.tiles_caption(tiles) == (
         "Source: fWAR from FanGraphs; wRC+ from Retrosheet; OPS from Lahman."
     )
+    pitcher = [
+        {"pitcher_war": 6.6, "fwar": 6.5, "source": "retrosheet", "fwar_source": "fangraphs"}
+    ]
+    tiles = views.card_tiles({("Pitching", "Advanced"): pitcher}, "Pitching")
+    assert tiles == [("WAR", "6.6", "Retrosheet and Statcast")]
+    assert views.caption(pitcher, ("pitcher_war", "fip")) == (
+        "Source: Retrosheet; WAR also uses Statcast pitches."
+    )
     assert views.caption(mine["Batting", "Advanced"]) == "Source: Retrosheet; fWAR from FanGraphs."
     assert views.caption(mine["Batting", "Advanced"], ("woba",)) == "Source: Retrosheet."
 
@@ -461,10 +475,10 @@ def test_only_rate_stats_show_their_own_minimum(stat, role, shown):
 def test_advanced_captions_name_only_the_minimum_that_applies():
     row = {"source": "retrosheet", "fwar_source": "fangraphs", "counts_source": "lahman"}
     row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
-    assert views.caption([row | {"stat": "pitching_fwar"}]) == (
+    assert views.caption([row | {"stat": "fwar"}]) == (
         "Source: Retrosheet; fWAR from FanGraphs; PA and innings from Lahman."
     )
-    assert views.qualifier_line([row | {"stat": "pitching_fwar"}]) is None
+    assert views.qualifier_line([row | {"stat": "pitcher_war"}]) is None
     assert views.caption([row | {"stat": "fip"}], ("fip", "innings_pitched")) == (
         "Source: Retrosheet; innings from Lahman."
     )
@@ -729,6 +743,8 @@ def test_column_tooltips_and_headline_tooltips_come_from_the_glossary():
     assert views.column_help("player_name") is None
     assert views.stat_help("OPS") == views.column_help("on_base_plus_slugging")
     assert views.stat_help("Batting fWAR") == views.column_help("fwar")
+    assert views.stat_help("Total fWAR") == views.column_help("fwar")
+    assert views.stat_help("WAR") == views.column_help("pitcher_war") != views.column_help("fwar")
 
 
 def test_explanations_list_each_stat_once_in_table_order():

@@ -254,6 +254,13 @@ def test_calculated_leaders_take_a_league(db_path, calls):
     assert [kwargs for _, _, kwargs in calls] == [{"league": "NL", "limit": 10}] * 2
 
 
+def test_pitcher_war_leaders_take_dates_and_a_league(db_path, calls):
+    args = {"category": "advanced", "stat": "pitcher_war", "league": "AL"}
+    call_tool(db_path, "leaders", args | JULY)
+    assert calls[0][0] == "advanced_leaders_by_dates"
+    assert calls[0][2] == {"league": "AL", "limit": 10}
+
+
 def test_leaders_pass_league_limit_and_role(db_path, calls):
     args = {"category": "statcast", "stat": "xwoba", "role": "pitcher", "league": "AL", "limit": 3}
     result = call_tool(db_path, "leaders", args)

@@ -603,7 +603,7 @@ def test_a_two_way_players_fwar_is_batting_plus_pitching(con):
 
     lines = {line["player_name"]: line for line in metrics.advanced_season_lines(con, 2025, 2025)}
     ann = lines["Ann Batter"]
-    assert (ann["batting_fwar"], ann["pitching_fwar"], ann["fwar"]) == (4.0, 2.0, 6.0)
+    assert (ann["batting_fwar"], ann["fwar"]) == (4.0, 6.0)
     assert (ann["plate_appearances"], ann["outs_pitched"]) == (600, 150)
     assert (ann["fwar_source"], ann["counts_source"]) == ("fangraphs", "lahman")
     assert lines["Pat Pitcher"]["woba"] is None
@@ -1119,22 +1119,77 @@ def test_standings_refuse_an_unknown_group(con):
         metrics.standings(con, date(2025, 5, 1), date(2025, 5, 2), group_by="conference")
 
 
-def test_batting_and_pitching_fwar_leaders_rank_one_side_each(con):
+def pitcher_war(con, value, player="pitcp001", team="CCC", day=MAY):
+    """One game's pitcher WAR."""
+    row = {"season": day.year, "game_date": day, "team_id": team, "player_id": player}
+    insert(con, "fct_pitcher_war_game", row | {"pitcher_war": value})
+
+
+def test_pitcher_war_adds_up_games_for_a_season_dates_and_each_team(con):
+    add_leaders_season(con)
+    add_constants(con)
+    august = date(2025, 8, 1)
+    for team, day, value in (("CCC", MAY, 0.31), ("CCC", MAY, 0.31), ("AAA", august, -0.12)):
+        pitcher_war(con, value, team=team, day=day)
+        plays(con, teams=("BBB", team), day=day, outs=3)
+    advanced(con, "pitcp001", pitching=4.0)  # FanGraphs' number, which must not be used
+    for rows in (
+        metrics.advanced_season_lines(con, 2025, 2025),
+        metrics.advanced_lines_by_dates(con, MAY, august),
+    ):
+        line = one(rows, player_id="pitcp001")
+        assert line["pitcher_war"] == 0.5
+        assert "pitching_fwar" not in line
+    for rows in (
+        metrics.advanced_season_lines(con, 2025, 2025, by_team=True),
+        metrics.advanced_lines_by_dates(con, MAY, august, by_team=True),
+    ):
+        mine = {r["team_id"]: r["pitcher_war"] for r in rows if r["player_id"] == "pitcp001"}
+        assert mine == {"CCC": 0.6, "AAA": -0.1}
+    assert one(metrics.advanced_lines_by_dates(con, MAY, MAY), player_id="pitcp001")[
+        "pitcher_war"
+    ] == 0.6  # fmt: skip
+
+
+def test_pitcher_war_leaders_have_no_minimum_and_take_a_league(con):
+    add_leaders_season(con)
+    add_constants(con)
+    add_game(con, "G1", MAY, "AAA", "CCC", True)
+    for player, team, value in (("pitcp001", "CCC", 0.24), ("pitcq001", "AAA", -0.04)):
+        row = {"season": 2025, "game_id": "G1", "team_id": team, "player_id": player}
+        insert(con, "fct_pitching_game", row | {"game_date": MAY, "earned_runs": 1})
+        pitcher_war(con, value, player, team)
+        plays(con, pitcher=player, teams=("BBB", team), outs=1)
+    build_season_tables(con)
+    for leaders in (
+        lambda league: metrics.advanced_leaders(con, 2025, "pitcher_war", league=league),
+        lambda league: metrics.advanced_leaders_by_dates(
+            con, MAY, MAY, "pitcher_war", league=league
+        ),
+    ):
+        rows = leaders("MLB")
+        assert [(r["player_name"], r["value"]) for r in rows] == [
+            ("Pat Pitcher", 0.2),
+            ("Quinn Pitcher", 0.0),
+        ]
+        assert str(rows[1]["value"]) == "0.0"  # never "-0.0"
+        assert [r["player_name"] for r in leaders("AL")] == ["Quinn Pitcher"]
+        assert [r["player_name"] for r in leaders("NL")] == ["Pat Pitcher"]
+
+
+def test_batting_fwar_leaders_rank_batting_only(con):
     add_leaders_season(con)
     advanced(con, "batta001", batting=4.04, pitching=1.98)
     advanced(con, "battb001", batting=5.5)
     advanced(con, "pitcp001", pitching=2.5)
     build_season_tables(con)
     batting = metrics.advanced_leaders(con, 2025, "batting_fwar")
-    pitching = metrics.advanced_leaders(con, 2025, "pitching_fwar")
     assert [(r["player_name"], r["value"]) for r in batting] == [
         ("Bo Batter", 5.5),
         ("Ann Batter", 4.0),
     ]
-    assert [(r["player_name"], r["value"], r["fwar"]) for r in pitching] == [
-        ("Pat Pitcher", 2.5, 2.5),
-        ("Ann Batter", 2.0, 6.0),
-    ]
+    with pytest.raises(ValueError, match="unknown stat"):  # Saber's pitcher_war replaced it
+        metrics.advanced_leaders(con, 2025, "pitching_fwar")
 
 
 def test_statcast_lines_split_by_team(con):

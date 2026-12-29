@@ -3,6 +3,7 @@
 -- Params: $start_date, $end_date (inclusive); $by_team.
 -- Source: Retrosheet plays, with FanGraphs' constants and park factors; earned_run_average from
 -- the Retrosheet game tables. No fWAR, which is imported for whole seasons only.
+-- pitcher_war keeps the pitcher's season leverage and runs per win.
 -- Batting rates are null for players who didn't bat, pitching stats (fip and pitcher_*) for
 -- players who didn't pitch.
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
@@ -11,6 +12,9 @@
 -- K% as percentages to one. WPA to two.
 -- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
 -- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
+-- (Adding 0 to a rounded pitcher_war shows -0.0 as 0.0.)
+-- pitcher_war is a sum of fct_pitcher_war_game, a total to one place, which also uses Savant's
+-- pitches (for framing and popups).
 with batting_stints as (
     select
         p.season, p.batter_id as player_id, p.batting_team_id as team_id,
@@ -148,6 +152,15 @@ pitching_wpa as (
     group by w.pitcher_id, if($by_team, w.fielding_team_id, null)
 ),
 
+pitching_war as (
+    select
+        w.player_id, if($by_team, w.team_id, null) as team_id,
+        sum(w.pitcher_war) as pitcher_war
+    from analytics.fct_pitcher_war_game as w
+    where w.game_date between $start_date and $end_date
+    group by w.player_id, if($by_team, w.team_id, null)
+),
+
 running_stints as (
     select
         w.credited_player_id as player_id, w.season, w.batting_team_id as team_id,
@@ -195,6 +208,7 @@ select
     round(b.walk_rate, 1) as walk_rate, round(b.strikeout_rate, 1) as strikeout_rate,
     round(b.walks_per_strikeout, 2) as walks_per_strikeout,
     round(bw.wpa, 2) as wpa,
+    round(pr.pitcher_war, 1) + 0 as pitcher_war,
     round(p.fip, 2) as fip, round(p.pitcher_babip, 3) as pitcher_babip,
     round(p.pitcher_walk_rate, 1) as pitcher_walk_rate,
     round(p.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
@@ -213,6 +227,8 @@ left join batting_wpa as bw
     on bw.player_id = r.player_id and bw.team_id is not distinct from r.team_id
 left join pitching_wpa as pw
     on pw.player_id = r.player_id and pw.team_id is not distinct from r.team_id
+left join pitching_war as pr
+    on pr.player_id = r.player_id and pr.team_id is not distinct from r.team_id
 left join earned as e
     on e.player_id = r.player_id and e.team_id is not distinct from r.team_id
 left join analytics.dim_players as d on d.player_id = r.player_id

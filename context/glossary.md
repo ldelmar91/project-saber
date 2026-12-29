@@ -303,14 +303,24 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 ## Advanced
 
 ### fWAR
-- **Key:** `fwar`, `batting_fwar`, `pitching_fwar`
+- **Key:** `fwar`, `batting_fwar`
 - **Name:** Wins above replacement (FanGraphs)
-- **Means:** How many wins a player added over a freely available replacement player, counting hitting, running, fielding and pitching. Batting fWAR and pitching fWAR are its two parts and add up to the total.
+- **Means:** How many wins a player added over a freely available replacement player, counting hitting, running, fielding and pitching. This is FanGraphs' number: fWAR is a player's total, batting fWAR his batting, running and fielding. Pitchers have Saber's own WAR instead.
 - **Good:** 2 is a solid regular; 5 is an All-Star; 8 is an MVP season.
 - **Better:** higher
 - **Source:** FanGraphs, season only
 - **Also called:** WAR, wins above replacement
 - **Formula:** [WAR](metrics.md#war-fangraphs)
+
+### WAR
+- **Key:** `pitcher_war`
+- **Name:** Wins above replacement (pitching)
+- **Means:** How many wins a pitcher added over a freely available replacement pitcher. It credits what he controls most (strikeouts, walks, homers and infield popups), not the runs he allowed, and adjusts for his park, his catchers' framing and how tense his relief innings were. Pitching only: a two-way player's batting isn't in it.
+- **Good:** 2 is a solid starter; 4 is an All-Star; 6 is a Cy Young season. Over a month, 1 is excellent.
+- **Better:** higher
+- **Source:** Calculated from Retrosheet and Statcast, with FanGraphs' park factors
+- **Also called:** pitching WAR, pitcher WAR
+- **Formula:** [Pitching WAR](metrics.md#pitching-war)
 
 ### wOBA
 - **Key:** `woba`

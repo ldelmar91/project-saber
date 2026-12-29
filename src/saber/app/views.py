@@ -48,8 +48,7 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         "wpa",
     ),
     ("Pitching", "Advanced"): (
-        "pitching_fwar",
-        "fwar",
+        "pitcher_war",
         "fip",
         "pitcher_strikeout_rate",
         "pitcher_walk_rate",
@@ -60,13 +59,11 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
     ("Pitching", "Statcast"): metrics.SAVANT_LEADER_STATS,
 }
 
-# Each side's own fWAR column, and the columns that say an Advanced line has a value on that side:
-# fWAR, or for dates and traded players' teams, a rate everyone with a PA or batter faced has.
-# Pinch-runners with no PA have only wpa.
-SIDE_FWAR = {"Batting": "batting_fwar", "Pitching": "pitching_fwar"}
+# The columns that say an Advanced line has a value on that side: WAR, or where it's blank, a rate
+# everyone with a PA or batter faced has. Pinch-runners with no PA have only wpa.
 ADVANCED_SIDE_STATS = {
     "Batting": ("batting_fwar", "walk_rate", "wpa"),
-    "Pitching": ("pitching_fwar", "pitcher_walk_rate"),
+    "Pitching": ("pitcher_war", "pitcher_walk_rate"),
 }
 
 
@@ -437,8 +434,8 @@ def for_team(
 
 def fwar_note(rows: Rows, side: str) -> str:
     """Why some rows of a team's Advanced table have a blank fWAR, or "" when none or all do."""
-    blanks = {row.get(SIDE_FWAR[side]) is None for row in rows}
-    if blanks != {True, False}:
+    blanks = {row.get("batting_fwar") is None for row in rows}
+    if side != "Batting" or blanks != {True, False}:
         return ""
     return "fWAR is blank for traded players, because FanGraphs combines their teams."
 
@@ -542,7 +539,7 @@ CARD_TILES = {
         ("Statcast", "xwoba"),
     ),
     "Pitching": (
-        ("Advanced", "fwar"),
+        ("Advanced", "pitcher_war"),
         ("Standard", "earned_run_average"),
         ("Advanced", "fip"),
         ("Standard", "whip"),
@@ -565,7 +562,10 @@ def card_tiles(
         if number_format in (TWO_PLACES, ONE_PLACE):
             value = number_format % value
         source = row.get("fwar_source", row["source"]) if stat == "fwar" else row["source"]
-        tiles.append((header, str(value), SOURCE_NAMES.get(source, source)))
+        named = SOURCE_NAMES.get(source, source)
+        if stat == "pitcher_war":
+            named += " and Statcast"  # framing and popups
+        tiles.append((header, str(value), named))
     return tiles
 
 
@@ -579,12 +579,12 @@ def tiles_caption(tiles: list[tuple[str, str, str]]) -> str:
 
 
 def fwar_summary(player_lines_by_kind: dict[tuple[str, str], Rows]) -> dict[str, Any] | None:
-    """Total, batting and pitching fWAR from a player's FanGraphs line, if the period has one."""
+    """Total and batting fWAR from a player's FanGraphs line, if the period has one."""
     for side in SIDES:
         rows = player_lines_by_kind.get((side, "Advanced"))
         if rows:
             row = rows[0]
-            return {key: row.get(key) for key in ("fwar", "batting_fwar", "pitching_fwar")}
+            return {key: row.get(key) for key in ("fwar", "batting_fwar")}
     return None
 
 
@@ -630,7 +630,7 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "saves": ("SV", None),
     "fwar": ("fWAR", ONE_PLACE),
     "batting_fwar": ("Batting fWAR", ONE_PLACE),
-    "pitching_fwar": ("Pitching fWAR", ONE_PLACE),
+    "pitcher_war": ("WAR", ONE_PLACE),
     "woba": ("wOBA", THREE_PLACES),
     "wrc_plus": ("wRC+", None),
     "isolated_power": ("ISO", THREE_PLACES),
@@ -668,8 +668,8 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
 }
 # A stat picker's longer name, where the header is ambiguous out of its table.
 PICKER_LABELS = {"fwar": "fWAR (total)", "pitcher_strikeouts": "SO (strikeouts)"}
-# One side's own fWAR is just "fWAR" inside that side's table.
-SIDE_HEADERS = {"batting_fwar": "fWAR", "pitching_fwar": "fWAR"}
+# Batting fWAR is just "fWAR" inside the batting table.
+SIDE_HEADERS = {"batting_fwar": "fWAR"}
 # A team's runs allowed are "RA" in the standings, beside RS.
 STANDINGS_HEADERS = {"runs_allowed": "RA"}
 
@@ -681,7 +681,7 @@ ADVANCED_BATTING = (
 )  # fmt: skip
 ADVANCED_PITCHING = (
     "innings_pitched",
-    "pitching_fwar", "fip", "earned_run_average", "pitcher_strikeout_rate", "pitcher_walk_rate",
+    "pitcher_war", "fip", "earned_run_average", "pitcher_strikeout_rate", "pitcher_walk_rate",
     "pitcher_babip", "pitcher_wpa",
 )  # fmt: skip
 STATCAST = (
@@ -1062,6 +1062,8 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
     # An Advanced row mixes FanGraphs' fWAR with stats calculated from Retrosheet.
     if (named := _names(rows, "fwar_source")) and (not shown or set(metrics.FWAR_STATS) & {*shown}):
         text += f"; fWAR from {', '.join(named)}"
+    if "pitcher_war" in shown and _names(rows, "source"):
+        text += "; WAR also uses Statcast pitches"
     unit = qualifier(rows)
     if counts := _names(rows, "counts_source"):
         named = [
@@ -1077,7 +1079,7 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
 def qualifier_line(rows: Rows, team_minimums: Rows = ()) -> str | None:
     """Who a rate-stat leaderboard lists, as a number: "Qualified: 502 PA or more."
 
-    Counting stats (HR, fWAR, WPA) have no minimum. Over a date range the minimum depends on the
+    Counting stats (HR, WAR, WPA) have no minimum. Over a date range the minimum depends on the
     team's games, so it is the rule plus the range across teams, from `team_minimums`
     (metrics.team_qualifiers for the same dates).
     """

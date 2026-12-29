@@ -137,13 +137,13 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 ### season_constants
 - **Grain:** one row per season. **Key:** `season`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `league_woba`, `woba_scale`, `runs_per_plate_appearance`, `fip_constant`, `walk_weight` (unintentional walks only), `hit_by_pitch_weight`, `single_weight`, `double_weight`, `triple_weight`, `home_run_weight`.
+- **Columns:** `season`, `league_woba`, `woba_scale`, `runs_per_plate_appearance`, `fip_constant`, `walk_weight` (unintentional walks only), `hit_by_pitch_weight`, `single_weight`, `double_weight`, `triple_weight`, `home_run_weight`, `runs_per_win`, `stolen_base_runs`, `caught_stealing_runs` (negative).
 - **Notes:** a season's constants apply to every date range and split in it; never recalculate them for a split.
 
 ### park_factors
 - **Grain:** one row per season and team. **Key:** `(season, team_id)`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `team_id`, `park_factor` (a ratio: 1 is neutral, 1.12 raises runs by 12%).
+- **Columns:** `season`, `team_id`, `park_factor` (a ratio: 1 is neutral, 1.12 raises runs by 12%), `fip_park_factor` (the same for FIP; used only in pitcher WAR).
 - **Notes:** a five-year factor, already halved because a team plays half its games at home. It suits all of a player's games, never his home games alone or his road games alone.
 
 ### league_baselines
@@ -163,6 +163,39 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Source:** Retrosheet plays, with FanGraphs' park factors.
 - **Columns:** `season`, `game_id`, `play_number`, `game_date`, `batting_team_id`, `fielding_team_id`, `credited_player_id`, `pitcher_id`, `home_win_expectancy_before`, `home_win_expectancy_after`, `win_probability_added` (from the batting team's side).
 - **Notes:** for batters and runners, sum `win_probability_added` by `credited_player_id`, never by `fct_plays.batter_id`, which would give a batter his teammates' steals. For pitchers, sum by `pitcher_id` and reverse the sign.
+
+## Saber's own WAR (not offered yet)
+**Don't answer from these tables yet.** `batter_war` has no fielding, so it can be wrong by more than two wins. Until it does, answer WAR questions with `fwar`.
+
+### fct_pitcher_war_game
+- **Grain:** one row per pitcher per game. **Key:** `(game_id, team_id, player_id)`.
+- **Source:** Retrosheet and Savant, with FanGraphs' park factors.
+- **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `is_start`, `outs_pitched`, `infield_flies`, `framing_runs` (runs his catchers saved him), `leverage_index` (when he entered; null for a start), `pitcher_war`.
+- **Notes:** sum `pitcher_war` over any games. Based on FIP, not runs allowed. A date range keeps the season's leverage and runs per win.
+
+### fct_batter_war_game
+- **Grain:** one row per player per game, as in `fct_batting_game`. **Key:** `(game_id, team_id, player_id)`.
+- **Source:** Retrosheet, with FanGraphs' constants and park factors.
+- **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `plate_appearances`, `batting_runs`, `steal_runs`, `advance_runs` (extra bases taken), `position_runs`, `league_runs`, `replacement_runs`, `batter_war` (the six added up and divided by `runs_per_win`).
+- **Notes:** sum over any games. **No fielding yet**, nor a catcher's framing, throwing and blocking.
+
+### fct_framing_game
+- **Grain:** one row per game, catcher and pitcher. **Key:** `(game_id, catcher_id, pitcher_id)`.
+- **Source:** Savant pitches, with the catcher from Retrosheet.
+- **Columns:** `season`, `game_id`, `catcher_id`, `pitcher_id`, `called_pitches`, `extra_strikes` (above the number expected), `framing_runs`.
+- **Notes:** our own estimate. `framing_runs` uses the catcher's season average, so one game's value doesn't describe that game.
+
+### fct_runner_advances
+- **Grain:** one row per play and runner. **Key:** `(game_id, play_number, runner_id)`.
+- **Source:** Retrosheet plays, with hit distance from Savant.
+- **Columns:** `season`, `game_id`, `play_number`, `game_date`, `team_id`, `runner_id`, `play_type` (`single`, `double` or `fly_out`), `start_base` (1 to 3), `result` (`first`, `second`, `third`, `scored` or `out`), `advance_runs`.
+- **Notes:** no steals, and no runner whose result Retrosheet doesn't show.
+
+### leverage_index
+- **Grain:** one row per season, inning, half, score, outs and bases. **Key:** `(season, inning, is_bottom, home_score_difference, outs, bases)`.
+- **Source:** Retrosheet plays, with `win_expectancy`.
+- **Columns:** `season`, `inning`, `is_bottom`, `home_score_difference`, `outs`, `bases`, `leverage_index` (1 is average, 2 matters twice as much).
+- **Notes:** look situations up as in `win_expectancy`. A game the home team has already won has no row.
 
 ## Lahman season detail
 Lahman's own season tables. For season totals prefer the `*_season_totals` tables above; use these for the stats only they have.

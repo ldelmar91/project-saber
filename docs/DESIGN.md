@@ -59,9 +59,16 @@ Each stat has one named source in each answer. Where sources overlap, the others
 
 **Source priority (approved Dec 27, 2026).** Lahman comes out once a year, months after the season, so it can be missing a season that Retrosheet already covers. Standings always come from Retrosheet, for full seasons too, because last 10, streak and "as of" dates need its games anyway (check 1 shows the records agree). Player and team season totals prefer Lahman and fall back to sums of the Retrosheet game tables for a season Lahman does not fully cover. One flag decides it for each season: `analytics.season_sources` sets `lahman_complete` when Lahman has every team in Retrosheet's season with at least as many games, and three totals tables (`fct_batting_season_totals`, `fct_pitching_season_totals`, `fct_team_season_totals`) hold each season's rows from the source it names. Season metrics and the agent read those tables, so nothing else chooses a source. The choice is made per season, never per player or per stat, so one answer never mixes sources, and the answer names the source it used. Fielding and the team and player dimensions have no fallback yet; loading a season without Lahman needs them built from Retrosheet and the Chadwick Register first. Neither source is live during a season.
 
-**Calculated advanced stats (approved Dec 28, 2026).** Saber calculates wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for full seasons too, so a date range covering the season gives the season's number. The formulas are FanGraphs' published ones. wOBA, wRC+ and FIP also need its yearly constants, and wRC+ its five-year park factors; the season's constants apply to every date range in it. wRC+ is worked out for each team a player batted for, with that team's park and league, then averaged by plate appearances; on 2025 that came within 0.2 of FanGraphs for every batter with 100 PA, against 1.1 when his whole wOBA was used with each park. FanGraphs' published values for these stats stay in staging, where only tests read them. WAR is still FanGraphs' published season value.
+**Calculated advanced stats (approved Dec 28, 2026).** Saber calculates wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for full seasons too, so a date range covering the season gives the season's number. The formulas are FanGraphs' published ones. wOBA, wRC+ and FIP also need its yearly constants, and wRC+ its five-year park factors; the season's constants apply to every date range in it. wRC+ is worked out for each team a player batted for, with that team's park and league, then averaged by plate appearances; on 2025 that came within 0.2 of FanGraphs for every batter with 100 PA, against 1.1 when his whole wOBA was used with each park. FanGraphs' published values for these stats stay in staging, where only tests read them.
 
 **WPA** (win probability added) is how much a player's plays changed his team's chance of winning. A win-expectancy table gives that chance for each inning, score, outs and bases, assuming two average teams; we build it from how many runs Retrosheet's plays show scoring from each outs-and-bases situation. A play's change goes to the batter, or to the runner on steals and other plays that aren't plate appearances, and the opposite goes to the pitcher. The table is adjusted for the home park with FanGraphs' park factors, because a run matters less where scoring is high; on 2025 that cut the worst miss against FanGraphs from 1.01 wins to 0.59 for batters and from 0.87 to 0.57 for pitchers. It has no home advantage, which made the match slightly worse. FanGraphs uses licensed tables, so our values come close but don't match exactly.
+
+**WAR (approved Dec 28, 2026).** Saber calculates WAR by FanGraphs' method and stores it by game, so any dates add up. `docs/WAR_STUDY.md` has the research.
+- **Pitchers** start from FIP with infield flies counted like strikeouts, minus the help from catcher framing, adjusted for the park's FIP factor and for a reliever's leverage. Infield flies and framing come from Savant's pitches, the rest from Retrosheet. A date range keeps the season's leverage and runs per win.
+- **Batters** are the sum of batting, steals, extra bases taken, position, a league adjustment and replacement level, all from Retrosheet. **Fielding is not included yet**, nor a catcher's framing, throwing and blocking. It is added later as one more part, from Savant's fielding run values, so the other parts won't change.
+- **Total WAR** will be the two added together.
+- **FanGraphs' WAR** (`fwar`) will only check ours and won't be shown. Until the dashboard, metrics and agent switch over, they still show it.
+- **Settings chosen to match FanGraphs on 2025**, to recheck when older seasons load: popups within 130 feet count as infield flies, framing is pulled toward average by 1,500 pitches, and extra bases taken are scaled by 0.73.
 
 | Source | Owns | Grain | How we get it |
 |---|---|---|---|
@@ -171,6 +178,11 @@ Raw tables keep the CSV columns close to the source and are named by source, suc
 | `league_baselines` | season, league | Retrosheet `plays`, with `season_constants` |
 | `win_expectancy` | season, home team, inning, half, score difference, outs, bases | Retrosheet `plays`, with `park_factors` |
 | `fct_play_wpa` | play | Retrosheet `plays`, with `win_expectancy` |
+| `leverage_index` | season, inning, half, score difference, outs, bases | Retrosheet `plays`, with `win_expectancy` |
+| `fct_framing_game` | game, catcher, pitcher | Savant, with the catcher from Retrosheet |
+| `fct_pitcher_war_game` | game, team, player | Retrosheet and Savant, with `park_factors` |
+| `fct_runner_advances` | play, runner | Retrosheet `plays`, with hit distance from Savant |
+| `fct_batter_war_game` | game, team, player | Retrosheet, with `season_constants` and `park_factors` |
 | `dim_players` | player | Lahman, Chadwick Register |
 | `dim_teams` | season, team | Lahman |
 | `source_coverage` | season, source | row counts, unmatched players and games |
@@ -204,6 +216,11 @@ Staging has one table per raw table, 18 in total, plus three that match sources:
 | `league_baselines` | `season, league` | 2 |
 | `win_expectancy` | `season, home_team_id, inning, is_bottom, home_score_difference, outs, bases` | 302,400 |
 | `fct_play_wpa` | `game_id, play_number` | 189,311 |
+| `leverage_index` | `season, inning, is_bottom, home_score_difference, outs, bases` | 9,600 |
+| `fct_framing_game` | `game_id, catcher_id, pitcher_id` | 21,287 |
+| `fct_pitcher_war_game` | `game_id, team_id, player_id` | 20,868 |
+| `fct_runner_advances` | `game_id, play_number, runner_id` | 31,562 |
+| `fct_batter_war_game` | `game_id, team_id, player_id` | 71,550 |
 | `fct_plays` | `game_id, play_number` | 189,311 |
 | `fct_pitches` | `game_id, at_bat_number, pitch_number` | 712,528 |
 | `source_coverage` | `season, source` | 4 |
@@ -299,6 +316,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   6. Every Savant and FanGraphs player matches `dim_players` or is listed as unmatched.
   7. Five team records and player seasons match values looked up on Baseball Reference. Looked up Dec 15, 2026 by a one-time script that followed `robots.txt` (a 3-second crawl delay); all five match.
   8. Calculated advanced stats match FanGraphs' published 2025 values, for batters with 100 or more PA and pitchers with 20 or more innings: wOBA, ISO, BABIP, BB% and K% within 0.001, BB/K and FIP within 0.01, wRC+ within 2. WPA within 0.10 wins on average and 0.75 at most for batters, and 0.07 and 0.70 for pitchers; each game's WPA adds up to half a win. A date range covering the season equals the season line. Added Dec 28, 2026, after M2.
+  9. Our WAR is close to FanGraphs' for 2025. Pitchers with 20 or more innings: within 0.04 wins on average and 0.30 at most. Batters with 100 or more PA, with FanGraphs' fielding taken out: within 0.10 and 0.85. The league totals are 430 for pitchers and 570 for batters.
 
   Any difference that remains is listed in the test with its reason. Expected values in this public repo are limited to a few facts, never exports. Checks skip with a clear message if a source's files are missing.
 - **Golden set** (M5): 15–20 questions with expected answers, scored by a runner in `evals/`. Include one that needs two sources, and one career question the agent should decline while only 2025 is loaded. Target: at least 80% correct.
@@ -323,5 +341,5 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 14. Should careers use Lahman's full history even though the other sources start in 2015? Decide with the lookback.
 15. Where does the database live after the MVP? Decided Dec 15, 2026: local for the MVP. Explore cloud hosting after it and before adding history, even though the [size report](SIZE_REPORT.md) finds 2015–2025 would fit locally (about 10 GB in all). Cloud options and costs are researched in [CLOUD_OPTIONS.md](CLOUD_OPTIONS.md).
 16. What should the public version look like? The owner wants one eventually (Dec 15, 2026); its form is open. Hosting the app is a separate question from where the database lives: options are the repo with a demo video, a hosted app reading a small read-only file of analytics tables (no raw tables) from object storage, or MotherDuck. Before anything goes public, check: whether each source's terms allow showing its data publicly (Retrosheet and Lahman allow it with credit, and Lahman's CC BY-SA also requires share-alike; MLB's terms for Savant and FanGraphs' terms are stricter than the private use approved in §4), how to cap the Anthropic API cost of a public chat agent (login, rate limits or a spending cap), and the agent's read-only safety (an M4 open question in PROGRESS.md). Decide with question 15, using the size report.
-17. Can we calculate WAR closely enough to replace FanGraphs' season value and cover date ranges? A first test on 2025 came within 0.04 wins for batters, borrowing FanGraphs' fielding, baserunning and position values, and missed by 0.07 on average and 0.44 at most for pitchers. Study it after the other advanced stats are built, and before M5.
+17. ~~Can we calculate WAR closely enough?~~ Settled Dec 28, 2026: yes (§4). Still open: how to get fielding for 2015 to 2017, because Savant's date filters start in 2018.
 18. ~~How close should our WPA get to FanGraphs'?~~ Settled Dec 28, 2026: the limits are in §10, check 8. They come from one season, so look at them again when 2015–2024 are loaded.

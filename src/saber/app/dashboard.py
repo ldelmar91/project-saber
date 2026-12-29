@@ -23,7 +23,7 @@ from saber.app import chat, views  # noqa: E402
 from saber.app import history as history_files  # noqa: E402
 from saber.app.views import CATEGORIES, PERIOD_KINDS, SIDES, Period  # noqa: E402
 from saber.config import get_settings  # noqa: E402
-from saber.metrics import Rows  # noqa: E402
+from saber.metrics import LEAGUES, Rows  # noqa: E402
 
 reload.stamp_modules(CODE_VERSION)
 DB_PATH = get_settings().db_path
@@ -493,29 +493,14 @@ def side_and_category(prefix: str, sides: tuple[str, ...] = SIDES) -> tuple[str,
 def leaders_tab(period: Period) -> None:
     side, category = side_and_category("leaders")
     stat_column, league_column, top_column = st.columns([2, 1, 1])
-    stats = views.leader_stats(side, category, period)
-    no_fwar = stats != views.LEADER_STATS[side, category]
     stat = stat_column.selectbox(
         "Stat",
-        stats,
+        views.LEADER_STATS[side, category],
         format_func=views.stat_label,
-        # Its own key over dates, so the season's choice of fWAR is still there on the way back.
-        key=f"leaders_stat_{side}_{category}{'_dates' if no_fwar else ''}",
+        key=f"leaders_stat_{side}_{category}",
         persist_state="page",
-        help="fWAR is for whole seasons only, so it isn't listed for dates." if no_fwar else None,
     )
-    mlb_only = len(views.leagues(stat)) == 1
-    league_key = "leaders_league_mlb" if mlb_only else "leaders_league"
-    league = league_column.selectbox(
-        "League",
-        views.leagues(stat),
-        key=league_key,
-        persist_state="page",
-        disabled=mlb_only,
-        help="fWAR is MLB-wide only: FanGraphs combines a traded player's teams."
-        if mlb_only
-        else None,
-    )
+    league = league_column.selectbox("League", LEAGUES, key="leaders_league", persist_state="page")
     limit = top_column.selectbox(
         "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
@@ -584,12 +569,10 @@ def teams_tab(period: Period) -> None:
         "team game for batters, 1 IP per team game for pitchers, as on Leaders.",
     ):
         rows = views.qualified_only(rows, team_lines, team_id, side, minimum)
-    note = views.fwar_note(rows, side) if category == "Advanced" else ""
     show_table(
         rows,
         views.LAYOUTS["lines", side, category],
         hide=("teams",),
-        note=note,
         headers=views.SIDE_HEADERS,
         explained=True,
         key=views.table_key(st.session_state, "team_table", team_id, side, category, period),
@@ -622,18 +605,18 @@ def players_tab(period: Period) -> None:
 
 
 def top_players(season: int) -> None:
-    """Buttons for the season's top five in fWAR, so an empty Players view has a start."""
+    """Buttons for the season's top five in WAR, so an empty Players view has a start."""
     rows = run(
         "leaders",
         side="Batting",
         category="Advanced",
         period=Period(season),
-        stat="fwar",
+        stat="war",
         limit=5,
     )
     if not rows:
         return
-    st.caption(f"Or start with the top five in fWAR, {season} season (FanGraphs):")
+    st.caption(f"Or start with the top five in WAR (batting plus pitching), {season} season:")
     row = st.container(horizontal=True)
     for player in rows[:5]:
         name = player["player_name"] or player["player_id"]
@@ -661,14 +644,8 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
     if len(sides) > 1:
         side = st.radio("Stats", sides, horizontal=True, key="player_side", persist_state="page")
     tiles = views.card_tiles(mine, side)
-    if role == "two_way" and (summary := views.fwar_summary(mine)):
-        # Batting shows total fWAR first, so add its batting part; Pitching shows our WAR first.
-        label, key = {
-            "Batting": ("Batting fWAR", "batting_fwar"),
-            "Pitching": ("Total fWAR", "fwar"),
-        }[side]
-        if summary[key] is not None:
-            tiles.insert(1, (label, f"{summary[key]:.1f}", views.SOURCE_NAMES["fangraphs"]))
+    if role == "two_way" and (total := views.total_war_tile(mine)):
+        tiles.insert(1, total)  # beside the WAR for the side shown
     for column, (name, value, _) in zip(st.columns(max(len(tiles), 4)), tiles, strict=False):
         column.metric(name, value, help=views.stat_help(name))
     if tiles:

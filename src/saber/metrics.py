@@ -201,8 +201,9 @@ def pitching_leaders_by_dates(
     return run_metric(con, "pitching_leaders_by_dates", params)
 
 
-FWAR_STATS = ("fwar", "batting_fwar")  # FanGraphs: whole seasons, MLB-wide
-CALCULATED_LEADER_STATS = (  # pitching stats are fip and pitcher_*; the rest are batting
+ADVANCED_LEADER_STATS = (  # war is batting plus pitching; fip and pitcher_* are pitching
+    "war",
+    "batter_war",
     "woba",
     "wrc_plus",
     "isolated_power",
@@ -218,7 +219,6 @@ CALCULATED_LEADER_STATS = (  # pitching stats are fip and pitcher_*; the rest ar
     "pitcher_strikeout_rate",
     "pitcher_wpa",
 )
-ADVANCED_LEADER_STATS = FWAR_STATS + CALCULATED_LEADER_STATS
 SAVANT_LEADER_STATS = ("xwoba", "average_exit_velocity", "hard_hit_rate")
 ROLES = ("batter", "pitcher")
 
@@ -232,11 +232,10 @@ def _check_role(role: str) -> dict[str, Any]:
 def advanced_season_lines(
     con: duckdb.DuckDBPyConnection, first_season: int, last_season: int, *, by_team: bool = False
 ) -> Rows:
-    """FanGraphs' fWAR and the advanced stats Saber calculates, for whole seasons.
+    """The advanced stats Saber calculates, for whole seasons.
 
-    One row per season and player, batting and pitching together. With by_team, one per team too:
-    then only players with one team have fWAR, because FanGraphs combines a traded player's teams.
-    A pitcher's own WAR is Saber's (pitcher_war); fwar is the FanGraphs total.
+    One row per season and player (and team if by_team), batting and pitching together. war is
+    batter_war plus pitcher_war.
     """
     params = {"first_season": first_season, "last_season": last_season, "by_team": by_team}
     return run_metric(con, "advanced_season_line", params)
@@ -245,7 +244,7 @@ def advanced_season_lines(
 def advanced_lines_by_dates(
     con: duckdb.DuckDBPyConnection, start_date: date, end_date: date, *, by_team: bool = False
 ) -> Rows:
-    """Saber's advanced stats between two dates, inclusive: pitcher_war, but no fWAR."""
+    """The advanced stats Saber calculates, between two dates, inclusive."""
     params = {"start_date": start_date, "end_date": end_date, "by_team": by_team}
     return run_metric(con, "advanced_line_by_dates", params)
 
@@ -253,14 +252,12 @@ def advanced_lines_by_dates(
 def advanced_leaders(
     con: duckdb.DuckDBPyConnection, season: int, stat: str, *, league: str = "MLB", limit: int = 10
 ) -> Rows:
-    """The top players in a season for fWAR or one calculated advanced stat, ties included.
+    """The top players in a season for one calculated advanced stat, ties included.
 
-    fWAR (total or batting), pitcher_war and WPA have no minimum; fWAR is MLB-wide only. The other
-    stats need qualified batters or pitchers.
+    WAR and WPA are totals, so they have no minimum. The other stats need qualified batters or
+    pitchers.
     """
     params = _leader_params(stat, ADVANCED_LEADER_STATS, league, limit) | {"season": season}
-    if stat in FWAR_STATS and league != "MLB":
-        raise ValueError("fWAR is MLB-wide only: FanGraphs combines a traded player's teams")
     return run_metric(con, "advanced_leaders", params)
 
 
@@ -275,11 +272,9 @@ def advanced_leaders_by_dates(
 ) -> Rows:
     """The top players between two dates, inclusive, for one calculated stat.
 
-    All but pitcher_war and WPA, which are totals, need qualified batters or pitchers.
+    All but WAR and WPA, which are totals, need qualified batters or pitchers.
     """
-    if stat in FWAR_STATS:
-        raise ValueError("fWAR is imported for whole seasons only, not date ranges")
-    params = _leader_params(stat, CALCULATED_LEADER_STATS, league, limit)
+    params = _leader_params(stat, ADVANCED_LEADER_STATS, league, limit)
     params |= {"start_date": start_date, "end_date": end_date}
     return run_metric(con, "advanced_leaders_by_dates", params)
 

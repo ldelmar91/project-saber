@@ -1,8 +1,8 @@
 -- metrics.advanced_leaders_by_dates: the top players between two dates for one calculated stat.
 -- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
--- Params: $start_date, $end_date (inclusive); $stat, $league and $limit as in advanced_leaders,
--- without the fWAR stats, which are imported for whole seasons only.
--- Batting stats: woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate,
+-- Params: $start_date, $end_date (inclusive); $stat, $league and $limit as in advanced_leaders.
+-- war is a player's whole value, batting plus pitching.
+-- Batting stats: batter_war, woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate,
 -- walks_per_strikeout and wpa. Pitching stats: pitcher_war, fip, pitcher_babip,
 -- pitcher_walk_rate, pitcher_strikeout_rate and pitcher_wpa. WAR and WPA are totals, so they
 -- have no minimum.
@@ -19,9 +19,11 @@
 -- K% as percentages to one. WPA to two.
 -- wpa is what a player did as a batter and as a runner, pitcher_wpa as a pitcher. Both are sums
 -- of fct_play_wpa, so a player can have wpa with no plate appearance, such as a pinch-runner.
--- (Adding 0 to a rounded pitcher_war shows -0.0 as 0.0.)
--- pitcher_war is a sum of fct_pitcher_war_game, a total to one place, which also uses Savant's
--- pitches (for framing and popups). It keeps the pitcher's season leverage and runs per win.
+-- WAR, to one place, is a sum of fct_batter_war_game (batter_war) and fct_pitcher_war_game
+-- (pitcher_war), which also use Savant. war is the two added before rounding, so it can differ by
+-- 0.1 from the rounded parts. batter_war is null for a pitcher who never batted, ran or fielded
+-- elsewhere. (Adding 0 to a rounded WAR shows -0.0 as 0.0.)
+-- WAR keeps the season's leverage and runs per win.
 with batting_stints as (
     select
         p.season, p.batter_id as player_id, p.batting_team_id as team_id,
@@ -160,6 +162,15 @@ pitching_war as (
     group by w.player_id
 ),
 
+batting_war as (
+    select w.player_id, sum(w.batter_war) as batter_war
+    from analytics.fct_batter_war_game as w
+    left join analytics.dim_teams as t on t.season = w.season and t.team_id = w.team_id
+    where w.game_date between $start_date and $end_date and ($league = 'MLB' or t.league = $league)
+        and (w.plate_appearances > 0 or w.batter_war <> 0)
+    group by w.player_id
+),
+
 team_games as (
     select team_id, season, count(*) as team_games
     from analytics.fct_team_game
@@ -184,13 +195,13 @@ team_stints as (
     inner join team_games as tg on tg.team_id = g.team_id and tg.season = g.season
     left join analytics.dim_teams as t on t.season = g.season and t.team_id = g.team_id
     where g.game_date between $start_date and $end_date
-        and g.role = if(
+        and ($stat = 'war' or g.role = if(
             $stat in (
                 'pitcher_war', 'fip', 'pitcher_babip', 'pitcher_walk_rate',
                 'pitcher_strikeout_rate', 'pitcher_wpa'
             ),
             'pitcher', 'batter'
-        )
+        ))
         and ($league = 'MLB' or t.league = $league)
     group by g.player_id, g.team_id, g.season
 ),
@@ -214,13 +225,19 @@ stat_values as (
         p.* exclude (player_id, first_game),
         bw.wpa,
         pw.pitcher_wpa,
-        pr.pitcher_war
+        pr.pitcher_war,
+        bv.batter_war,
+        if(
+            bv.batter_war is null and pr.pitcher_war is null, null,
+            coalesce(bv.batter_war, 0) + coalesce(pr.pitcher_war, 0)
+        ) as war
     from players as r
     left join batting as b on b.player_id = r.player_id
     left join pitching as p on p.player_id = r.player_id
     left join batting_wpa as bw on bw.player_id = r.player_id
     left join pitching_wpa as pw on pw.player_id = r.player_id
     left join pitching_war as pr on pr.player_id = r.player_id
+    left join batting_war as bv on bv.player_id = r.player_id
 ),
 
 chosen as (
@@ -235,6 +252,8 @@ chosen as (
             when 'strikeout_rate' then round(strikeout_rate, 1)
             when 'walks_per_strikeout' then round(walks_per_strikeout, 2)
             when 'wpa' then round(wpa, 2)
+            when 'war' then round(war, 1) + 0
+            when 'batter_war' then round(batter_war, 1) + 0
             when 'pitcher_war' then round(pitcher_war, 1) + 0
             when 'fip' then round(fip, 2)
             when 'pitcher_babip' then round(pitcher_babip, 3)
@@ -243,7 +262,7 @@ chosen as (
             when 'pitcher_wpa' then round(pitcher_wpa, 2)
         end::double as value,
         case
-            when $stat in ('pitcher_war', 'wpa', 'pitcher_wpa') then true
+            when $stat in ('war', 'batter_war', 'pitcher_war', 'wpa', 'pitcher_wpa') then true
             when $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate')
                 then outs_pitched >= qualifying_outs
             else plate_appearances >= qualifying_plate_appearances
@@ -266,6 +285,7 @@ ranked as (
 
 select
     r.rank, r.player_id, d.player_name, r.teams, r.team_codes, $stat as stat, r.value,
+    round(r.batter_war, 1) + 0 as batter_war, round(r.war, 1) + 0 as war,
     round(r.woba, 3) as woba, round(r.wrc_plus)::integer as wrc_plus,
     round(r.isolated_power, 3) as isolated_power, round(r.babip, 3) as babip,
     round(r.walk_rate, 1) as walk_rate, round(r.strikeout_rate, 1) as strikeout_rate,

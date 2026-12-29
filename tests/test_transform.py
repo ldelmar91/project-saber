@@ -187,29 +187,25 @@ def test_game_scores_go_to_the_right_team(con):
     assert rows == [("AAA", 5, "BBB", 2, "AAA", "2025-05-01", "2025-06-07")]
 
 
-def test_fangraphs_war_uses_the_shared_player_id(con):
-    """In staging, a player who never batted has no wOBA; FanGraphs' 0 would look real."""
-    add_person(con, "testa01", "testa001")
-    person = {"key_person": "a", "key_uuid": "a", "key_retro": "testa001"}
-    insert(con, "chadwick_people", person | {"key_fangraphs": "34"})
-    insert(con, "lahman_batting", SEASON_LINE)
+def test_fangraphs_published_values_stay_in_staging(con):
+    """A player who never batted has no wOBA; FanGraphs' 0 would look real."""
     line = {"season": 2025, "playerid": "34", "WAR": 1.5}
     insert(con, "fangraphs_batting", line | {"PA": 0, "wOBA": 0})
     insert(con, "fangraphs_batting", line | {"season": 2024, "PA": 4, "wOBA": 0, "wRC+": -100})
-    insert(con, "fangraphs_pitching", line | {"FIP": 3.25})
+    # Regression: a database built before the models were removed still had their tables.
+    con.execute("create schema if not exists analytics")
+    con.execute("create table analytics.fct_advanced_batting_season as select 1.5 as fwar")
     run_transforms(con)
-    batting = "select * from analytics.fct_advanced_batting_season order by season"
-    assert fetch(con, batting) == [
-        (2024, "testa001", 1.5),
-        (2025, "testa001", 1.5),
-    ]
+    has_fwar = "select table_schema, table_name from information_schema.columns"
+    has_fwar += " where column_name = 'fwar' order by table_name"
+    assert fetch(con, has_fwar) == [
+        ("staging", "fangraphs_batting"), ("staging", "fangraphs_pitching")
+    ]  # fmt: skip
     published = "select season, woba, wrc_plus from staging.fangraphs_batting order by season"
     assert fetch(con, published) == [
         (2024, 0, -100),  # batted and never reached base: a real 0
         (2025, None, None),
     ]
-    pitching = fetch(con, "select * from analytics.fct_advanced_pitching_season")
-    assert pitching == [(2025, "testa001", 1.5)]
 
 
 CONSTANTS = {"season": 2025, "wOBA": 0.3, "wOBAScale": 1.25, "R/PA": 0.12, "cFIP": 3.1}

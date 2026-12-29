@@ -36,8 +36,8 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         *(s for s in metrics.PITCHING_LEADER_STATS if s != "earned_run_average"),
     ),
     ("Batting", "Advanced"): (
-        "fwar",
-        "batting_fwar",
+        "war",
+        "batter_war",
         "wrc_plus",
         "woba",
         "isolated_power",
@@ -62,7 +62,7 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
 # The columns that say an Advanced line has a value on that side: WAR, or where it's blank, a rate
 # everyone with a PA or batter faced has. Pinch-runners with no PA have only wpa.
 ADVANCED_SIDE_STATS = {
-    "Batting": ("batting_fwar", "walk_rate", "wpa"),
+    "Batting": ("batter_war", "walk_rate", "wpa"),
     "Pitching": ("pitcher_war", "pitcher_walk_rate"),
 }
 
@@ -317,19 +317,6 @@ def leaders(
 TOP_CHOICES = (5, 10, 25, 50, 100)  # how many leaders to show; 10 by default
 
 
-def leader_stats(side: str, category: str, period: Period) -> tuple[str, ...]:
-    """The stats a leaderboard offers for the period. fWAR is imported for whole seasons only."""
-    stats = LEADER_STATS[side, category]
-    if period.by_dates:
-        return tuple(stat for stat in stats if stat not in metrics.FWAR_STATS)
-    return stats
-
-
-def leagues(stat: str) -> tuple[str, ...]:
-    """fWAR leaderboards are MLB-wide only: FanGraphs combines a traded player's teams."""
-    return ("MLB",) if stat in metrics.FWAR_STATS else metrics.LEAGUES
-
-
 # ---- Player and team lines ----------------------------------------------------------------
 
 
@@ -338,8 +325,7 @@ def lines(
 ) -> dict[tuple[str, str], Rows]:
     """Every player's lines for the period, by (side, category).
 
-    An Advanced line holds both sides, so both keys share it. It has no fWAR for date ranges, nor
-    for a traded player's separate teams.
+    An Advanced line holds both sides, so both keys share it.
     """
     start, end, season = period.start_date, period.end_date, period.season
     if start and end:
@@ -412,7 +398,7 @@ def for_team(
 ) -> Rows:
     """Every player who appeared for a team on one side, busiest first.
 
-    An Advanced row can have fWAR without a plate appearance, so those rows are kept only for
+    An Advanced row can have WAR without a plate appearance, so those rows are kept only for
     players in the team's Standard table.
     """
     standard = side_rows(team_lines_by_kind[(side, "Standard")], side, "Standard")
@@ -430,14 +416,6 @@ def for_team(
     if category == "Statcast":
         volume = "pitches"
     return sorted(rows, key=lambda row: -(row.get(volume) or 0))
-
-
-def fwar_note(rows: Rows, side: str) -> str:
-    """Why some rows of a team's Advanced table have a blank fWAR, or "" when none or all do."""
-    blanks = {row.get("batting_fwar") is None for row in rows}
-    if side != "Batting" or blanks != {True, False}:
-        return ""
-    return "fWAR is blank for traded players, because FanGraphs combines their teams."
 
 
 def players(lines_by_kind: dict[tuple[str, str], Rows]) -> list[tuple[str, str]]:
@@ -504,10 +482,7 @@ def card_rows(
     side: str,
     category: str,
 ) -> Rows:
-    """A player card's rows for one table: a traded player gets a row per team, then a total.
-
-    FanGraphs combines a traded player's teams, so only the total has fWAR.
-    """
+    """A player card's rows for one table: a traded player gets a row per team, then a total."""
     rows = player_lines_by_kind.get((side, category), [])
     if not rows:
         return rows
@@ -533,7 +508,7 @@ VOLUME = {
 # A card's headline numbers: (category, stat) for each side, shown above its tables.
 CARD_TILES = {
     "Batting": (
-        ("Advanced", "fwar"),
+        ("Advanced", "batter_war"),
         ("Advanced", "wrc_plus"),
         ("Standard", "on_base_plus_slugging"),
         ("Statcast", "xwoba"),
@@ -558,19 +533,19 @@ def card_tiles(
             continue
         row = rows[-1]  # the player's whole line (a total when split by team)
         header, number_format = COLUMNS[stat]
+        header = SIDE_HEADERS.get(stat, header)
         value = format_value(row[stat], number_format)
         if number_format in (TWO_PLACES, ONE_PLACE):
             value = number_format % value
-        source = row.get("fwar_source", row["source"]) if stat == "fwar" else row["source"]
-        named = SOURCE_NAMES.get(source, source)
-        if stat == "pitcher_war":
-            named += " and Statcast"  # framing and popups
+        named = SOURCE_NAMES.get(row["source"], row["source"])
+        if stat in WAR_STATS:
+            named += WAR_ALSO_FROM
         tiles.append((header, str(value), named))
     return tiles
 
 
 def tiles_caption(tiles: list[tuple[str, str, str]]) -> str:
-    """Which source each headline number comes from: "Source: fWAR from FanGraphs; ..."."""
+    """Which source each headline number comes from: "Source: OPS from Lahman; ..."."""
     by_source: dict[str, list[str]] = {}
     for label, _, source in tiles:
         by_source.setdefault(source, []).append(label)
@@ -578,13 +553,17 @@ def tiles_caption(tiles: list[tuple[str, str, str]]) -> str:
     return f"Source: {'; '.join(parts)}." if parts else ""
 
 
-def fwar_summary(player_lines_by_kind: dict[tuple[str, str], Rows]) -> dict[str, Any] | None:
-    """Total and batting fWAR from a player's FanGraphs line, if the period has one."""
+def total_war_tile(
+    player_lines_by_kind: dict[tuple[str, str], Rows],
+) -> tuple[str, str, str] | None:
+    """(label, value, source) for a player's batting plus pitching WAR, if the period has it."""
     for side in SIDES:
         rows = player_lines_by_kind.get((side, "Advanced"))
-        if rows:
-            row = rows[0]
-            return {key: row.get(key) for key in ("fwar", "batting_fwar")}
+        if rows and rows[-1].get("war") is not None:
+            row = rows[-1]
+            header, number_format = COLUMNS["war"]
+            named = SOURCE_NAMES.get(row["source"], row["source"])
+            return header, number_format % row["war"], named + WAR_ALSO_FROM
     return None
 
 
@@ -628,8 +607,8 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "last_10": ("L10", None),
     "streak": ("Streak", None),
     "saves": ("SV", None),
-    "fwar": ("fWAR", ONE_PLACE),
-    "batting_fwar": ("Batting fWAR", ONE_PLACE),
+    "war": ("Total WAR", ONE_PLACE),
+    "batter_war": ("Batting WAR", ONE_PLACE),
     "pitcher_war": ("WAR", ONE_PLACE),
     "woba": ("wOBA", THREE_PLACES),
     "wrc_plus": ("wRC+", None),
@@ -667,16 +646,18 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "hard_hit_balls": ("Hard hit", None),
 }
 # A stat picker's longer name, where the header is ambiguous out of its table.
-PICKER_LABELS = {"fwar": "fWAR (total)", "pitcher_strikeouts": "SO (strikeouts)"}
-# Batting fWAR is just "fWAR" inside the batting table.
-SIDE_HEADERS = {"batting_fwar": "fWAR"}
+PICKER_LABELS = {"pitcher_strikeouts": "SO (strikeouts)"}
+# Batting WAR is just "WAR" beside other batting stats, as pitching WAR is beside pitching stats.
+SIDE_HEADERS = {"batter_war": "WAR"}
+WAR_STATS = {"war", "batter_war", "pitcher_war"}
+WAR_ALSO_FROM = " and Statcast"  # framing, popups, fielding and extra bases
 # A team's runs allowed are "RA" in the standings, beside RS.
 STANDINGS_HEADERS = {"runs_allowed": "RA"}
 
 NAMES = ("rank", "status", "player_name", "team_name", "teams")
 ADVANCED_BATTING = (
     "plate_appearances",
-    "batting_fwar", "wrc_plus", "woba", "isolated_power", "babip", "walk_rate", "strikeout_rate",
+    "batter_war", "wrc_plus", "woba", "isolated_power", "babip", "walk_rate", "strikeout_rate",
     "walks_per_strikeout", "wpa",
 )  # fmt: skip
 ADVANCED_PITCHING = (
@@ -800,7 +781,7 @@ def column_help(name: str) -> str | None:
 
 
 def stat_help(label: str) -> str | None:
-    """A headline number's tooltip, found by the label the card shows (fWAR, OPS, Batting fWAR)."""
+    """A headline number's tooltip, found by the label the card shows (WAR, OPS, Total WAR)."""
     label = label.removesuffix(THIS_PERIOD)
     for name, (header, _) in COLUMNS.items():
         headers = (header, PICKER_LABELS.get(name), STANDINGS_HEADERS.get(name))
@@ -988,6 +969,8 @@ def describe_leaders(side: str, category: str, stat: str, league: str, period: P
     who = "batters" if side == "Batting" else "pitchers"
     if category == "Statcast" and side == "Pitching":
         who = "pitchers (allowed)"
+    if stat == "war":  # batting plus pitching
+        who = "players"
     return f"{league} {who}, {stat_label(stat)}, {period.describe()}"
 
 
@@ -1059,11 +1042,8 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
     Every answer names its source. Who qualified is said above the table (qualifier_line).
     """
     text = f"Source: {', '.join(_names(rows, 'source')) or 'none'}"
-    # An Advanced row mixes FanGraphs' fWAR with stats calculated from Retrosheet.
-    if (named := _names(rows, "fwar_source")) and (not shown or set(metrics.FWAR_STATS) & {*shown}):
-        text += f"; fWAR from {', '.join(named)}"
-    if "pitcher_war" in shown and _names(rows, "source"):
-        text += "; WAR also uses Statcast pitches"
+    if WAR_STATS & {*shown} and _names(rows, "source"):
+        text += "; WAR also uses Statcast"
     unit = qualifier(rows)
     if counts := _names(rows, "counts_source"):
         named = [

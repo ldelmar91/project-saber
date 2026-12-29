@@ -1,7 +1,7 @@
 -- analytics.fct_batter_war_game: a position player's WAR (wins above replacement) for one game.
 -- Grain: one row per player in fct_batting_game. Key: (game_id, team_id, player_id).
 -- batter_war is the sum of the eight *_runs columns divided by runs_per_win, and adds up over any
--- games. It follows FanGraphs' method, but Saber calculates it: FanGraphs' own number is fwar.
+-- games. It follows FanGraphs' method, but Saber calculates it: FanGraphs' own only checks this.
 -- batting_runs     runs created above the league average, adjusted for park and league.
 -- steal_runs       steals and times caught, against the average for his times on first.
 -- advance_runs     extra bases taken on hits and fly balls: fct_runner_advances, plus an equal

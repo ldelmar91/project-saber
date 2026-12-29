@@ -62,8 +62,8 @@ def test_every_formula_link_points_to_a_section_of_metrics_md():
 def test_the_parser_reads_groups_keys_and_fields():
     text = """# Glossary
 ## Batting
-### fWAR
-- **Key:** `fwar`, `batting_fwar`
+### WAR
+- **Key:** `war`, `batter_war`
 - **Name:** Wins above replacement
 - **Means:** Wins added.
 - **Good:** 5 is an All-Star.
@@ -74,10 +74,10 @@ def test_the_parser_reads_groups_keys_and_fields():
 - **Used by:** agent
 - **Means:** Enough playing time.
 """
-    fwar, qualified = glossary.parse(text)
-    assert (fwar.group, fwar.label, fwar.keys) == ("Batting", "fWAR", ("fwar", "batting_fwar"))
-    assert fwar.formula_anchor == ("metrics.md", "fangraphs-metrics")
-    assert fwar.tooltip() == (
+    war, qualified = glossary.parse(text)
+    assert (war.group, war.label, war.keys) == ("Batting", "WAR", ("war", "batter_war"))
+    assert war.formula_anchor == ("metrics.md", "fangraphs-metrics")
+    assert war.tooltip() == (
         "**Wins above replacement**\n\nWins added.\n\nGood: 5 is an All-Star.\n\nBetter: higher."
     )
     assert qualified.agent_only and qualified.group == "Terms"

@@ -189,20 +189,20 @@ def test_season_and_whole_season_date_leaders_agree(con, league):
             ], (stat, league)
 
 
-def test_known_2025_fangraphs_values(con):
+def test_known_2025_advanced_values(con):
     lines = {
         line["player_name"]: line for line in metrics.advanced_season_lines(con, SEASON, SEASON)
     }
     ohtani = lines["Shohei Ohtani"]  # a two-way player: his WAR is batting plus pitching
-    assert (ohtani["batting_fwar"], ohtani["pitcher_war"], ohtani["fwar"]) == (7.5, 1.9, 9.4)
+    assert (ohtani["batter_war"], ohtani["pitcher_war"], ohtani["war"]) == (7.3, 1.9, 9.3)
     assert (ohtani["woba"], ohtani["wrc_plus"]) == (0.418, 172)
-    [judge] = metrics.advanced_leaders(con, SEASON, "fwar", limit=1)
+    [judge] = metrics.advanced_leaders(con, SEASON, "war", limit=1)
     assert (judge["player_name"], judge["value"]) == ("Aaron Judge", 10.0)
     [skenes] = metrics.advanced_leaders(con, SEASON, "fip", limit=1)
     assert (skenes["player_name"], skenes["value"]) == ("Paul Skenes", 2.36)
 
 
-def test_every_fangraphs_row_names_a_player_and_their_teams(con):
+def test_every_advanced_row_names_a_player_and_their_teams(con):
     lines = metrics.advanced_season_lines(con, SEASON, SEASON)
     assert len(lines) == len({line["player_id"] for line in lines})
     assert all(line["player_name"] and line["teams"] for line in lines)

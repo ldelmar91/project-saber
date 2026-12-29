@@ -232,6 +232,53 @@ def test_wpa_is_close_to_the_published_values(con, table, ours, counted, minimum
     assert max(gaps.values()) <= worst, max(gaps, key=gaps.get)
 
 
+@pytest.mark.parametrize(
+    ("table", "model", "ours", "counted", "minimum", "average", "worst", "total"),
+    [
+        (
+            "pitching", "fct_pitcher_war_game", "pitcher_war", "outs_pitched",
+            60, 0.04, 0.30, 430,
+        ),
+        (
+            "batting", "fct_batter_war_game", "batter_war", "plate_appearances",
+            100, 0.10, 0.85, 570,
+        ),
+    ],
+)  # fmt: skip
+def test_war_is_close_to_the_published_values(
+    con, table, model, ours, counted, minimum, average, worst, total
+):
+    """Check 9. batter_war has no fielding yet, so FanGraphs' fielding runs are taken out."""
+    path = fangraphs.season_file(get_settings().raw_dir, SEASON, table)
+    if not path.exists():
+        pytest.skip(f"{path} is missing")
+    [(runs_per_win,)] = con.execute(
+        "select runs_per_win from analytics.season_constants where season = $1", [SEASON]
+    ).fetchall()
+    with path.open(encoding="utf-8", newline="") as file:
+        published = {
+            row["playerid"]: float(row["WAR"]) - float(row.get("Fielding") or 0) / runs_per_win
+            for row in csv.DictReader(file)
+        }
+    query = f"""
+        select p.fangraphs_id, p.player_name, sum({ours}), sum({counted})
+        from analytics.{model} as w
+        join analytics.dim_players as p using (player_id)
+        where w.season = $1
+        group by p.fangraphs_id, p.player_name
+    """
+    lines = con.execute(query, [SEASON]).fetchall()
+    assert sum(war for _, _, war, _ in lines) == pytest.approx(total)
+    gaps = {
+        name: abs(war - published[fangraphs_id])
+        for fangraphs_id, name, war, count in lines
+        if (count or 0) >= minimum
+    }
+    assert len(gaps) > 400
+    assert sum(gaps.values()) / len(gaps) <= average
+    assert max(gaps.values()) <= worst, max(gaps, key=gaps.get)
+
+
 def test_each_games_wpa_adds_up_to_half_a_win(con):
     query = """
         select g.game_id

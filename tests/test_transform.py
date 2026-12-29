@@ -213,6 +213,7 @@ def test_fangraphs_war_uses_the_shared_player_id(con):
 
 
 CONSTANTS = {"season": 2025, "wOBA": 0.3, "wOBAScale": 1.25, "R/PA": 0.12, "cFIP": 3.1}
+CONSTANTS |= {"R/W": 9.5, "runSB": 0.2, "runCS": -0.4}
 CONSTANTS |= {"wBB": 0.7, "wHBP": 0.72, "w1B": 0.9, "w2B": 1.25, "w3B": 1.6, "wHR": 2.0}
 
 
@@ -233,6 +234,9 @@ def test_season_constants_have_readable_names(con):
         "double_weight": 1.25,
         "triple_weight": 1.6,
         "home_run_weight": 2.0,
+        "runs_per_win": 9.5,
+        "stolen_base_runs": 0.2,
+        "caught_stealing_runs": -0.4,
     }
 
 

@@ -56,6 +56,11 @@ KEYS = {
         "season, home_team_id, inning, is_bottom, home_score_difference, outs, bases"
     ),
     "analytics.fct_play_wpa": "game_id, play_number",
+    "analytics.leverage_index": "season, inning, is_bottom, home_score_difference, outs, bases",
+    "analytics.fct_framing_game": "game_id, catcher_id, pitcher_id",
+    "analytics.fct_pitcher_war_game": "game_id, team_id, player_id",
+    "analytics.fct_runner_advances": "game_id, play_number, runner_id",
+    "analytics.fct_batter_war_game": "game_id, team_id, player_id",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
     "staging.mlb_teams": 30,
@@ -81,6 +86,11 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.league_baselines": 2,
     "analytics.win_expectancy": 302400,  # 30 parks, 10 innings, 2 halves, 21 scores, 24 situations
     "analytics.fct_play_wpa": 189311,
+    "analytics.leverage_index": 9600,
+    "analytics.fct_framing_game": 21287,
+    "analytics.fct_pitcher_war_game": 20868,
+    "analytics.fct_runner_advances": 31562,
+    "analytics.fct_batter_war_game": 71550,
 }
 
 

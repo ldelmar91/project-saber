@@ -8,6 +8,11 @@
 -- acting_runner_id: the runner who stole, was caught stealing or was picked off, taking the one
 -- furthest along if there were several; on any other play, the runner furthest along. Null with
 -- the bases empty.
+-- batter_position and first_fielder are position numbers: 1 is pitcher to 9 is right field, 10 is
+-- designated hitter and 11 is pinch-hitter.
+-- first_result, second_result and third_result say what became of the runner who began the play
+-- on that base: scored, out, or the base he reached. Null without a runner, and when the file
+-- doesn't say, such as when another runner's out ended the inning.
 create or replace table staging.retrosheet_plays as
 select
     season,
@@ -19,6 +24,7 @@ select
     batteam as batting_team_id,
     pitteam as fielding_team_id,
     batter as batter_id,
+    bat_f as batter_position,
     pitcher as pitcher_id,
     case
         when bathand <> 'B' then bathand
@@ -43,6 +49,36 @@ select
         when 1 in (sb2, cs2, pko1) then br1_pre
         else coalesce(br3_pre, br2_pre, br1_pre)
     end as acting_runner_id,
+    f2 as catcher_id,
+    f3 as first_baseman_id,
+    f4 as second_baseman_id,
+    f5 as third_baseman_id,
+    f6 as shortstop_id,
+    f7 as left_fielder_id,
+    f8 as center_fielder_id,
+    f9 as right_fielder_id,
+    firstf as first_fielder,
+    case
+        when br1_pre is null then null
+        when brout1 > 0 then 'out'
+        when run1 is not null then 'scored'
+        when br3_post = br1_pre then 'third'
+        when br2_post = br1_pre then 'second'
+        when br1_post = br1_pre then 'first'
+    end as first_result,
+    case
+        when br2_pre is null then null
+        when brout2 > 0 then 'out'
+        when run2 is not null then 'scored'
+        when br3_post = br2_pre then 'third'
+        when br2_post = br2_pre then 'second'
+    end as second_result,
+    case
+        when br3_pre is null then null
+        when brout3 > 0 then 'out'
+        when run3 is not null then 'scored'
+        when br3_post = br3_pre then 'third'
+    end as third_result,
     balls,
     strikes,
     pitches as pitch_sequence,

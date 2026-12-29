@@ -129,6 +129,7 @@ def cmd_transform(_args: argparse.Namespace) -> int:
     if con is None:
         return 1
     with con:
+        create_raw_tables(con)  # adds any raw column that is newer than the database
         return _transform(con)
 
 

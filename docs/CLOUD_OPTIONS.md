@@ -1,13 +1,13 @@
 # Cloud storage and compute options
 
-_Research from Dec 15, 2026. **No service is chosen.** Decided Dec 15, 2026: the database stays local for the MVP, then these options are explored before any history is added. Recheck every price and limit first._
+_Research from Dec 15, 2026. **No service is chosen.** Changed Dec 29, 2026: history is loaded locally first, and storage is chosen in M12. Recheck every price and limit first._
 
 ## Goal and constraints
 - Don't keep many GB of baseball data on the owner's computer.
-- Spend **under $20 a month** in a month of heavy use, and about $0 in a quiet one.
+- Spend **$0 a month if possible, and never more than $5**, including the public chat. One-time fees are fine.
 - **No runaway costs.** Prefer services that stop over services that only send an alert.
 - **No paying forever to keep the project.** Cancelling any service must not lose data or code.
-- Storage and the app stay private: the Savant and FanGraphs data is for private use only.
+- Storage stays private, and so does the app until M13: the Savant and FanGraphs data is for private use only. The public site shows only data its sources allow.
 
 ## Current leaning
 1. **R2 + MotherDuck Lite for the project itself.** It's the cheapest fit and keeps DuckDB and most of the SQL.

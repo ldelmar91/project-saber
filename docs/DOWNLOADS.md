@@ -72,4 +72,4 @@ The constants and park factors come from FanGraphs' Guts page. By hand, copy the
 `data/raw/schedule/` holds the 2025 schedule from M1, used only to match game IDs: 2,430 games, about 3 MB. `saber fetch` doesn't download it. If it is lost, `uv run saber backfill` gets it again, but also downloads 407 MB of box scores that nothing uses. Recheck MLB's terms first (design doc §4).
 
 ## Adding another season
-Not yet. No history is added until cloud hosting has been explored (design doc §12.7). Savant is also set up only for 2025's dates, and the schedule needs a way to download without box scores.
+Not yet: this is milestone M8. Savant is set up only for 2025's dates, and the schedule needs a way to download without box scores.

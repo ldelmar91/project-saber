@@ -1,12 +1,12 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 11, Dec 28, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 12, Dec 29, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
-A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The goal is learning, not polish. Budget: about 40 hours over the 2026 holidays for the MVP, then an ongoing project.
+A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The MVP put learning ahead of polish. The next phase also aims for a finished site that other people can use. Budget: about 40 hours over the 2026 holidays for the MVP (done Dec 28, 2026), then an ongoing project that costs as close to nothing as possible to run.
 
 ## Problem statement
-Public baseball data is rich but scattered, and exploring it usually means knowing both where the data lives and how to query it. Build a local warehouse that joins four public sources (season stats, game and play records, pitch tracking and advanced metrics) and an agent you can chat with to explore it, grounded in tested metrics and a context library. Prove it on the 2025 season, then extend back to 2015.
+Public baseball data is rich but scattered, and exploring it usually means knowing both where the data lives and how to query it. Build a local warehouse that joins four public sources (season stats, game and play records, pitch tracking and advanced metrics) and an agent you can chat with to explore it, grounded in tested metrics and a context library. Prove it on the 2025 season (done), then extend it to 2015–2026 and share it as a website.
 
 ## MVP goals
 1. A DuckDB warehouse of the 2025 regular season from four sources: Lahman (season stats), Retrosheet (games and plays), Baseball Savant (pitches and batted balls) and FanGraphs (WAR, and inputs and checks for the other advanced stats), with player and game IDs matched across them.
@@ -25,6 +25,15 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 - The chat agent answers at least ~80% of a 15–20 question golden set correctly, including at least 2 of its 3 trap questions, where the obvious query runs but misleads.
 - Tests pass; the README explains how to run it and how it works; the attribution each source requires is in the README and the app; no secrets or raw data in the repo.
 
+## Next phase goals (approved Dec 29, 2026)
+1. Seasons 2015 to 2026, with career season totals from Lahman's older years.
+2. A documented way to get data during a season as well as after it, tested on 2025 before it is needed.
+3. A website that replaces Streamlit, with career player pages, a season picker and charts, in the chat too.
+4. An agent that improves from people's feedback and handles cause-and-effect questions honestly.
+5. A public version that costs $0 a month if possible and never more than $5.
+
+**Non-goals (next phase):** making money, paid data feeds, open sign-up, postseason games, predictions.
+
 ## Architecture
 Files from four sources (scripted where the site allows it, otherwise downloaded by hand) → local cache (gitignored) → DuckDB raw tables → SQL staging and analytics layers → Tier 1 metrics → Streamlit app (chat + small dashboard).
 - **One named source per stat:** Lahman for season totals (Retrosheet when Lahman has not covered a season yet), Retrosheet for standings, games, plays and date ranges, Savant for tracking data. We calculate the advanced stats, WAR included, from Retrosheet and Savant, with FanGraphs' constants and park factors where a formula needs them. When two sources hold the same number, one is the answer and the other is a check, so the agent never has two answers to choose from.
@@ -33,17 +42,20 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Agent, two tiers:** Tier 1 tools run tested metric SQL (standings, leaderboards, player stats). Tier 2 writes read-only SQL against the analytics layer only, guided by the context library. SQL is always shown; assumptions are stated; it asks when a term is undefined.
 - **Context library (markdown in the repo):** schema docs, glossary and business rules ("slump," "qualified"), metric definitions, worked question-to-SQL examples, agent instructions. Good logic from chats gets promoted into the library with human approval.
 - **Built to grow:** nothing hardcodes "today" or 2025; "this season" means the latest loaded season. Adding a season means adding its files and running the same load.
-- **MLB Stats API:** not used until the foundation is built and live data is needed, except that the cached schedule matches Savant's game IDs to Retrosheet's. It never supplies a stat. The rest of the M1 code and cache stays in place, unused.
+- **MLB Stats API:** not used until live data is needed, with two exceptions: the cached schedule matches Savant's game IDs to Retrosheet's, and M7 tests whether the API could cover a season in progress. It never supplies a stat. The rest of the M1 code and cache stays in place, unused.
 
 ## Key decisions
 | Decision | Choice | Why / alternative |
 |---|---|---|
 | Database | DuckDB | Single file, no server, columnar, Snowflake-like SQL. Postgres needs a server; cloud warehouse adds cost. |
-| Chat and dashboard | Streamlit | Pure Python, built-in chat widgets, free hosting later. Evidence is SQL-friendly but weak for chat. |
+| Chat and dashboard | Streamlit for now; a website framework chosen in M9 replaces it | Streamlit suited the MVP: pure Python with built-in chat. Changed Dec 29, 2026: the owner wants a real website. Choosing before career pages and charts are built means building them once. The aim is a good site that is simple to maintain, not learning web development. |
 | Replay | None in the MVP | Exploring past seasons doesn't need it. It returns with the scout, where hiding the future matters. |
 | Agent | Own small loop on the Anthropic Python SDK | Learn how agents work, record every SQL statement and cap tool calls per question; Sonnet 5.6 default, chosen over Sonnet 5.5 and Haiku 5.5 on the golden set. The SDK's beta tool runner was the first plan. |
 | Sources | Lahman, Retrosheet, Baseball Savant and FanGraphs, each with its own role | Together they cover seasons, games, pitches and advanced metrics. Retrosheet alone is simpler but has no tracking data or WAR. Savant and FanGraphs alone have no game results. |
-| History | 2025 only, then back to 2015 once cloud hosting has been explored | 2015 is the first Statcast season. The size report shows 11 seasons would fit locally (about 10 GB), but the owner wants to explore hosting before pulling more data into local storage. |
+| History | 2015 to 2026, loaded locally; Lahman season totals before 2015 for careers | 2015 is the first Statcast season. Changed Dec 29, 2026: history no longer waits for cloud hosting, because it fits locally and compressed copies of the files make a later move easy. |
+| Running cost | Free first, $5 a month at most, and no subscription needed to keep the project alive | Saber earns nothing. One-time fees are fine. Code stays in git and the original files stay on a drive the owner keeps, so anything online can be rebuilt. |
+| Season in progress | Design it in M7 and build it in M12 | Retrosheet and Lahman publish after the season, and the 2027 season may start late because of the lockout. Cached 2025 files allow a rehearsal now. |
+| FanGraphs' constants and park factors | Keep importing them; refresh on a schedule during a season | About 13 requests cover 2015 to 2026. Calculating our own is the backup if FanGraphs blocks us or its terms rule out public use. |
 | Savant and FanGraphs access | Script, with a hand download as the fallback | Changed Dec 14, 2026: the owner chose to script private, low-volume pulls, because Savant for 2015 to 2025 would be at least 300 files by hand. MLB's terms prohibit automated scripts and FanGraphs supports only its member export, so the owner accepts the risk of losing access. Scripts never work around a block. |
 | WAR | Calculate it ourselves, for any dates; FanGraphs' WAR only checks it | The study (`docs/WAR_STUDY.md`) came within 0.02 wins of FanGraphs on average for pitchers. Batters come within 0.05, using Savant's fielding. A player's total adds the two. FanGraphs' WAR is not shown. |
 | Other advanced stats | Calculate wOBA, wRC+, FIP, ISO, BABIP, BB%, K%, BB/K and WPA from Retrosheet, for seasons and date ranges alike | Changed Dec 28, 2026: imported values can't be cut by date. FanGraphs' published values are the check. WPA needs our own win-expectancy table, so it comes close to FanGraphs' but doesn't match it exactly. |
@@ -63,14 +75,29 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Baseball Reference:** restricts automated access, and its `robots.txt` sets a 3-second crawl delay and closes some pages. A few spot checks are simplest by hand.
 
 ## Risks
-Players or games that don't match across sources (match through shared IDs, list what fails) · two sources giving different answers (one named source per stat) · downloads being incomplete or cut off at Savant's row limit (checklist and row-count checks) · terms changing, or a site blocking our scripts or access (fall back to hand downloads; keep the local cache; Lahman and Retrosheet still work alone) · pitch data being larger or slower than expected (measure 2025 before adding years) · four sources delaying the chat agent (build in order; if time runs short, start M3 before Savant is finished) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games and trades (tests) · agent accuracy and API cost (golden set, visible SQL, Console spend limit).
+Players or games that don't match across sources (match through shared IDs, list what fails) · two sources giving different answers (one named source per stat) · downloads being incomplete or cut off at Savant's row limit (checklist and row-count checks) · terms changing, or a site blocking our scripts or access (fall back to hand downloads; keep the local cache; Lahman and Retrosheet still work alone) · pitch data being larger or slower than expected (measure 2025 before adding years) · four sources delaying the chat agent (build in order; if time runs short, start M3 before Savant is finished) · time overrun (milestones that each run end to end; cut dashboard polish first) · data edge cases like doubleheaders, suspended games and trades (tests) · agent accuracy and API cost (golden set, visible SQL, Console spend limit) · MLB runs both Savant and the Stats API, so it could restrict both at once (keep our own copies) · public chat costs (hard limit, saved example chats) · older seasons being messier than 2025 (load 2026 first, then go back a year at a time).
 
 ## Milestones (MVP)
 M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; unused until live data) · M2 the 2025 warehouse, in three steps: (a) Lahman and Retrosheet games, (b) Retrosheet plays and FanGraphs, (c) Savant and the size report · M3 leaderboards, remaining Tier 1 metrics and a small dashboard · M4 agent and context library, then calculated advanced stats for any dates, then our own WAR and pitch-level questions · M5 golden-set eval and README.
 
+## Milestones (next phase)
+| Milestone | Done when |
+|---|---|
+| M6 Quick wins, in Streamlit | Answers can be rated up or down with a reason, ratings are saved with the chat, and standings have a line chart over time |
+| M7 Ingest design | Every input has a named source during and after a season, terms are checked, and a day-by-day 2025 rehearsal is compared with the warehouse |
+| M8 History | 2015 to 2026 load with one command and pass the validation checks, and career season totals work |
+| M9 Website decision | The same small page is built in two frameworks and the owner picks one |
+| M10 New site, run locally | It replaces Streamlit, with new navigation, a season picker, career player pages and charts |
+| M11 Harder questions | The golden set covers cause-and-effect questions, and answers separate evidence from opinion |
+| M12 Daily updates | A season in progress updates on a schedule, picks up corrections and shows how current it is |
+| M13 Public version | The site is online within the cost limit, showing only data its sources allow |
+
+M9's research can start any time. M12 can move earlier once the 2027 season has a start date.
+
 ## Roadmap
-**Next:** a sturdier, repeating way to get Savant data and FanGraphs' constants and park factors, for past seasons and for a season in progress from 2027 (design doc §12.19) · explore cloud hosting, with an eventual public version in mind ([options](docs/CLOUD_OPTIONS.md)) · extend the history from 2025 back to 2015, with career questions, once cloud hosting has been explored · our own run expectancy and wOBA weights, checked against FanGraphs · platoon splits and runners in scoring position · leading indicators, such as whether better contact quality comes before a hot streak · live season from the MLB Stats API · CI · token cost tracking.
-**Later:** season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · seasons before 2015 · postseason · deploy (chat local or password-protected) · dbt · Mariners daily briefing · orchestrator · retrieval over articles.
+**Next:** milestones M6 to M13 above.
+**Later:** platoon splits and runners in scoring position · leading indicators, such as whether better contact quality comes before a hot streak · CI · token cost tracking · our own run expectancy and wOBA weights, checked against FanGraphs · season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · play and pitch data before 2015 · postseason · dbt · Mariners daily briefing · orchestrator · retrieval over articles.
+**Idea, not decided:** a login so only invited people can use the public chat.
 
 ## Tooling plan
 - **Context lives in files, not chat:** CLAUDE.md (how to work in the repo), this brief (what and why), PROGRESS.md (done, next, open questions; updated and committed at the end of every session), plus `.claude/` and `.mcp.json`.

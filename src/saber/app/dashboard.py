@@ -727,15 +727,14 @@ STARTERS = (
 
 
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
+FITS_IN_LIST = 6  # past chats shown without scrolling
+LIST_HEIGHT = 290  # pixels, for a longer list: it fits under the button on a small laptop
+LIST_WIDTH = 420  # pixels, or the screen's width when that is less
 
 
 def ask_tab() -> None:
     """Chat with the agent. Each reply lists the tools it used and the SQL behind it."""
-    st.caption(
-        "Ask about the loaded seasons in plain words. Answers come from the same data as "
-        "Explore, and each one shows how it was found. It can't predict games, and it has "
-        "regular-season stats only, no postseason."
-    )
+    st.caption(views.ask_intro(run("seasons")))
     if not chat.has_api_key():
         st.warning(
             "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "
@@ -743,33 +742,41 @@ def ask_tab() -> None:
         )
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
-    chat_sidebar()
-    if turns:
-        st.caption(
-            "Follow-ups remember this conversation. It is saved after each answer; start "
-            "another with New chat in the sidebar."
-        )
+    chat_bar()
+    follow_ups = st.empty()  # filled as soon as a question is asked, so the page doesn't shift
 
     answers = 0
     for number, turn in enumerate(turns):
         show_turn(turn, number, answers)
         answers += "error" not in turn
 
+    new_turn = st.container()  # above the question box, where the answer will be
     question = None
+    starters = st.empty()
     if not turns:
-        st.caption("Try one of these, or ask your own below:")
-        starters = st.container(horizontal=True)
-        for number, text in enumerate(STARTERS):
-            if starters.button(text, key=f"ask_starter_{number}"):
-                question = text
+        with starters.container():
+            st.caption("Try one of these, or ask your own below:")
+            row = st.container(horizontal=True, gap="xsmall")
+            for number, text in enumerate(STARTERS):
+                if row.button(text, key=f"ask_starter_{number}"):
+                    question = text
     question = st.chat_input("Ask a question, such as: Who led the AL in home runs?") or question
+    if turns or question:
+        follow_ups.caption(
+            "Follow-ups remember this conversation. It is saved after each answer; start "
+            "another with New chat above."
+        )
     if not question:
         return
-    with st.chat_message("user"):  # show the question at once, before the answer comes
+    starters.empty()
+    with new_turn.chat_message("user"):  # show the question at once, before the answer comes
         st.markdown(question)
     asked_at = history_files.now()
     turn: dict[str, Any] = {"question": question, "asked_at": asked_at.isoformat()}
-    with st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."):
+    with (
+        new_turn,
+        st.spinner("Looking that up in the stats tables. Most answers take 5 to 20 seconds."),
+    ):
         try:
             agent = make_agent()
             answer = agent.ask(question, history)
@@ -785,7 +792,7 @@ def ask_tab() -> None:
     turns.append(turn)
     if "error" not in turn:
         save_current_chat(turns, history, asked_at)
-    st.rerun()  # draw the new turn above the question box, with the earlier ones
+    st.rerun()  # draw the new turn with the earlier ones
 
 
 def save_current_chat(
@@ -814,9 +821,17 @@ def start_new_chat() -> None:
 
 
 def open_chat(chat_id: str) -> None:
-    """Reopen a saved chat: its turns to show and its history, so follow-ups work."""
-    saved = history_files.load_chat(chat_id)
+    """Reopen a saved chat: its turns to show and its history, so follow-ups work.
+
+    The list closes either way. If the file can't be read, the chat that was open stays.
+    """
     state = st.session_state
+    state["ask_past_chats"] = False
+    try:
+        saved = history_files.load_chat(chat_id)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        state["ask_open_failed"] = True
+        return
     state["ask_turns"] = saved["turns"]
     state["ask_history"] = saved["history"]
     state["ask_chat_id"] = chat_id
@@ -832,6 +847,7 @@ def delete_chat(chat_id: str) -> None:
     if st.session_state.get("ask_chat_id") == chat_id:
         start_new_chat()
     st.session_state["ask_confirm_delete"] = None
+    st.session_state["ask_past_chats"] = True  # stay open, to delete another
 
 
 def ask_to_delete(chat_id: str | None) -> None:
@@ -849,71 +865,88 @@ def forget_chat_display() -> None:
     forget_state("ask_details_", "ask_rating_outcome_")
 
 
-def chat_sidebar() -> None:
-    """Past chats in the sidebar, newest first, under Today, Yesterday and Earlier.
+def chat_bar() -> None:
+    """The row at the top of Ask: New chat, and Past chats, which opens the list of them."""
+    chats = history_files.list_chats()
+    row = st.container(horizontal=True, gap="small")
+    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
+    # on_change="rerun" keeps whether the list is open in the session state, so that open_chat
+    # can close it.
+    past = row.popover(
+        f"Past chats ({len(chats)})" if chats else "Past chats",
+        key="ask_past_chats",
+        on_change="rerun",
+    )
+    with past:
+        past_chats(chats)
+    if st.session_state.pop("ask_open_failed", False):
+        st.error("This chat couldn't be opened.")
+
+
+def past_chats(chats: list[dict[str, Any]]) -> None:
+    """Saved chats, newest first, under Today, Yesterday and Earlier.
 
     The open chat's button is highlighted. Delete asks first, then moves the file to
     data/chats/deleted/.
     """
-    sidebar = st.sidebar
-    sidebar.button(
-        "New chat",
-        key="ask_new_chat",
-        icon=":material/add:",
-        on_click=start_new_chat,
-        width="stretch",
-    )
-    chats = history_files.list_chats()
     if not chats:
-        sidebar.caption("Your chats are saved here after each answer.")
+        st.caption("Your chats are saved here after each answer.")
         return
-    sidebar.markdown("##### Chats")
-    shown = chats[: history_files.LISTED]
-    older = chats[history_files.LISTED :]
-    if older and sidebar.toggle(f"Show older chats ({len(older)})", key="ask_show_older"):
-        shown = chats
+    older = len(chats) - history_files.LISTED
+    show_older = older > 0 and st.session_state.get("ask_show_older")
+    shown = chats if show_older else chats[: history_files.LISTED]
     today = history_files.now().date()
     group = None
-    for saved in shown:
-        label = history_files.group_label(saved["updated"], today)
-        if label != group:
-            group = label
-            sidebar.caption(label)
-        chat_entry(sidebar, saved)
+    # A long list scrolls; a short one is only as tall as it needs to be.
+    height = LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content"
+    with st.container(height=height, width=LIST_WIDTH, border=False, gap="xxsmall"):
+        for saved in shown:
+            label = history_files.group_label(saved["updated"], today)
+            if label != group:
+                group = label
+                st.caption(label)
+            chat_entry(saved)
+    if older > 0:
+        st.toggle(f"Show older chats ({older})", key="ask_show_older")
 
 
-def chat_entry(sidebar: Any, saved: dict[str, Any]) -> None:
-    """One chat in the sidebar: its title to open it and a delete button, or the confirm step."""
-    chat_id = saved["id"]
+def chat_entry(saved: dict[str, Any]) -> None:
+    """One chat in the list: its title to open it and a delete button, or the confirm step."""
+    chat_id, title = saved["id"], saved["title"]
     if st.session_state.get("ask_confirm_delete") == chat_id:
-        box = sidebar.container(border=True)
-        box.markdown("**Delete this chat?**")
-        box.caption(saved["title"])
-        row = box.container(horizontal=True)
-        row.button(
-            "Delete",
-            key=f"ask_delete_yes_{chat_id}",
-            type="primary",
-            on_click=delete_chat,
-            args=(chat_id,),
-        )
-        row.button("Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,))
+        with st.container(border=True):
+            st.markdown("**Delete this chat?**")
+            st.markdown(title)
+            st.caption("It leaves this list. A copy stays in data/chats/deleted, with any ratings.")
+            row = st.container(horizontal=True)
+            row.button(
+                "Delete",
+                key=f"ask_delete_yes_{chat_id}",
+                type="primary",
+                on_click=delete_chat,
+                args=(chat_id,),
+            )
+            row.button(
+                "Cancel", key=f"ask_delete_no_{chat_id}", on_click=ask_to_delete, args=(None,)
+            )
         return
-    row = sidebar.container(horizontal=True, vertical_alignment="center", gap="small")
+    # A row that never wraps keeps the delete button beside its own chat at every width. The
+    # title sits in a container that takes the space left over, so the titles line up.
+    row = st.container(horizontal=True, wrap=False, vertical_alignment="center", gap="small")
     is_open = st.session_state.get("ask_chat_id") == chat_id
-    row.button(
-        saved["title"],
+    row.container().button(
+        title,
         key=f"ask_open_{chat_id}",
         type="secondary" if is_open else "tertiary",
         on_click=open_chat,
         args=(chat_id,),
-        width="stretch",
+        wrap=False,  # a long title is cut with an ellipsis
     )
     row.button(
         "",
         key=f"ask_delete_{chat_id}",
         icon=":material/delete:",
-        help="Delete this chat",
+        help=f"Delete: {title}",
         type="tertiary",
         on_click=ask_to_delete,
         args=(chat_id,),
@@ -1058,6 +1091,7 @@ def explore_tab() -> None:
         required=True,
         key="explore_view",
         label_visibility="collapsed",
+        persist_state="page",  # kept during a visit to Ask
     )
     if view == "Glossary":
         glossary_tab()

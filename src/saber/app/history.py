@@ -3,7 +3,7 @@
 Each file holds what the Ask tab shows (the questions, replies, steps, SQL, token use and any
 rating, with its reason) and the API message history, so a reopened chat can take follow-ups.
 Saved chats also let past answers be checked. Pure functions, so tests can check them without
-Streamlit; dashboard.py draws the sidebar.
+Streamlit; dashboard.py draws the list.
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ def delete_chat(chat_id: str, folder: Path | None = None) -> None:
 
 
 def group_label(updated: datetime, today: date) -> str:
-    """The sidebar heading a chat goes under: Today, Yesterday or Earlier (in local time)."""
+    """The heading a chat goes under: Today, Yesterday or Earlier (in local time)."""
     day = updated.astimezone().date()
     if day >= today:
         return "Today"

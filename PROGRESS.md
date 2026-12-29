@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done and its first of six pull requests built (ratings that keep the reason, and `saber ratings`) |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and the second is built (the Ask page without a sidebar) |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,45 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review PR 2, the Ask page
+PR 1 is merged (#72). This is PR 2 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md` (gitignored), items 2a to 2e.
+
+**Done**
+- There is no sidebar. "New chat" and "Past chats (5)" are in a row at the top of Ask. Past chats opens a popover (a small panel attached to its button) with the same groups and the newest 20, and "Show older chats" under them.
+- Choosing a chat closes the list. Deleting one keeps it open. If a chat's file can't be read, the app says "This chat couldn't be opened." and keeps the current chat.
+- Each delete icon stays on its chat's row, and long titles are cut with "…". The tooltip names the chat, and the confirm step says where the chat goes.
+- A new question and its spinner appear above the chat box, where the answer will be, and the starter buttons go away at once.
+- The Ask intro names the loaded seasons, from the data. Two seasons, or a run with a gap, are listed one by one.
+- Explore reopens on the view you left, with its team, player and period.
+
+**Decisions made (owner)**
+1. No sidebar. This reverses decision 6 of "Saved chat history in the Ask tab" (2026-12-28).
+2. Chats and ratings stay on this computer, out of GitHub, until cloud storage is in place.
+3. The list stays open after a delete, and closes if a chat can't be opened, so the message isn't covered.
+
+**Checked**
+- 793 tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In a visible browser window at 1024 px and 375 px, with made-up chats and a fake agent: opening, starting and deleting chats, asking a first question and a follow-up, and going between Ask and Explore ten times without the tabs moving.
+- After a follow-up in a chat two answers long, the page stays where it was. It doesn't jump to the top, and it doesn't follow a long answer down.
+
+**Not done or not checked**
+- No live question was asked.
+- The delete icons still share one screen-reader name, because Streamlit has no setting for it. The chat's title is only in the tooltip.
+- The open chat's title sits slightly to the right of the others, because its highlight is a box with padding.
+- At 375 x 812 the chat box is on the first screen, but it can wrap to a taller box that runs about 12 px past the bottom. A smaller phone screen would need a shorter intro or fewer starter questions.
+- Clicking another control while an answer is loading, "Past chats" included, stops that answer. PR 3 adds the message for it.
+- The Ask screenshot in the README (`docs/images/ask.png`) still shows the sidebar and the old intro.
+
+**Next**
+1. PR 3: a clear message after Stop.
+2. PR 4: seven small fixes to Standings and Explore.
+3. PR 5 and PR 6: the season charts. Their wording in `context/` needs the owner's approval first.
+4. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+5. M8: the intro says Ask knows who won the pennants and the World Series. That comes from Lahman, so check it before loading a season Lahman doesn't cover yet.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review done, and PR 1 (ratings for Claude Code)
 The rating buttons are merged (#71). The owner ran `/ux-review thorough` and approved a list of enhancements, to be built as six pull requests. The list is in `ux-reviews/2026-12-29-thorough/enhancements.md`, which is gitignored, so open it from the main checkout.
@@ -606,7 +645,7 @@ The owner asked to be able to return to older chats. Discovery first: the owner 
 3. Title: the first question, cut at a word to about 60 characters. No AI-made titles.
 4. Delete only, with a confirm step; it moves the file to `data/chats/deleted/`. No rename.
 5. The newest 20 under Today, Yesterday and Earlier, with "Show older chats" for the rest.
-6. The sidebar shows on Ask only.
+6. The sidebar shows on Ask only. (Reversed on 2026-12-29: there is no sidebar; chats are listed inside Ask.)
 7. Saved after each answer; failed questions aren't saved; an empty chat isn't saved.
 8. "New chat" in the sidebar replaces the "New conversation" button.
 9. Checked with two live questions (owner's OK).

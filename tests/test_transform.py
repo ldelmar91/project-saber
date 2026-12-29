@@ -46,7 +46,7 @@ def fetch(con, query):
 
 def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
     counts = run_transforms(con)
-    assert len([t for t in counts if t.startswith("staging.")]) == 19
+    assert len([t for t in counts if t.startswith("staging.")]) == 21
     assert set(counts.values()) == {0}
     assert run_transforms(con) == counts
 
@@ -187,8 +187,8 @@ def test_game_scores_go_to_the_right_team(con):
     assert rows == [("AAA", 5, "BBB", 2, "AAA", "2025-05-01", "2025-06-07")]
 
 
-def test_fangraphs_metrics_use_the_shared_player_id(con):
-    """A player who never batted has no wOBA; FanGraphs' 0 would rank them last."""
+def test_fangraphs_war_uses_the_shared_player_id(con):
+    """In staging, a player who never batted has no wOBA; FanGraphs' 0 would look real."""
     add_person(con, "testa01", "testa001")
     person = {"key_person": "a", "key_uuid": "a", "key_retro": "testa001"}
     insert(con, "chadwick_people", person | {"key_fangraphs": "34"})
@@ -200,11 +200,79 @@ def test_fangraphs_metrics_use_the_shared_player_id(con):
     run_transforms(con)
     batting = "select * from analytics.fct_advanced_batting_season order by season"
     assert fetch(con, batting) == [
-        (2024, "testa001", 1.5, 0, -100),  # batted and never reached base: a real 0
-        (2025, "testa001", 1.5, None, None),
+        (2024, "testa001", 1.5),
+        (2025, "testa001", 1.5),
+    ]
+    published = "select season, woba, wrc_plus from staging.fangraphs_batting order by season"
+    assert fetch(con, published) == [
+        (2024, 0, -100),  # batted and never reached base: a real 0
+        (2025, None, None),
     ]
     pitching = fetch(con, "select * from analytics.fct_advanced_pitching_season")
-    assert pitching == [(2025, "testa001", 1.5, 3.25)]
+    assert pitching == [(2025, "testa001", 1.5)]
+
+
+CONSTANTS = {"season": 2025, "wOBA": 0.3, "wOBAScale": 1.25, "R/PA": 0.12, "cFIP": 3.1}
+CONSTANTS |= {"wBB": 0.7, "wHBP": 0.72, "w1B": 0.9, "w2B": 1.25, "w3B": 1.6, "wHR": 2.0}
+
+
+def test_season_constants_have_readable_names(con):
+    insert(con, "fangraphs_constants", CONSTANTS)
+    run_transforms(con)
+    cursor = con.execute("select * from analytics.season_constants")
+    row = dict(zip([column[0] for column in cursor.description], cursor.fetchone(), strict=True))
+    assert row == {
+        "season": 2025,
+        "league_woba": 0.3,
+        "woba_scale": 1.25,
+        "runs_per_plate_appearance": 0.12,
+        "fip_constant": 3.1,
+        "walk_weight": 0.7,
+        "hit_by_pitch_weight": 0.72,
+        "single_weight": 0.9,
+        "double_weight": 1.25,
+        "triple_weight": 1.6,
+        "home_run_weight": 2.0,
+    }
+
+
+def test_park_factors_find_the_team_by_nickname_within_its_season(con):
+    red = TEAM | {"teamID": "RED", "teamIDretro": "RED", "name": "Boston Red Sox"}
+    white = TEAM | {"teamID": "WHI", "teamIDretro": "WHI", "name": "Chicago White Sox"}
+    angels = TEAM | {"teamID": "LAA", "teamIDretro": "ANA"}
+    angels |= {"name": "Los Angeles Angels of Anaheim"}
+    insert(con, "lahman_teams", red, white, angels, red | {"season": 2024, "teamIDretro": "OLD"})
+    for team, factor in (("Red Sox", 104), ("White Sox", 98), ("Angels", 100), ("Expos", 90)):
+        row = {"season": 2025, "Team": team, "Basic (5yr)": factor}
+        insert(con, "fangraphs_park_factors", row)
+    run_transforms(con)
+    # An unknown team keeps its row, so the data test can catch it.
+    query = "select team_id, park_factor from analytics.park_factors order by park_factor"
+    assert fetch(con, query) == [(None, 0.9), ("WHI", 0.98), ("ANA", 1.0), ("RED", 1.04)]
+
+
+def test_league_baselines_compare_each_league_with_the_season(con):
+    """AAA (AL): a walk, an intentional walk and an out. BBB (NL): a homer and an out."""
+    insert(con, "fangraphs_constants", CONSTANTS)
+    insert(con, "lahman_teams", TEAM)
+    national = {"teamID": "BBL", "teamIDretro": "BBB", "lgID": "NL"}
+    insert(con, "lahman_teams", TEAM | national)
+    play = PLAY | {"pa": 1, "ab": 0, "single": 0, "double": 0, "triple": 0, "hr": 0}
+    play |= {"walk": 0, "iw": 0, "hbp": 0, "sf": 0}
+    lines = [
+        ("AAA", {"walk": 1}),
+        ("AAA", {"walk": 1, "iw": 1}),
+        ("AAA", {"ab": 1}),
+        ("BBB", {"ab": 1, "hr": 1}),
+        ("BBB", {"ab": 1}),
+    ]
+    for number, (team, result) in enumerate(lines, start=1):
+        insert(con, "retrosheet_plays", play | {"pn": number, "batteam": team} | result)
+    run_transforms(con)
+    rows = fetch(con, "select * from analytics.league_baselines order by league")
+    assert [row[:2] for row in rows] == [(2025, "AL"), (2025, "NL")]
+    # wOBA .350 (0.7 / 2; the intentional walk doesn't count) and 1.000 (2.0 / 2).
+    assert [row[2] for row in rows] == pytest.approx([0.05 / 1.25 + 0.12, 0.7 / 1.25 + 0.12])
 
 
 def test_fangraphs_innings_become_outs(con):

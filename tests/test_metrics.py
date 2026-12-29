@@ -543,22 +543,52 @@ def test_leaders_refuse_unknown_choices(con, kwargs, message):
 
 
 def advanced(con, player, *, batting=None, pitching=None, season=2025):
-    """FanGraphs rows: batting=(fwar, woba, wrc_plus), pitching=(fwar, fip)."""
-    if batting:
-        fwar, woba, wrc_plus = batting
-        insert(
-            con,
-            "fct_advanced_batting_season",
-            {"season": season, "player_id": player, "fwar": fwar, "woba": woba}
-            | {"wrc_plus": wrc_plus},
-        )
-    if pitching:
-        fwar, fip = pitching
-        insert(
-            con,
-            "fct_advanced_pitching_season",
-            {"season": season, "player_id": player, "fwar": fwar, "fip": fip},
-        )
+    """FanGraphs' fWAR for a player's batting, pitching or both."""
+    for side, fwar in (("batting", batting), ("pitching", pitching)):
+        if fwar is not None:
+            row = {"season": season, "player_id": player, "fwar": fwar}
+            insert(con, f"fct_advanced_{side}_season", row)
+
+
+NO_PLAYS = {
+    name: 0
+    for name in (
+        "plate_appearances", "at_bats", "hits", "singles", "doubles", "triples", "home_runs",
+        "walks", "intentional_walks", "strikeouts", "hit_by_pitch", "sacrifice_flies",
+    )
+}  # fmt: skip
+MAY = date(2025, 5, 1)
+
+
+def plays(
+    con, batter="batta001", pitcher="pitcp001", teams=("AAA", "CCC"), day=MAY, outs=0, **counts
+):
+    """Many plays added up in one row, which the metrics only ever sum. teams: (batting, fielding).
+
+    Hits and at-bats come from the counts given; `out_at_bats` adds hitless at-bats.
+    """
+    row = NO_PLAYS | {k: v for k, v in counts.items() if k != "out_at_bats"}
+    row["hits"] = row["singles"] + row["doubles"] + row["triples"] + row["home_runs"]
+    row["at_bats"] = row["hits"] + row["strikeouts"] + counts.get("out_at_bats", 0)
+    row["plate_appearances"] = (
+        row["at_bats"] + row["walks"] + row["hit_by_pitch"] + row["sacrifice_flies"]
+    )
+    row |= {"season": day.year, "game_date": day, "batter_id": batter, "pitcher_id": pitcher}
+    row |= {"batting_team_id": teams[0], "fielding_team_id": teams[1]}
+    insert(con, "fct_plays", row | {"outs_before": 0, "outs_after": outs})
+
+
+def add_constants(con, season=2025, parks=None, al=0.12, nl=0.12, **changes):
+    """Round-number constants, neutral parks unless given, and each league's wRC per PA."""
+    row = {"season": season, "league_woba": 0.3, "woba_scale": 1.25, "fip_constant": 3.0}
+    row |= {"runs_per_plate_appearance": 0.12, "walk_weight": 0.7, "hit_by_pitch_weight": 0.8}
+    row |= {"single_weight": 0.9, "double_weight": 1.2, "triple_weight": 1.6}
+    insert(con, "season_constants", row | {"home_run_weight": 2.0} | changes)
+    for team, factor in ({"AAA": 1.0, "BBB": 1.0, "CCC": 1.0} | (parks or {})).items():
+        insert(con, "park_factors", {"season": season, "team_id": team, "park_factor": factor})
+    for league, wrc in (("AL", al), ("NL", nl)):
+        row = {"season": season, "league": league, "wrc_per_plate_appearance": wrc}
+        insert(con, "league_baselines", row)
 
 
 def test_a_two_way_players_fwar_is_batting_plus_pitching(con):
@@ -566,17 +596,16 @@ def test_a_two_way_players_fwar_is_batting_plus_pitching(con):
     lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=600)
     lahman_pitching(con, 2025, "AAA", 1, "batta001", league="AL", outs_pitched=150)
     lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", plate_appearances=600)
-    advanced(con, "batta001", batting=(4.04, 0.3812, 151.6), pitching=(1.98, 3.456))
-    advanced(con, "battb001", batting=(5.5, 0.35, 130.0))
-    advanced(con, "pitcp001", pitching=(-0.3, 5.0))  # pitched but no totals row: still listed
+    advanced(con, "batta001", batting=4.04, pitching=1.98)
+    advanced(con, "battb001", batting=5.5)
+    advanced(con, "pitcp001", pitching=-0.3)  # pitched but no totals row: still listed
     build_season_tables(con)
 
     lines = {line["player_name"]: line for line in metrics.advanced_season_lines(con, 2025, 2025)}
     ann = lines["Ann Batter"]
     assert (ann["batting_fwar"], ann["pitching_fwar"], ann["fwar"]) == (4.0, 2.0, 6.0)
-    assert (ann["woba"], ann["wrc_plus"], ann["fip"]) == (0.381, 152, 3.46)
     assert (ann["plate_appearances"], ann["outs_pitched"]) == (600, 150)
-    assert (ann["source"], ann["counts_source"]) == ("fangraphs", "lahman")
+    assert (ann["fwar_source"], ann["counts_source"]) == ("fangraphs", "lahman")
     assert lines["Pat Pitcher"]["woba"] is None
     assert lines["Pat Pitcher"]["fwar"] == -0.3
 
@@ -586,39 +615,223 @@ def test_a_two_way_players_fwar_is_batting_plus_pitching(con):
         ("Bo Batter", 5.5),
         ("Pat Pitcher", -0.3),
     ]
-    assert {r["source"] for r in war} == {"fangraphs"}
+    assert {r["fwar_source"] for r in war} == {"fangraphs"}
 
 
-def test_fangraphs_rate_leaders_use_the_same_qualifiers(con):
+def test_calculated_rate_leaders_use_the_same_qualifiers(con):
     add_leaders_season(con)
+    add_constants(con)
     lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
     lahman_batting(con, 2025, "BBB", 1, "battb001", league="AL", plate_appearances=501)
     lahman_pitching(con, 2025, "AAA", 1, "pitcp001", league="AL", outs_pitched=486)
     lahman_pitching(con, 2025, "BBB", 1, "pitcq001", league="AL", outs_pitched=485)
-    advanced(con, "batta001", batting=(3.0, 0.340, 120.4))
-    advanced(con, "battb001", batting=(4.0, 0.400, 160.0))  # one PA short
-    advanced(con, "pitcp001", pitching=(3.0, 3.50))
-    advanced(con, "pitcq001", pitching=(4.0, 2.00))  # one out short
+    plays(con, singles=30, out_at_bats=60, outs=60)
+    plays(con, "battb001", "pitcq001", ("BBB", "CCC"), home_runs=9)  # one PA and one out short
     build_season_tables(con)
 
-    for stat, value in (("woba", 0.34), ("wrc_plus", 120)):
+    for stat, value in (("woba", 0.3), ("wrc_plus", 100)):
         rows = metrics.advanced_leaders(con, 2025, stat)
         assert [(r["player_name"], r["value"]) for r in rows] == [("Ann Batter", value)]
         assert rows[0]["qualifying_plate_appearances"] == 502
     fip = metrics.advanced_leaders(con, 2025, "fip")
     assert [(r["player_name"], r["value"], r["qualifying_outs"]) for r in fip] == [
-        ("Pat Pitcher", 3.5, 486)
+        ("Pat Pitcher", 3.0, 486)
     ]
+    assert fip[0]["source"] == "retrosheet"
 
 
 def test_fip_leaders_rank_lowest_first_with_ties_at_two_places(con):
     add_leaders_season(con)
-    for player, fip in (("pitcp001", 3.104), ("pitcq001", 3.096), ("batta001", 2.5)):
+    # FIP is 2.5, then 3.104 and 3.096, which both show as 3.10.
+    # Each walk here is worth 3 runs over 1,500 innings.
+    for player, walks in (("pitcp001", 302), ("pitcq001", 298), ("batta001", 0)):
         lahman_pitching(con, 2025, "AAA", 1, player, league="AL", outs_pitched=500)
-        advanced(con, player, pitching=(1.0, fip))
+        plays(con, "battb001", player, ("CCC", "AAA"), outs=4500, walks=walks)
+    add_constants(con, fip_constant=2.5)
     build_season_tables(con)
     fip = metrics.advanced_leaders(con, 2025, "fip", limit=2)
     assert [(r["rank"], r["value"]) for r in fip] == [(1, 2.5), (2, 3.1), (2, 3.1)]
+
+
+def test_calculated_batting_formulas(con):
+    add_leaders_season(con)
+    add_constants(con)
+    plays(con, singles=10, doubles=4, triples=1, home_runs=5, strikeouts=20, out_at_bats=50)
+    plays(con, walks=12, intentional_walks=2, hit_by_pitch=3, sacrifice_flies=5)
+    [line] = [r for r in metrics.advanced_season_lines(con, 2025, 2025) if r["woba"] is not None]
+    # 90 AB, 110 PA. The two intentional walks count in BB% but not in wOBA.
+    points = 0.7 * 10 + 0.8 * 3 + 0.9 * 10 + 1.2 * 4 + 1.6 * 1 + 2.0 * 5
+    woba = points / (90 + 10 + 5 + 3)
+    assert line["woba"] == round(woba, 3)
+    assert line["wrc_plus"] == round(100 * ((woba - 0.3) / 1.25 + 0.12) / 0.12)
+    assert line["isolated_power"] == round((4 + 2 + 15) / 90, 3)
+    assert line["babip"] == round((20 - 5) / (90 - 20 - 5 + 5), 3)
+    assert (line["walk_rate"], line["strikeout_rate"]) == (10.9, 18.2)
+    assert line["walks_per_strikeout"] == 0.6
+    assert (line["fip"], line["source"]) == (None, "retrosheet")
+
+
+def test_calculated_pitching_formulas(con):
+    add_leaders_season(con)
+    add_constants(con)
+    plays(con, singles=20, home_runs=4, strikeouts=30, out_at_bats=45, outs=75)
+    plays(con, walks=8, intentional_walks=1, hit_by_pitch=2, sacrifice_flies=1, outs=6)
+    [line] = [r for r in metrics.advanced_season_lines(con, 2025, 2025) if r["fip"] is not None]
+    # 27 innings and 110 batters. Unlike wOBA, FIP counts the intentional walk.
+    assert line["fip"] == round((13 * 4 + 3 * (8 + 2) - 2 * 30) / 27 + 3.0, 2)
+    assert line["pitcher_babip"] == round((24 - 4) / (110 - 8 - 2 - 30 - 4), 3)
+    assert (line["pitcher_walk_rate"], line["pitcher_strikeout_rate"]) == (7.3, 27.3)
+    assert line["woba"] is None
+
+
+def test_wrc_plus_uses_each_teams_own_park_and_league(con):
+    """Regression: a traded player's whole wOBA used with each park missed by up to a point."""
+    add_leaders_season(con)
+    add_constants(con, parks={"AAA": 1.1, "CCC": 0.9}, al=0.12, nl=0.10)
+    plays(con, home_runs=20, out_at_bats=80)  # Alphas: .400 wOBA in a hitters' park
+    plays(con, teams=("CCC", "BBB"), day=date(2025, 8, 1), singles=60, out_at_bats=240)  # .180
+    alphas = 100 * ((0.4 - 0.3) / 1.25 + 0.12 * 0.9) / 0.12
+    gammas = 100 * ((0.18 - 0.3) / 1.25 + 0.12 * 1.1) / 0.10
+    start, end = MAY, date(2025, 8, 1)
+    [total] = [r for r in metrics.advanced_lines_by_dates(con, start, end) if r["woba"]]
+    assert total["wrc_plus"] == round((100 * alphas + 300 * gammas) / 400)
+    assert (total["woba"], total["teams"]) == (0.235, "Alphas, Gammas")
+    split = [r for r in metrics.advanced_lines_by_dates(con, start, end, by_team=True) if r["woba"]]
+    assert {r["team_id"]: r["wrc_plus"] for r in split} == {
+        "AAA": round(alphas),
+        "CCC": round(gammas),
+    }
+
+
+def test_rates_without_a_denominator_are_null(con):
+    add_leaders_season(con)
+    add_constants(con)
+    plays(con, walks=1, intentional_walks=1)  # no at-bat, no strikeout, nothing wOBA counts
+    [batter] = [r for r in metrics.advanced_lines_by_dates(con, MAY, MAY) if r["plate_appearances"]]
+    for stat in ("woba", "wrc_plus", "isolated_power", "babip", "walks_per_strikeout"):
+        assert batter[stat] is None, stat
+    assert batter["walk_rate"] == 100.0
+    [pitcher] = [r for r in metrics.advanced_lines_by_dates(con, MAY, MAY) if r != batter]
+    assert (pitcher["fip"], pitcher["pitcher_babip"]) == (None, None)  # no outs recorded
+
+
+def test_advanced_lines_by_dates_include_both_ends_and_use_the_seasons_constants(con):
+    add_leaders_season(con)
+    add_constants(con)
+    for day, homers in ((1, 9), (2, 1), (3, 1), (4, 9)):
+        plays(con, day=date(2025, 5, day), home_runs=homers, out_at_bats=9)
+    rows = metrics.advanced_lines_by_dates(con, date(2025, 5, 2), date(2025, 5, 3))
+    [batter] = [r for r in rows if r["plate_appearances"]]
+    assert (batter["plate_appearances"], batter["woba"]) == (20, 0.2)
+    assert batter["wrc_plus"] == round(100 * (-0.1 / 1.25 + 0.12) / 0.12)
+    assert "fwar" not in batter
+
+
+def test_dates_across_two_seasons_use_each_seasons_constants(con):
+    add_leaders_season(con)
+    add_team(con, 2024, "CCC", "Gammas", league="NL")
+    add_constants(con)
+    add_constants(con, 2024, fip_constant=4.0)
+    plays(con, outs=30)
+    plays(con, day=date(2024, 5, 1), outs=10)
+    [line] = metrics.advanced_lines_by_dates(con, date(2024, 5, 1), MAY)
+    assert (line["player_id"], line["fip"]) == ("pitcp001", 3.25)
+
+
+def test_outs_on_the_bases_count_for_the_pitcher(con):
+    """A runner caught stealing is an out with no plate appearance."""
+    add_leaders_season(con)
+    add_constants(con)
+    plays(con, walks=1, outs=2)
+    plays(con, outs=1)
+    rows = metrics.advanced_lines_by_dates(con, MAY, MAY)
+    [pitcher] = [r for r in rows if r["innings_pitched"]]
+    assert (pitcher["innings_pitched"], pitcher["fip"]) == ("1.0", 6.0)
+    assert len(rows) == 2  # the second row adds no batter of its own
+
+
+def test_season_by_team_has_fwar_only_for_players_with_one_team(con):
+    add_leaders_season(con)
+    add_constants(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=10)
+    lahman_batting(con, 2025, "CCC", 2, "batta001", league="NL", plate_appearances=20)
+    lahman_batting(con, 2025, "AAA", 1, "battb001", league="AL", plate_appearances=10)
+    advanced(con, "batta001", batting=2.0)
+    advanced(con, "battb001", batting=3.0)
+    plays(con, singles=5, out_at_bats=5)
+    plays(con, teams=("CCC", "BBB"), day=date(2025, 8, 1), singles=5, out_at_bats=15)
+    build_season_tables(con)
+    lines = metrics.advanced_season_lines(con, 2025, 2025, by_team=True)
+    mine = [r for r in lines if r["player_id"] == "batta001"]
+    assert [(r["teams"], r["woba"], r["plate_appearances"], r["fwar"]) for r in mine] == [
+        ("Alphas", 0.45, 10, None),
+        ("Gammas", 0.225, 20, None),
+    ]
+    assert one(lines, player_id="battb001")["fwar"] == 3.0
+
+
+def test_advanced_leaders_by_dates_qualify_and_rank(con):
+    add_leaders_season(con)
+    add_constants(con)
+    add_game(con, "G1", MAY, "AAA", "CCC", True)
+    for player, homers in (("batta001", 1), ("battb001", 2)):
+        game_batting(con, "G1", MAY, "AAA", player)
+        plays(con, player, home_runs=homers, out_at_bats=3 - homers + (player == "batta001"))
+    start = {"season": 2025, "game_id": "G1", "team_id": "CCC", "player_id": "pitcp001"}
+    insert(con, "fct_pitching_game", start | {"game_date": MAY, "earned_runs": 1})
+    # 3.1 PA per team game rounds to 3: both qualify (4 and 3 PA).
+    rows = metrics.advanced_leaders_by_dates(con, MAY, MAY, "woba")
+    assert [(r["player_name"], r["value"], r["plate_appearances"]) for r in rows] == [
+        ("Bo Batter", 1.333, 3),
+        ("Ann Batter", 0.5, 4),
+    ]
+    assert rows[0]["qualifying_plate_appearances"] == 3
+    assert metrics.advanced_leaders_by_dates(con, MAY, MAY, "woba", league="NL") == []
+    # One team game needs three outs, and these plays had none.
+    assert metrics.advanced_leaders_by_dates(con, MAY, MAY, "pitcher_strikeout_rate") == []
+    plays(con, "battb001", strikeouts=3, outs=3)
+    [top] = metrics.advanced_leaders_by_dates(con, MAY, MAY, "pitcher_strikeout_rate", league="NL")
+    assert (top["player_name"], top["value"], top["earned_run_average"]) == (
+        "Pat Pitcher", 30.0, 9.0
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("stat", "first"),
+    [("strikeout_rate", "Ann Batter"), ("walk_rate", "Bo Batter"), ("babip", "Bo Batter")],
+)
+def test_only_a_batters_strikeout_rate_ranks_lowest_first(con, stat, first):
+    add_leaders_season(con)
+    add_constants(con)
+    for player, extra in (("batta001", 1), ("battb001", 5)):
+        lahman_batting(con, 2025, "AAA", 1, player, league="AL", plate_appearances=600)
+        plays(con, player, strikeouts=extra, walks=extra, singles=extra, out_at_bats=20 - extra)
+    build_season_tables(con)
+    assert metrics.advanced_leaders(con, 2025, stat)[0]["player_name"] == first
+
+
+def test_league_leaders_count_only_that_leagues_plays(con):
+    add_leaders_season(con)
+    add_constants(con)
+    lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=502)
+    lahman_batting(con, 2025, "CCC", 2, "batta001", league="NL", plate_appearances=502)
+    advanced(con, "batta001", batting=5.0)
+    plays(con, singles=10, out_at_bats=10)
+    plays(con, teams=("CCC", "BBB"), out_at_bats=20)
+    build_season_tables(con)
+    values = {
+        league: metrics.advanced_leaders(con, 2025, "woba", league=league)[0]
+        for league in ("MLB", "AL", "NL")
+    }
+    assert {k: r["value"] for k, r in values.items()} == {"MLB": 0.225, "AL": 0.45, "NL": 0.0}
+    assert (values["AL"]["teams"], values["AL"]["fwar"]) == ("Alphas", None)
+
+
+def test_fwar_leaders_refuse_a_league_and_dates(con):
+    with pytest.raises(ValueError, match="MLB-wide only"):
+        metrics.advanced_leaders(con, 2025, "fwar", league="AL")
+    with pytest.raises(ValueError, match="whole seasons only"):
+        metrics.advanced_leaders_by_dates(con, MAY, MAY, "batting_fwar")
 
 
 def test_advanced_leaders_refuse_an_unknown_stat(con):
@@ -849,9 +1062,9 @@ def test_standings_refuse_an_unknown_group(con):
 
 def test_batting_and_pitching_fwar_leaders_rank_one_side_each(con):
     add_leaders_season(con)
-    advanced(con, "batta001", batting=(4.04, 0.38, 150.0), pitching=(1.98, 3.4))
-    advanced(con, "battb001", batting=(5.5, 0.35, 130.0))
-    advanced(con, "pitcp001", pitching=(2.5, 3.0))
+    advanced(con, "batta001", batting=4.04, pitching=1.98)
+    advanced(con, "battb001", batting=5.5)
+    advanced(con, "pitcp001", pitching=2.5)
     build_season_tables(con)
     batting = metrics.advanced_leaders(con, 2025, "batting_fwar")
     pitching = metrics.advanced_leaders(con, 2025, "pitching_fwar")
@@ -975,8 +1188,10 @@ def test_advanced_pitching_adds_innings_and_era_from_the_season_totals(con):
     add_leaders_season(con)
     lahman_pitching(con, 2025, "AAA", 1, "pitcp001", league="AL", outs_pitched=487, earned_runs=54)
     lahman_batting(con, 2025, "AAA", 1, "batta001", league="AL", plate_appearances=600)
-    advanced(con, "pitcp001", pitching=(3.0, 3.5))
-    advanced(con, "batta001", batting=(4.0, 0.35, 130.0))
+    advanced(con, "pitcp001", pitching=3.0)
+    advanced(con, "batta001", batting=4.0)
+    plays(con, outs=3)
+    add_constants(con)
     build_season_tables(con)
     lines = {r["player_id"]: r for r in metrics.advanced_season_lines(con, 2025, 2025)}
     pitcher = lines["pitcp001"]

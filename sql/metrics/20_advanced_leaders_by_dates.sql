@@ -1,0 +1,245 @@
+-- metrics.advanced_leaders_by_dates: the top players between two dates for one calculated stat.
+-- Grain: one row per player in the top $limit, plus anyone tied with the last of them.
+-- Params: $start_date, $end_date (inclusive); $stat, $league and $limit as in advanced_leaders,
+-- without the fWAR stats, which are imported for whole seasons only.
+-- Batting stats: woba, wrc_plus, isolated_power, babip, walk_rate, strikeout_rate and
+-- walks_per_strikeout. Pitching stats: fip, pitcher_babip, pitcher_walk_rate and
+-- pitcher_strikeout_rate.
+-- fip, pitcher_babip, pitcher_walk_rate and strikeout_rate rank lowest first, the rest highest.
+-- Lists only qualified players: plate_appearances >= round(3.1 * team_games) for batting,
+-- outs_pitched >= 3 * team_games for pitching, where team_games is the most games any of the
+-- player's counted teams played between the dates. League comes from each team's season in
+-- dim_teams.
+-- Source: Retrosheet plays and game tables, with FanGraphs' constants and park factors.
+-- Ties at the displayed precision share a rank.
+-- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
+-- park and league, then averaged by plate appearances. A season's constants apply to every date
+-- in it. Shown to: wOBA, ISO and BABIP three places, wRC+ whole, FIP and BB/K two, and BB% and
+-- K% as percentages to one.
+with batting_stints as (
+    select
+        p.season, p.batter_id as player_id, p.batting_team_id as team_id,
+        min(p.game_date) as first_game,
+        sum(p.plate_appearances) as plate_appearances,
+        sum(p.at_bats) as at_bats,
+        sum(p.hits) as hits,
+        sum(p.singles) as singles,
+        sum(p.doubles) as doubles,
+        sum(p.triples) as triples,
+        sum(p.home_runs) as home_runs,
+        sum(p.walks) as walks,
+        sum(p.intentional_walks) as intentional_walks,
+        sum(p.strikeouts) as strikeouts,
+        sum(p.hit_by_pitch) as hit_by_pitch,
+        sum(p.sacrifice_flies) as sacrifice_flies
+    from analytics.fct_plays as p
+    where p.game_date between $start_date and $end_date
+    group by p.season, p.batter_id, p.batting_team_id
+    having sum(p.plate_appearances) > 0
+),
+
+pitching_stints as (
+    select
+        p.season, p.pitcher_id as player_id, p.fielding_team_id as team_id,
+        min(p.game_date) as first_game,
+        sum(p.outs_after - p.outs_before) as outs_pitched,
+        sum(p.plate_appearances) as plate_appearances,
+        sum(p.at_bats) as at_bats,
+        sum(p.hits) as hits,
+        sum(p.home_runs) as home_runs,
+        sum(p.walks) as walks,
+        sum(p.strikeouts) as strikeouts,
+        sum(p.hit_by_pitch) as hit_by_pitch
+    from analytics.fct_plays as p
+    where p.game_date between $start_date and $end_date
+    group by p.season, p.pitcher_id, p.fielding_team_id
+),
+
+woba_parts as (
+    select
+        s.*,
+        c.walk_weight * (s.walks - s.intentional_walks) + c.hit_by_pitch_weight * s.hit_by_pitch
+            + c.single_weight * s.singles + c.double_weight * s.doubles
+            + c.triple_weight * s.triples + c.home_run_weight * s.home_runs as woba_points,
+        s.at_bats + s.walks - s.intentional_walks + s.sacrifice_flies + s.hit_by_pitch
+            as woba_denominator,
+        c.league_woba, c.woba_scale, c.runs_per_plate_appearance,
+        f.park_factor, b.wrc_per_plate_appearance
+    from batting_stints as s
+    left join analytics.season_constants as c on c.season = s.season
+    left join analytics.dim_teams as t on t.season = s.season and t.team_id = s.team_id
+    left join analytics.park_factors as f on f.season = s.season and f.team_id = s.team_id
+    left join analytics.league_baselines as b on b.season = s.season and b.league = t.league
+    where $league = 'MLB' or t.league = $league
+),
+
+wrc_parts as (
+    select
+        *,
+        100 * (
+            (woba_points / nullif(woba_denominator, 0) - league_woba) / woba_scale
+            + runs_per_plate_appearance * (2 - park_factor)
+        ) / wrc_per_plate_appearance as stint_wrc_plus
+    from woba_parts
+),
+
+batting as (
+    select
+        player_id,
+        min(first_game) as first_game,
+        sum(plate_appearances) as plate_appearances,
+        sum(woba_points) / nullif(sum(woba_denominator), 0) as woba,
+        sum(plate_appearances * stint_wrc_plus)
+            / sum(plate_appearances) filter (where stint_wrc_plus is not null) as wrc_plus,
+        (sum(doubles) + 2 * sum(triples) + 3 * sum(home_runs)) / nullif(sum(at_bats), 0)
+            as isolated_power,
+        (sum(hits) - sum(home_runs)) / nullif(
+            sum(at_bats) - sum(strikeouts) - sum(home_runs) + sum(sacrifice_flies), 0
+        ) as babip,
+        100 * sum(walks) / sum(plate_appearances) as walk_rate,
+        100 * sum(strikeouts) / sum(plate_appearances) as strikeout_rate,
+        sum(walks) / nullif(sum(strikeouts), 0) as walks_per_strikeout
+    from wrc_parts
+    group by player_id
+),
+
+fip_parts as (
+    select
+        s.*,
+        13 * s.home_runs + 3 * (s.walks + s.hit_by_pitch) - 2 * s.strikeouts
+            + c.fip_constant * s.outs_pitched / 3 as fip_points
+    from pitching_stints as s
+    left join analytics.season_constants as c on c.season = s.season
+    left join analytics.dim_teams as t on t.season = s.season and t.team_id = s.team_id
+    where $league = 'MLB' or t.league = $league
+),
+
+pitching as (
+    select
+        player_id,
+        min(first_game) as first_game,
+        sum(outs_pitched) as outs_pitched,
+        3 * sum(fip_points) / nullif(sum(outs_pitched), 0) as fip,
+        (sum(hits) - sum(home_runs)) / nullif(
+            sum(plate_appearances) - sum(walks) - sum(hit_by_pitch) - sum(strikeouts)
+                - sum(home_runs), 0
+        ) as pitcher_babip,
+        100 * sum(walks) / nullif(sum(plate_appearances), 0) as pitcher_walk_rate,
+        100 * sum(strikeouts) / nullif(sum(plate_appearances), 0) as pitcher_strikeout_rate
+    from fip_parts
+    group by player_id
+),
+
+team_games as (
+    select team_id, season, count(*) as team_games
+    from analytics.fct_team_game
+    where game_date between $start_date and $end_date
+    group by team_id, season
+),
+
+team_stints as (
+    select
+        g.player_id, g.team_id, g.season,
+        any_value(coalesce(t.team_name, g.team_id)) as team_name,
+        any_value(coalesce(t.bbref_team_id, g.team_id)) as team_code,
+        any_value(tg.team_games) as team_games,
+        min(g.game_date) as first_game, sum(g.earned_runs) as earned_runs
+    from (
+        select player_id, team_id, season, game_date, 'batter' as role, 0 as earned_runs
+        from analytics.fct_batting_game
+        union all
+        select player_id, team_id, season, game_date, 'pitcher', earned_runs
+        from analytics.fct_pitching_game
+    ) as g
+    inner join team_games as tg on tg.team_id = g.team_id and tg.season = g.season
+    left join analytics.dim_teams as t on t.season = g.season and t.team_id = g.team_id
+    where g.game_date between $start_date and $end_date
+        and g.role = if(
+            $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
+            'pitcher', 'batter'
+        )
+        and ($league = 'MLB' or t.league = $league)
+    group by g.player_id, g.team_id, g.season
+),
+
+players as (
+    select
+        player_id,
+        string_agg(team_name, ', ' order by first_game) as teams,
+        string_agg(team_code, ', ' order by first_game) as team_codes,
+        round(3.1 * max(team_games))::integer as qualifying_plate_appearances,
+        3 * max(team_games) as qualifying_outs,
+        sum(earned_runs) as earned_runs
+    from team_stints
+    group by player_id
+),
+
+stat_values as (
+    select
+        r.*,
+        b.* exclude (player_id, first_game),
+        p.* exclude (player_id, first_game)
+    from players as r
+    left join batting as b on b.player_id = r.player_id
+    left join pitching as p on p.player_id = r.player_id
+),
+
+chosen as (
+    select
+        *,
+        case $stat
+            when 'woba' then round(woba, 3)
+            when 'wrc_plus' then round(wrc_plus)
+            when 'isolated_power' then round(isolated_power, 3)
+            when 'babip' then round(babip, 3)
+            when 'walk_rate' then round(walk_rate, 1)
+            when 'strikeout_rate' then round(strikeout_rate, 1)
+            when 'walks_per_strikeout' then round(walks_per_strikeout, 2)
+            when 'fip' then round(fip, 2)
+            when 'pitcher_babip' then round(pitcher_babip, 3)
+            when 'pitcher_walk_rate' then round(pitcher_walk_rate, 1)
+            when 'pitcher_strikeout_rate' then round(pitcher_strikeout_rate, 1)
+        end::double as value,
+        if(
+            $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
+            outs_pitched >= qualifying_outs,
+            plate_appearances >= qualifying_plate_appearances
+        ) as is_qualified
+    from stat_values
+),
+
+ranked as (
+    select
+        *,
+        rank() over (
+            order by if(
+                $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'strikeout_rate'),
+                value, -value
+            )
+        ) as rank
+    from chosen
+    where value is not null and is_qualified
+)
+
+select
+    r.rank, r.player_id, d.player_name, r.teams, r.team_codes, $stat as stat, r.value,
+    round(r.woba, 3) as woba, round(r.wrc_plus)::integer as wrc_plus,
+    round(r.isolated_power, 3) as isolated_power, round(r.babip, 3) as babip,
+    round(r.walk_rate, 1) as walk_rate, round(r.strikeout_rate, 1) as strikeout_rate,
+    round(r.walks_per_strikeout, 2) as walks_per_strikeout,
+    round(r.fip, 2) as fip, round(r.pitcher_babip, 3) as pitcher_babip,
+    round(r.pitcher_walk_rate, 1) as pitcher_walk_rate,
+    round(r.pitcher_strikeout_rate, 1) as pitcher_strikeout_rate,
+    if(
+        $stat in ('fip', 'pitcher_babip', 'pitcher_walk_rate', 'pitcher_strikeout_rate'),
+        round(27 * r.earned_runs / nullif(r.outs_pitched, 0), 2),
+        null
+    ) as earned_run_average,
+    r.plate_appearances, r.qualifying_plate_appearances, r.outs_pitched, r.qualifying_outs,
+    (nullif(r.outs_pitched, 0) // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar
+        as innings_pitched,
+    'retrosheet' as source
+from ranked as r
+left join analytics.dim_players as d on d.player_id = r.player_id
+where r.rank <= $limit
+order by r.rank, d.player_name

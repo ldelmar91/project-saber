@@ -731,11 +731,7 @@ THUMBS = ("down", "up")  # in the order st.feedback numbers them
 
 def ask_tab() -> None:
     """Chat with the agent. Each reply lists the tools it used and the SQL behind it."""
-    st.caption(
-        "Ask about the loaded seasons in plain words. Answers come from the same data as "
-        "Explore, and each one shows how it was found. It can't predict games, and it has "
-        "regular-season stats only, no postseason."
-    )
+    st.caption(views.ask_intro(run("seasons")))
     if not chat.has_api_key():
         st.warning(
             "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "

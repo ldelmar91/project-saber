@@ -1169,9 +1169,22 @@ def test_the_ask_tab_keeps_the_conversation_and_can_start_over(db_path, fake_age
     assert app.session_state["ask_history"] == []
 
 
+@pytest.mark.parametrize(
+    ("seasons", "phrase"),
+    [
+        ([2025], "the 2025 season"),
+        ([2026, 2025], "the 2025 and 2026 seasons"),
+        (list(range(2026, 2014, -1)), "the 2015 to 2026 seasons"),
+        ([2025, 2017, 2015], "the 2015, 2017 and 2025 seasons"),  # doesn't claim 2016
+    ],
+)
+def test_the_ask_intro_names_the_loaded_seasons(seasons, phrase):
+    assert views.ask_intro(seasons).startswith(f"Ask about {phrase} in plain words.")
+
+
 def test_an_empty_chat_offers_starter_questions_and_says_what_it_cant_do(db_path, fake_agent):
     app = page("Ask")
-    assert any("can't predict games" in c.value for c in app.caption)
+    assert views.ask_intro([2025]) in [c.value for c in app.caption]  # from the loaded data
     assert app.button(key="ask_starter_0").label == "Who led the AL in home runs?"
     app.button(key="ask_starter_0").click().run()
     assert fake_agent == ["Who led the AL in home runs?"]

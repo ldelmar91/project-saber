@@ -171,6 +171,29 @@ def seasons(con: duckdb.DuckDBPyConnection) -> list[int]:
     return metrics.loaded_seasons(con)
 
 
+def seasons_phrase(seasons: list[int]) -> str:
+    """The loaded seasons in words: "the 2025 season" or "the 2015 to 2026 seasons".
+
+    Two seasons, or a run with a gap in it, are listed, so it never claims a missing season.
+    """
+    years = sorted(seasons)
+    if len(years) == 1:
+        return f"the {years[0]} season"
+    if len(years) > 2 and years[-1] - years[0] == len(years) - 1:
+        return f"the {years[0]} to {years[-1]} seasons"
+    return f"the {', '.join(map(str, years[:-1]))} and {years[-1]} seasons"
+
+
+def ask_intro(seasons: list[int]) -> str:
+    """What the Ask tab says it covers, from the loaded seasons."""
+    return (
+        f"Ask about {seasons_phrase(seasons)} in plain words. Answers come from the same data "
+        "as Explore, and each one shows how it was found. It can't predict games. Its stats "
+        "are regular season only: it knows who won the pennants and the World Series, but has "
+        "no postseason games."
+    )
+
+
 def season_dates(con: duckdb.DuckDBPyConnection, season: int) -> tuple[date, date]:
     """The first and last game dates of a season: the date pickers' limits."""
     return metrics.season_dates(con, season)

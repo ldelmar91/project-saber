@@ -1184,6 +1184,58 @@ def test_a_tied_division_lead_takes_a_wild_card_spot_and_ties_stay_ties(con):
     }
 
 
+def daily_race(con, day):
+    """The AL in standings_by_date on one May date, by team."""
+    rows = metrics.standings_by_date(con, date(2025, 5, 1), date(2025, 5, day))
+    return {
+        r["team_id"]: r
+        for r in rows
+        if r["standings_date"] == date(2025, 5, day) and r["league"] == "AL"
+    }
+
+
+def test_the_last_wild_card_spot_changes_by_date(con):
+    # After 10 days EA4 (5-5) is one game out; it wins twice as WE3 (6-4) loses twice.
+    add_league(
+        con,
+        {"EA1": ("East", 10, 0), "EA2": ("East", 8, 2), "WE1": ("West", 9, 1)}
+        | {"WE2": ("West", 7, 3), "WE3": ("West", 6, 6), "EA4": ("East", 5, 5)},
+    )
+    for day in (11, 12):
+        add_game(con, f"EA4202505{day}0", date(2025, 5, day), "EA4", "NNN", home_won=True)
+    before, after = daily_race(con, 10), daily_race(con, 12)
+    held = [{t for t, r in al.items() if r["holds_wild_card"]} for al in (before, after)]
+    assert held == [{"EA2", "WE2", "WE3"}, {"EA2", "WE2", "EA4"}]
+    assert {r["last_spot_above_500"] for r in before.values()} == {2}
+    assert {r["last_spot_above_500"] for r in after.values()} == {2}
+    assert before["EA4"]["wild_card_games_behind"] == after["WE3"]["wild_card_games_behind"] == 1
+    assert before["EA1"]["wild_card_games_behind"] is None
+
+
+def test_the_daily_race_ties_the_last_spot_and_counts_tied_leaders(con):
+    add_league(
+        con,
+        {"EA1": ("East", 8, 4), "EA2": ("East", 8, 4), "EA3": ("East", 6, 6)}
+        | {"WE1": ("West", 9, 3), "WE2": ("West", 7, 5), "WE3": ("West", 6, 6)}
+        | {"WE4": ("West", 2, 10)},
+    )
+    al = daily_race(con, 12)
+    assert {t for t, r in al.items() if r["is_division_leader"]} == {"EA1", "EA2", "WE1"}
+    assert {t: r["wild_card_tie"] for t, r in al.items() if r["holds_wild_card"]} == {
+        "WE2": False, "EA3": True, "WE3": True
+    }  # fmt: skip
+    assert al["WE4"]["last_spot_above_500"] == 0
+
+
+def test_the_last_spot_is_blank_when_tied_leaders_hold_every_wild_card(con):
+    teams = {f"EA{n}": ("East", 3, 1) for n in range(1, 5)} | {"EA5": ("East", 1, 3)}
+    add_league(con, teams)
+    al = daily_race(con, 4)
+    assert not any(r["holds_wild_card"] for r in al.values())
+    assert {r["last_spot_above_500"] for r in al.values()} == {None}
+    assert al["EA5"]["wild_card_games_behind"] is None
+
+
 def test_standings_refuse_an_unknown_group(con):
     with pytest.raises(ValueError, match="unknown standings group"):
         metrics.standings(con, date(2025, 5, 1), date(2025, 5, 2), group_by="conference")

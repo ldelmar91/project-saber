@@ -379,4 +379,4 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
     - **FanGraphs:** whatever our own stats need, which is the yearly constants and the park factors. During a season these change, and early on they may be missing.
 
     Settle: a supported or licensed source for each input, and MLB's and FanGraphs' terms on automated scripts; which inputs we could calculate ourselves instead (constants and park factors come from play data); how to fetch recent days again after corrections, because a cached file is never replaced; season dates for every season, not only 2025; what to show when an input is late; and what runs it on a schedule.
-20. Does the agent need a rule to compare like with like before calling a change real? Decide from the first run of the trap questions in M5 (§10).
+20. ~~Does the agent need a rule to compare like with like before calling a change real?~~ Settled Dec 28, 2026: no. Without one, Sonnet 5.5 passed all three traps, three times each. Look again if another model fails them.

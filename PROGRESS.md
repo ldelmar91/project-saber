@@ -9,10 +9,39 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); WAR study done; building our own WAR is next |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR built as tables, without fielding and not shown yet |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: our own WAR, PR 1 (pitching and batting tables)
+Pitching and batting WAR by game, from data we already had. Batting has no fielding yet.
+
+**Decisions made (owner, this session)**
+1. Build pitching and batting WAR now and add fielding later, so new data doesn't hold up finished work.
+2. No new Savant data until fielding is taken up.
+
+**Done**
+- New tables: `fct_pitcher_war_game`, `fct_batter_war_game`, and their inputs `leverage_index`, `fct_framing_game` and `fct_runner_advances`.
+- FanGraphs' FIP park factor, runs per win and steal values now load, from the files already cached. An older database gets the new columns by itself; run `uv run saber load --source fangraphs` once to fill them.
+- 2025 against FanGraphs: pitchers 0.024 wins off on average and 0.20 at most. Batters, with FanGraphs' fielding taken out, 0.08 and 0.70.
+- Checks for both in the data tests (design doc check 9).
+
+**Not done or not checked**
+- Nothing in the dashboard, metrics or agent uses the new tables; they still show FanGraphs' WAR.
+- The `context/schema.md` text for the new tables is a draft for the owner's approval.
+- `batter_war` differs from FanGraphs' full WAR by 0.39 on average and 2.48 at most, because fielding is missing.
+- One season only, with three settings chosen on it.
+
+**Next**
+1. Owner: approve the `context/schema.md` text, and decide whether to show our WAR before fielding is added.
+2. Switch the metrics, dashboard and agent from fWAR to our WAR.
+3. Fielding from Savant.
+4. M5.
+
+**Open questions**
+- How to get fielding for 2015 to 2017, before Savant's date filters start?
+- Should Statcast tables show PA and IP in the same place as Standard and Advanced? (Carried over.)
 
 ### 2026-12-28: WAR study (research only)
 Rebuilt 2025 WAR part by part and compared it with FanGraphs'. Full results in `docs/WAR_STUDY.md`. No code, tables or context changed.

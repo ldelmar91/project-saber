@@ -297,6 +297,46 @@ def _grade(path: Path, run: dict[str, Any], questions: list[Any]) -> int:
     return 0
 
 
+def cmd_ratings(args: argparse.Namespace) -> int:
+    """Print rated Ask answers as Markdown. Only reads: no chat changes and no file is written."""
+    # Imported here: only this command needs the saved chats.
+    from saber.app import chat, history
+
+    # Windows gives piped output an older encoding that can't write every name or symbol.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ratings, unreadable = history.list_ratings()
+    matching = [
+        rating
+        for rating in ratings
+        if args.rating in (None, rating["rating"])
+        and (args.since is None or rating["rated_at"].date() >= args.since)
+    ]
+    if matching:
+        print(chat.ratings_report(matching, only=args.rating, limit=args.limit))
+    elif ratings:
+        print("No ratings match.")
+    else:
+        print("No rated answers yet. Rate an answer in the Ask tab first.")
+    if unreadable:
+        files = "1 chat file" if unreadable == 1 else f"{unreadable} chat files"
+        print(f"\nSkipped {files} that couldn't be read.")
+    return 0
+
+
+def _day(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a date like 2026-12-29") from None
+
+
+def _at_least_one(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a whole number of 1 or more")
+    return int(text)
+
+
 def _add_range(parser: argparse.ArgumentParser) -> None:
     for flag, default, text in (
         ("--start", SEASON_START, "first day (YYYY-MM-DD, default: season start)"),
@@ -346,6 +386,13 @@ def build_parser() -> argparse.ArgumentParser:
     which.add_argument("--show", type=Path, metavar="FILE", help="print a saved run's scores")
     which.add_argument("--grade", type=Path, metavar="FILE", help="grade a run yourself")
     evals.set_defaults(func=cmd_eval)
+    ratings = sub.add_parser("ratings", help="print rated Ask answers with their reasons and SQL")
+    ratings.add_argument("--rating", choices=("down", "up"), help="only this rating")
+    ratings.add_argument("--since", type=_day, metavar="DATE", help="rated from this date on")
+    ratings.add_argument(
+        "--limit", type=_at_least_one, default=20, help="most answers to print (default: 20)"
+    )
+    ratings.set_defaults(func=cmd_ratings)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

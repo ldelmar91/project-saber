@@ -164,6 +164,40 @@ def list_chats(folder: Path | None = None) -> list[dict[str, Any]]:
     return sorted(chats, key=lambda chat: chat["updated"], reverse=True)
 
 
+def list_ratings(folder: Path | None = None) -> tuple[list[dict[str, Any]], int]:
+    """Every rated answer, newest first, and how many chat files couldn't be read.
+
+    Chats in deleted/ are included and marked, because their ratings are still useful. Each
+    rating has the answered turn and the questions asked before it in the same chat.
+    """
+    folder = folder or chats_dir()
+    ratings, unreadable = [], 0
+    for place, deleted in ((folder, False), (folder / "deleted", True)):
+        for path in place.glob("*.json") if place.exists() else []:
+            try:
+                turns = load_chat(path.stem, place)["turns"]
+                found = [
+                    {
+                        "chat_id": path.stem,
+                        "deleted": deleted,
+                        "rating": turn["feedback"]["rating"],
+                        "rated_at": datetime.fromisoformat(
+                            turn["feedback"]["rated_at"]
+                        ).astimezone(),
+                        "reason": turn["feedback"].get("reason"),
+                        "earlier": [before["question"] for before in turns[:number]],
+                        "turn": turn,
+                    }
+                    for number, turn in enumerate(turns)
+                    if is_rated(turn.get("feedback"))
+                ]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                unreadable += 1
+                continue
+            ratings += found
+    return sorted(ratings, key=lambda rating: rating["rated_at"], reverse=True), unreadable
+
+
 def delete_chat(chat_id: str, folder: Path | None = None) -> None:
     """Move a chat's file to data/chats/deleted/, so a slip can be undone by moving it back."""
     folder = folder or chats_dir()

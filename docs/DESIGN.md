@@ -39,6 +39,7 @@ src/saber/           Python package (installed in editable mode by uv)
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
   app/               Streamlit pages (M3)
+  evals/             golden-set eval: fact checks, the judge and the run (M5)
 sql/
   raw/               DDL for raw tables, one file per source table
   raw_mlb/           DDL for the MLB Stats API tables; not created in the warehouse
@@ -326,9 +327,9 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   - **Repeats:** every question runs three times and passes if at least two runs are right, because one run can be luck.
   - **Scoring:** code checks names and numbers. An AI judge answers yes or no for each must-have and style rule, and sees the question, the answer and the reference result.
   - **Trusting the judge:** the owner grades the first 18 answers (one per question) without seeing the judge's grades. The judge counts once it agrees on at least 16; until then, reword its instructions and compare again.
-  - **Running it:** `saber eval`, with the code in `src/saber/`. It calls the same agent as the Ask tab. Full results go in `data/evals/` (gitignored), saved after each answer so a run can stop and resume; only summary scores are committed.
-  - **Who pays:** the agent's answers use the Claude API. The judge, `claude-opus-5-6`, runs through Claude Code (`claude -p`) on the owner's Claude plan, with no tools and outside this repo's folder, so it doesn't read our instructions. `claude -p` bills the API whenever it finds an API key, so the runner removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its environment, and a test checks that. If the plan's limit is reached, the run pauses. A setting can move the judge to the API, but it never switches by itself. This suits private, local evals only: a public version would need the API.
-  - **Before building the runner:** make one test call to confirm that a script can call Opus through `claude -p`, billed to the owner's plan and not the Console. Ask the owner before any run that spends API money.
+  - **Running it:** `saber eval`, with the code in `src/saber/evals/`. It calls the same agent as the Ask tab, and sends nothing without `--yes`. `--resume` finishes a stopped run, `--show` prints its scores and `--grade` lets the owner grade it. Full results go in `data/evals/` (gitignored), saved after each answer so a run can stop and resume; only summary scores are committed.
+  - **Who pays:** the agent's answers use the Claude API. The judge, `claude-opus-5-6`, runs through Claude Code (`claude -p`) on the owner's Claude plan, with no tools and outside this repo's folder, so it doesn't read our instructions. `claude -p` bills the API whenever it finds an API key, so the runner removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its environment, and a test checks that. If the plan's limit is reached, the run pauses. `SABER_JUDGE=api` moves the judge to the API, but it never switches by itself. This suits private, local evals only: a public version would need the API.
+  - **Checked Dec 28, 2026:** a script can call Opus through `claude -p`, and the call counts against the owner's plan with no API key involved. The runner stops if Claude Code ever reports an API key or paid extra usage. Ask the owner before any run that spends API money.
 
   | Kind | Questions |
   |---|---|
@@ -352,7 +353,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   Run them first without a rule about comparing like with like. If one fails, propose a fix to `context/`, then rerun the traps and some plain questions, to check that simple answers haven't started to hedge.
 
 ## 11. Configuration and secrets
-`.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides `SABER_DATA_DIR` and `SABER_DB_PATH`. `.env.example` documents every variable with no real values.
+`.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides such as `SABER_DATA_DIR`, `SABER_DB_PATH`, `SABER_AGENT_MODEL` and `SABER_JUDGE`. `.env.example` documents every variable with no real values.
 
 ## 12. Open questions
 1. ~~Suspended games~~ Decided Dec 12, 2026: load them on the day they finished. Changed Dec 14, 2026: with no replay, count them on the date they started, as Retrosheet does (see §5).

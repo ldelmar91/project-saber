@@ -6,10 +6,12 @@ Run `uv run saber --help` to see commands.
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -211,6 +213,90 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 1 if r.problems else 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    """Run, resume or show a golden-set eval. Only --yes lets it spend API money."""
+    # Imported here: only this command needs the agent and the judge.
+    from saber.agent.loop import agent_model
+    from saber.evals import runner
+    from saber.evals.golden import load_questions
+
+    questions = load_questions()
+    settings = get_settings()
+    if not settings.db_path.exists():
+        print(f"error: {settings.db_path} does not exist; run `saber load` first", file=sys.stderr)
+        return 1
+    if args.show or args.grade:
+        path = args.show or args.grade
+        run = runner.load_run(path)
+        if args.grade:
+            return _grade(path, run, questions)
+        print(runner.summarize(run, questions))
+        return 0
+    if args.resume:
+        path, run = args.resume, runner.load_run(args.resume)
+        if run["context"] != runner.context_version():
+            print("error: context/ changed since this run; start a new one", file=sys.stderr)
+            return 1
+    else:
+        chosen = [q for q in questions if args.kind in (None, q.kind)]
+        if not chosen or args.repeats < 1:
+            kinds = ", ".join(sorted({q.kind for q in questions}))
+            print(f"error: --kind is one of {kinds}; --repeats is 1 or more", file=sys.stderr)
+            return 2
+        path, run = runner.new_run(args.model or agent_model(), chosen, args.repeats)
+    asks = runner.unanswered(run)
+    print(f"{run['model']}: {asks} answers to ask for, on the Claude API")
+    if os.environ.get("SABER_JUDGE") == "api":
+        print("SABER_JUDGE=api: the judge will spend API money too")
+    if asks and not args.yes:
+        print("Nothing was sent. Add --yes to spend API money on this run.")
+        return 0
+    stopped = runner.execute(path, run, questions)
+    if not run["answers"]:
+        print(f"error: {stopped}", file=sys.stderr)
+        return 1
+    print(runner.summarize(run, questions))
+    print(f"Saved in {path}")
+    if stopped:
+        print(f"Stopped early. {stopped}\nContinue with: saber eval --resume {path}")
+        return 1
+    return 0
+
+
+def _grade(path: Path, run: dict[str, Any], questions: list[Any]) -> int:
+    """Let the owner grade one answer per question, without showing the judge's grades."""
+    from saber.evals import runner
+    from saber.evals.golden import reference_rows
+
+    by_id = {q.id: q for q in questions}
+    todo = runner.ungraded_by_owner(run)
+    for number, (key, question_id) in enumerate(todo, start=1):
+        question = by_id[question_id]
+        print(f"\n=== {number} of {len(todo)}: {' / '.join(question.turns)}")
+        print(f"\n{run['answers'][key]['text']}\n\n--- Reference result")
+        for row in reference_rows(get_settings().db_path, question_id):
+            print("  " + ", ".join(f"{name}: {value}" for name, value in row.items()))
+        print("--- Must have")
+        print("\n".join(f"  - {check}" for check in question.must_have) or "  (right facts only)")
+        reply = ""
+        while reply not in {"y", "n", "q"}:
+            reply = input("Correct? y, n, or q to stop: ").strip().lower()
+        if reply == "q":
+            break
+        run["answers"][key]["owner"] = reply == "y"
+        runner.save_run(path, run)
+    same, graded, differ = runner.agreement(run)
+    if runner.ungraded_by_owner(run):
+        print("\nSaved. Run the same command to continue.")
+        return 0
+    print(f"\nYou and the eval agree on {same} of {graded}.")
+    if differ:
+        print("Different: " + ", ".join(differ))
+    if graded and same / graded < runner.AGREEMENT_TARGET:
+        print("Below the target (16 of 18): reword the judge's checks before trusting it.")
+    return 0
+
+
 def _add_range(parser: argparse.ArgumentParser) -> None:
     for flag, default, text in (
         ("--start", SEASON_START, "first day (YYYY-MM-DD, default: season start)"),
@@ -250,6 +336,16 @@ def build_parser() -> argparse.ArgumentParser:
     board.add_argument("--port", type=int, default=8501, help="default: 8501")
     board.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     board.set_defaults(func=cmd_dashboard)
+    evals = sub.add_parser("eval", help="ask the agent the golden questions and score it")
+    evals.add_argument("--model", help="the agent's model (default: SABER_AGENT_MODEL or Sonnet)")
+    evals.add_argument("--kind", help="only this kind of question, such as trap")
+    evals.add_argument("--repeats", type=int, default=3, help="times to ask each (default: 3)")
+    evals.add_argument("--yes", action="store_true", help="spend API money; without it, nothing is")
+    which = evals.add_mutually_exclusive_group()
+    which.add_argument("--resume", type=Path, metavar="FILE", help="finish a stopped run")
+    which.add_argument("--show", type=Path, metavar="FILE", help="print a saved run's scores")
+    which.add_argument("--grade", type=Path, metavar="FILE", help="grade a run yourself")
+    evals.set_defaults(func=cmd_eval)
     old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)

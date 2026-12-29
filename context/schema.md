@@ -165,7 +165,7 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 - **Notes:** for batters and runners, sum `win_probability_added` by `credited_player_id`, never by `fct_plays.batter_id`, which would give a batter his teammates' steals. For pitchers, sum by `pitcher_id` and reverse the sign.
 
 ## Saber's own WAR
-**Pitchers: use `pitcher_war`. Batters: don't answer from `fct_batter_war_game` yet.** It has no fielding, so it can be wrong by more than two wins; use `fwar` for batters.
+**Pitchers: use `pitcher_war`. Batters: don't answer from `fct_batter_war_game` yet.** The dashboard still shows `fwar` for batters, so use that until it switches.
 
 ### fct_pitcher_war_game
 - **Grain:** one row per pitcher per game. **Key:** `(game_id, team_id, player_id)`.
@@ -175,9 +175,15 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 
 ### fct_batter_war_game
 - **Grain:** one row per player per game, as in `fct_batting_game`. **Key:** `(game_id, team_id, player_id)`.
-- **Source:** Retrosheet, with FanGraphs' constants and park factors.
-- **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `plate_appearances`, `batting_runs`, `steal_runs`, `advance_runs` (extra bases taken), `position_runs`, `league_runs`, `replacement_runs`, `batter_war` (the six added up and divided by `runs_per_win`).
-- **Notes:** sum over any games. **No fielding yet**, nor a catcher's framing, throwing and blocking.
+- **Source:** Retrosheet and Savant, with FanGraphs' constants and park factors.
+- **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `plate_appearances`, `batting_runs`, `steal_runs`, `advance_runs` (extra bases taken), `position_runs`, `fielding_runs`, `framing_runs` (catchers), `league_runs`, `replacement_runs`, `batter_war` (the eight added up and divided by `runs_per_win`).
+- **Notes:** sum over any games. Over a date range `advance_runs` is an estimate, because Savant gives it only by season.
+
+### fct_fielding_runs_game
+- **Grain:** one row per player and position per game. **Key:** `(game_id, team_id, player_id, position)`.
+- **Source:** Savant for the runs, Retrosheet for the innings.
+- **Columns:** `season`, `game_id`, `game_date`, `team_id`, `player_id`, `position` (2 catcher to 9 right field; no pitchers), `outs_played`, `range_runs`, `arm_runs`, `throwing_runs` and `blocking_runs` (catchers), `fielding_runs` (the four added up, less the average at the position).
+- **Notes:** add `fielding_runs` up over any games. Framing is not in it. One game says little about a fielder.
 
 ### fct_framing_game
 - **Grain:** one row per game, catcher and pitcher. **Key:** `(game_id, catcher_id, pitcher_id)`.

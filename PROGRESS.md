@@ -14,6 +14,38 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-28: our own WAR, PR 3 (fielding)
+PR 2 is merged (#54). Batting WAR now includes fielding and framing. The app still shows FanGraphs' WAR for batters.
+
+**Decisions made (owner, this session)**
+1. Download Savant's fielding by day and position, and its baserunning once per season.
+2. Extra bases: our own by game, brought to Savant's season total with an equal amount per game.
+3. Fielding by FanGraphs' method, each position averaging zero. Our own framing at full strength.
+4. Then switch batters and totals to our WAR and hide FanGraphs' everywhere, in the next PR.
+5. Enhancement to pursue: a sturdier, repeating way to get Savant's data and FanGraphs' constants and park factors, for past seasons and from 2027 for a season in progress (design doc §12.19).
+6. The `context/schema.md` wording for fielding and batting WAR.
+
+**Done**
+- `saber fetch --source savant_fielding`: 195 daily files and one for the season's baserunning, about 6 MB. It refuses a day unless all eight positions have the same outs, and a baserunning file with only the qualified runners.
+- New table `fct_fielding_runs_game`. `fct_batter_war_game` gains `fielding_runs` and `framing_runs`, and its extra bases match Savant's season.
+- 2025 against FanGraphs' full WAR, batters with 100 PA: 0.050 wins off on average and 0.53 at most (it was 0.39 and 2.48 without fielding).
+- Savant's days add up to its season, and every fielder's outs match Retrosheet by day and position.
+
+**Not done or not checked**
+- Catchers are the least accurate, because FanGraphs has its own framing model.
+- Batting WAR over a date range has nothing to be compared with.
+- Found, not fixed: `fct_plays.game_date` is the day a play happened, so in 2025's four suspended games (201 plays) it breaks our rule that a game counts on the day it started. Date ranges that split one of those games are slightly off in the calculated stats and WPA.
+
+**Next**
+1. Owner: review the PR.
+2. Fix the date of suspended games' plays in `fct_plays`.
+3. Switch batters and total WAR (`war`) to ours in the metrics, dashboard and agent.
+4. M5.
+
+**Open questions**
+- How to get data on a recurring basis (design doc §12.19)?
+- Fielding for 2015 to 2017, before Savant's date filters start.
+
 ### 2026-12-28: our own WAR, PR 2 (show pitching WAR)
 PR 1 is merged (#53). Pitchers now show Saber's WAR instead of FanGraphs'.
 

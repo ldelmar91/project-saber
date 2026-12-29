@@ -7,6 +7,7 @@ import httpx
 import pytest
 from test_fangraphs import fake_fangraphs
 from test_savant import fake_savant
+from test_savant_fielding import fake_savant_fielding
 
 from saber import cli
 from saber.download import MAX_ATTEMPTS, FetchError, PoliteClient, fetch_files
@@ -28,6 +29,8 @@ def fake_sources(request):
         return httpx.Response(200, content=season_zip_bytes())
     if request.url.host == "www.fangraphs.com":
         return fake_fangraphs(request)
+    if request.url.path.startswith("/leaderboard/"):
+        return fake_savant_fielding(request)
     if request.url.host == "baseballsavant.mlb.com":
         return fake_savant(request)
     return httpx.Response(200, content=PEOPLE_CSV)
@@ -101,4 +104,4 @@ def test_cli_fetch(handler, code, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "PoliteClient", lambda: make_client(missing))
     assert cli.main(["fetch", "--season", "2025"]) == code
     output = capsys.readouterr()
-    assert ("60 files downloaded" in output.out) if code == 0 else ("404" in output.err)
+    assert ("256 files downloaded" in output.out) if code == 0 else ("404" in output.err)

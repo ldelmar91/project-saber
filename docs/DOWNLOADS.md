@@ -6,7 +6,7 @@ Nothing in `data/` goes into git. Savant and FanGraphs files are for private use
 
 ## Order
 1. Download Lahman by hand (below).
-2. Run `uv run saber fetch`. It downloads Retrosheet, Chadwick, FanGraphs and Savant, and skips files it already has. If it stops partway, run it again to resume.
+2. Run `uv run saber fetch`. It downloads Retrosheet, Chadwick, FanGraphs, Savant's pitches and Savant's fielding, and skips files it already has. If it stops partway, run it again to resume.
 3. If a site blocks the script, stop and use that source's section below. Don't change the script to get around the block.
 4. Run `uv run saber load`, then compare its row counts with this page.
 5. Run `uv run pytest -m data`.
@@ -62,6 +62,11 @@ The constants and park factors come from FanGraphs' Guts page. By hand, copy the
 - **Filters:** season 2025, regular season, player type pitcher, and the game dates for one file. Download the pitch-level details as CSV, with every column.
 - **Dates:** five days per file, inclusive, from March 18 to September 28, 2025. The first file is `2025-03-18_2025-03-22.csv` and the last is `2025-09-24_2025-09-28.csv`. The loader expects these exact names.
 - **Check:** every file must have fewer than 25,000 rows. Savant cuts results off there without a warning. The largest 2025 file has 22,604. If one reaches the limit, lower `DAYS_PER_FILE` in `src/saber/sources/savant.py`, which changes every file's dates.
+
+### Savant fielding and baserunning
+- **Pages:** <https://baseballsavant.mlb.com/leaderboard/fielding-run-value> and <https://baseballsavant.mlb.com/leaderboard/baserunning-run-value>
+- **Command:** `uv run saber fetch --source savant_fielding`. One small CSV per day, grouped by position with no minimum, as `savant_fielding/2025/days/<date>.csv`, and one for the season's baserunning.
+- **Check:** the fetch refuses a day unless all eight positions have the same number of outs. By hand it would take 195 downloads, so fix the script instead if it breaks.
 
 ## MLB schedule: already cached
 `data/raw/schedule/` holds the 2025 schedule from M1, used only to match game IDs: 2,430 games, about 3 MB. `saber fetch` doesn't download it. If it is lost, `uv run saber backfill` gets it again, but also downloads 407 MB of box scores that nothing uses. Recheck MLB's terms first (design doc §4).

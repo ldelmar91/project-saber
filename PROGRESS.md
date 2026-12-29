@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third (a message after Stop) is built on `m6-ask-stopped` |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), and the fourth (Standings and Explore clarity) is built on `m6-standings-explore-clarity` |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,41 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review PR 4, Standings and Explore clarity
+PR 3 is merged (#75). This is PR 4 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`, items 4a to 4g.
+
+**Done**
+- For a date range, Standings starts with "Records for Jun 1 to Jun 30, 2025 only, not the season standings." On every view with a date bar, "Back to whole season" sits beside the bar whenever another period is chosen.
+- "Open a team's page" is a searchable picker above the standings. It works from the keyboard and keeps the dates.
+- Three or more tied division leaders get a correct sentence. The League view says when tied leaders hold all three wild cards. Until every team has played 10 games, Standings says it's early.
+- The MLB table is 600 px tall and scrolls inside, so its column names stay in view.
+- Standard batting tables on Teams and player cards start with PA, AVG, OBP, SLG, OPS and HR. This changes the Dec 27 box-score order.
+- The top five in WAR on Players follow the chosen dates.
+- When the dates have no games, all four views show the same one message.
+
+**Decisions made (owner, in the review)**
+1. The new batting column order replaces the Dec 27 one. Pitching, Advanced, Statcast and leaderboard tables keep theirs.
+
+**Found while building**
+- A note appearing above the tabs sent the League tab back to Division. The note now has a fixed place, with a test.
+- Beside the bar, the button squeezed it to half width at 375 px. They are now two columns, which stack on a phone. So the bar no longer fills the page's width, even with no button showing.
+
+**Checked**
+- 823 tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In a visible window with the real 2025 data. At 1024 px: April 3, September 28, August's top five against the Leaders ranking, July 14 to 16 on all four views, the MLB table and a team's batting table. At 375 px: August on Standings, the team picker and the date bar.
+
+**Not done or not checked**
+- On March 27, 28 and 29 and April 2, 2025, the AL had more extra tied leaders than its three wild cards, so "the others take wild-card spots" isn't strictly true on those dates. The approved wording was kept.
+
+**Next**
+1. PR 5 and PR 6: the season charts. Their wording in `context/` needs the owner's approval first.
+2. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+3. M8: check the Ask intro's pennants and World Series claim before loading a season Lahman doesn't cover yet.
+
+**Open questions**
+- Should the tie sentence change for dates with more tied leaders than wild cards?
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review PR 3, a message after Stop
 PR 2 is merged (#73, and its screenshot in #74). This is PR 3 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.

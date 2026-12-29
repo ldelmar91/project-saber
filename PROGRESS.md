@@ -14,6 +14,29 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-28: our own WAR, PR 2 (show pitching WAR)
+PR 1 is merged (#53). Pitchers now show Saber's WAR instead of FanGraphs'.
+
+**Decision made (owner, this session)**
+1. Switch pitching now; batters and totals keep `fwar` until our batting WAR has fielding.
+
+**Done**
+- `pitcher_war` replaces `pitching_fwar` in the four advanced metrics, for seasons, dates, AL or NL, and each team of a traded player. No minimum.
+- Dashboard: "WAR" on pitching leaderboards, team tables and player cards. A two-way player's card also shows his total fWAR.
+- Total fWAR is no longer offered under Pitching leaders; it stays under Batting.
+- Agent tools take `pitcher_war` for any dates and league.
+- 2025: every pitcher's season value equals the same dates' value.
+
+**Not done or not checked**
+- The new wording in `context/` (`agent.md`, `glossary.md`, `metrics.md`, `schema.md`) is a draft for the owner's approval.
+- No live question was asked in the Ask tab.
+- The total fWAR leaderboard still ranks pitchers by FanGraphs' number, so it can differ slightly from their WAR.
+
+**Next**
+1. Owner: approve the context wording; review the PR.
+2. Fielding from Savant, then switch batters and totals.
+3. M5.
+
 ### 2026-12-28: our own WAR, PR 1 (pitching and batting tables)
 Pitching and batting WAR by game, from data we already had. Batting has no fielding yet.
 

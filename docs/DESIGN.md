@@ -67,7 +67,7 @@ Each stat has one named source in each answer. Where sources overlap, the others
 - **Pitchers** start from FIP with infield flies counted like strikeouts, minus the help from catcher framing, adjusted for the park's FIP factor and for a reliever's leverage. Infield flies and framing come from Savant's pitches, the rest from Retrosheet. A date range keeps the season's leverage and runs per win.
 - **Batters** are the sum of batting, steals, extra bases taken, position, a league adjustment and replacement level, all from Retrosheet. **Fielding is not included yet**, nor a catcher's framing, throwing and blocking. It is added later as one more part, from Savant's fielding run values, so the other parts won't change.
 - **Total WAR** will be the two added together.
-- **FanGraphs' WAR** (`fwar`) will only check ours and won't be shown. Until the dashboard, metrics and agent switch over, they still show it.
+- **FanGraphs' WAR** (`fwar`) will only check ours and won't be shown. Pitchers have switched to `pitcher_war`; batters and totals still show `fwar` until our batting WAR has fielding.
 - **Settings chosen to match FanGraphs on 2025**, to recheck when older seasons load: popups within 130 feet count as infield flies, framing is pulled toward average by 1,500 pitches, and extra bases taken are scaled by 0.73.
 
 | Source | Owns | Grain | How we get it |

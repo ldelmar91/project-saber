@@ -97,13 +97,21 @@ The FanGraphs and Savant leaderboards follow the same rules; their sections belo
 ## Team season lines
 One row per season and team from `fct_team_season_totals`: W, L, Pct, runs, runs allowed and run differential, team batting (AVG, OBP, SLG, OPS, HR, SB) and pitching (IP, ERA, WHIP, K, SV), and errors. Team ERA uses the pitchers' earned runs (design doc §5).
 
-## WAR (FanGraphs)
-Imported as published, for whole seasons only, so it can't answer a date-range question; the agent says so. Called fWAR, because Baseball-Reference's WAR differs.
+## Pitching WAR
+Saber's own, `pitcher_war`: `sum(pitcher_war)` in `fct_pitcher_war_game`, over any games, dates, teams or league. It follows FanGraphs' method; for 2025 it is 0.02 wins off FanGraphs' on average and 0.2 at most, for pitchers with 20 innings.
 
-- `fwar` in `fct_advanced_batting_season` and `fct_advanced_pitching_season`. A two-way player's WAR is batting plus pitching.
+- **How it works.** Start from FIP with infield popups counted like strikeouts, take out the runs his catchers' framing saved him, and adjust for the park. Compare with the league's average, turn runs into wins, and add what an average pitcher is worth over a replacement. A reliever's is scaled by the leverage when he entered. Design doc §4 has the details.
+- A counting stat: no qualifier. Shown and ranked to one place (`6.6`), highest first.
+- **Dates** keep the season's leverage and runs per win, so the dates of a full season add up to the season.
+- **Pitching only.** A two-way player's batting is not in it, and it is never added to a FanGraphs number.
+
+## WAR (FanGraphs)
+Used for batters and for a player's total, until Saber's batting WAR includes fielding. Pitchers use `pitcher_war` above. Imported as published, for whole seasons only, so it can't answer a date-range question; the agent says so. Called fWAR, because Baseball-Reference's WAR differs.
+
+- `fwar` in `fct_advanced_batting_season` and `fct_advanced_pitching_season`. A two-way player's WAR is batting plus pitching. The pitching table's value only goes into that total; it is never shown as a pitcher's WAR.
 - A counting stat: no qualifier. Shown and ranked to one place (`9.4`), highest first.
 - **MLB-wide only (decision 4).** FanGraphs combines a traded player's teams, so there is no AL or NL leaderboard, and lines split by team show fWAR only for players with one team.
-- **Batting and pitching leaderboards (decision 6).** Besides `fwar`, leaderboards take `batting_fwar` and `pitching_fwar`. Batting leaders use batting fWAR, pitching leaders pitching fWAR, so a two-way player appears on both; his total stays `fwar`, the sum of the two.
+- **Batting leaderboard (decision 6).** Besides `fwar`, leaderboards take `batting_fwar`. Pitching leaders use `pitcher_war` (decision 15), so a two-way player appears on both. His total stays `fwar`, which uses FanGraphs' own pitching number, so it can differ slightly from `batting_fwar` plus `pitcher_war`.
 
 ## Calculated advanced stats
 Saber calculates these from Retrosheet's `fct_plays`, the same way for seasons, date ranges and splits (decision 13). The formulas are FanGraphs' published ones, and its published values only check ours: for 2025, every batter with 100 PA and pitcher with 20 innings is within 0.001 for wOBA, ISO, BABIP, BB% and K%, 0.01 for FIP and BB/K, and 2 for wRC+. WPA only comes close, because FanGraphs' win-expectancy tables are licensed: 0.08 wins off on average and 0.59 at most for those batters, 0.05 and 0.57 for those pitchers. The constants are in `season_constants`, the park factors in `park_factors` and the league averages in `league_baselines`.
@@ -128,11 +136,11 @@ Saber calculates these from Retrosheet's `fct_plays`, the same way for seasons, 
 - **Home and road splits: no wRC+.** The park factor is already halved, because half of a player's games are at home, so it is wrong for either half alone. Use wOBA.
 - **Outs for FIP** include runners put out on the bases: `sum(outs_after - outs_before)` over every play, not only plate appearances.
 - **Order.** FIP, a pitcher's BABIP and BB%, and a batter's K% rank lowest first; the rest highest first.
-- **Qualifying**, for all but WPA, follows the same rules as every rate stat: plate appearances for batting stats and outs pitched for pitching stats, from the season totals tables for a season and from Retrosheet for a date range. Split queries have no minimum, so always show PA or innings.
+- **Qualifying**, for all but WAR and WPA, follows the same rules as every rate stat: plate appearances for batting stats and outs pitched for pitching stats, from the season totals tables for a season and from Retrosheet for a date range. Split queries have no minimum, so always show PA or innings.
 - **Leagues and teams.** Leaderboards take `MLB`, `AL` or `NL`, and lines take `$by_team`, because every play has a team.
-- Rows have `source = 'retrosheet'` for these stats and `fwar_source = 'fangraphs'` for fWAR. Season rows add `counts_source`, naming where the PA, innings and ERA beside them came from.
+- Rows have `source = 'retrosheet'` for these stats (`pitcher_war` also uses Savant's pitches) and `fwar_source = 'fangraphs'` for fWAR. Season rows add `counts_source`, naming where the PA, innings and ERA beside them came from.
 
-Metrics: `advanced_season_line` (`$first_season`, `$last_season`) and `advanced_line_by_dates` (`$start_date`, `$end_date`), both with `$by_team`; `advanced_leaders` (`$season`) and `advanced_leaders_by_dates` (`$start_date`, `$end_date`), both with `$stat`, `$league` and `$limit`. Only the season metrics have fWAR.
+Metrics: `advanced_season_line` (`$first_season`, `$last_season`) and `advanced_line_by_dates` (`$start_date`, `$end_date`), both with `$by_team`; `advanced_leaders` (`$season`) and `advanced_leaders_by_dates` (`$start_date`, `$end_date`), both with `$stat`, `$league` and `$limit`. Only the season metrics have fWAR; all four have `pitcher_war`.
 
 ## Statcast metrics (from Baseball Savant)
 Statcast is MLB's tracking system; Baseball Savant is the MLB site that publishes its data, and our files come from there. The dashboard and the agent call these **Statcast** stats and name the source "Statcast, via Baseball Savant". The tables, metric names and `source = 'savant'` stay as they are.
@@ -184,3 +192,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 12. **Pitches on Statcast leaderboards. Approved Dec 27, 2026.** `savant_leaders` and `savant_leaders_by_dates` add `pitches` (seen by a batter, thrown by a pitcher), as the line metrics already do, so leaderboards and cards show the same sample.
 13. **Calculated advanced stats. Approved Dec 28, 2026.** wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K come from Retrosheet's plays for seasons, dates and splits alike. Splits keep the season's constants and league average, home and road splits get no wRC+, and pitchers get FIP, BABIP, BB% and K%.
 14. **WPA. Approved Dec 28, 2026.** `wpa` and `pitcher_wpa` come from `fct_play_wpa`, for seasons, dates and splits alike. The table behind it is adjusted for the home park, runners get credit for plays that aren't plate appearances, and leaderboards have no minimum.
+15. **Pitching WAR is Saber's own. DRAFT, awaiting approval.** `pitcher_war` replaces FanGraphs' pitching fWAR, for seasons, dates, leagues and teams. Batting and total WAR stay FanGraphs' until ours includes fielding.

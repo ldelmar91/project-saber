@@ -3,6 +3,8 @@
 -- Source: raw.retrosheet_plays. Keeps regular-season and tiebreaker games. Drops "NP" (no play)
 -- rows, which mark events such as substitutions: no pitch result, out, run or runner movement.
 -- play_number therefore has gaps.
+-- game_date is the day the game started, from staging.retrosheet_games. The file dates each play
+-- by the day it happened, which differs in a suspended game.
 -- batter_side: for switch hitters the file says B, so this assumes they bat from the side
 -- opposite the pitcher's throwing hand, which they nearly always do.
 -- acting_runner_id: the runner who stole, was caught stealing or was picked off, taking the one
@@ -15,10 +17,10 @@
 -- doesn't say, such as when another runner's out ended the inning.
 create or replace table staging.retrosheet_plays as
 select
-    season,
-    gid as game_id,
+    p.season,
+    p.gid as game_id,
     pn as play_number,
-    date as game_date,
+    coalesce(g.game_date, p.date) as game_date,
     inning,
     top_bot = 1 as is_bottom,
     batteam as batting_team_id,
@@ -108,5 +110,6 @@ select
     gdp as grounded_into_double_plays,
     xi as reached_on_interference,
     roe as batter_reached_on_error
-from raw.retrosheet_plays
-where gametype in ('regular', 'playoff') and event <> 'NP';
+from raw.retrosheet_plays as p
+left join staging.retrosheet_games as g on g.game_id = p.gid
+where p.gametype in ('regular', 'playoff') and event <> 'NP';

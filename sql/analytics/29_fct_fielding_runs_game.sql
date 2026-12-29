@@ -7,21 +7,20 @@
 -- A catcher's framing is not included: that is fct_framing_game.
 -- Savant's rows are for a day, so a doubleheader is split by the outs played in each game.
 -- game_date is the day a game started, as in fct_games. Savant puts all of a suspended game there
--- too, but Retrosheet dates each play by the day it happened.
+-- too.
 -- The runs are null for a season without Savant's fielding.
 -- Source: Savant for the runs, Retrosheet for who played where and for how long.
 create or replace table analytics.fct_fielding_runs_game as
 with fielders as (
     select
-        p.season, p.game_id, g.game_date, p.fielding_team_id as team_id,
-        p.outs_after - p.outs_before as outs,
+        season, game_id, game_date, fielding_team_id as team_id,
+        outs_after - outs_before as outs,
         unnest([2, 3, 4, 5, 6, 7, 8, 9]) as position,
         unnest([
             catcher_id, first_baseman_id, second_baseman_id, third_baseman_id, shortstop_id,
             left_fielder_id, center_fielder_id, right_fielder_id
         ]) as player_id
-    from staging.retrosheet_plays as p
-    inner join staging.retrosheet_games as g on g.game_id = p.game_id
+    from staging.retrosheet_plays
 ),
 
 games as (

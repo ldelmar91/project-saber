@@ -14,6 +14,18 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-28: suspended games' plays count on the day the game started
+PR 3 is merged (#55). Retrosheet's play file dates each play by the day it happened; its other files date the game.
+
+**Done**
+- `staging.retrosheet_plays` takes the game's date, so `fct_plays`, `fct_play_wpa` and `fct_runner_advances` agree with every other table. It affected 201 plays in four 2025 games.
+- Only date ranges that split one of those games change: 26 players for May 1 to 19, for example. Full-season numbers don't.
+- Tests: one with made-up plays, and one that every game table uses the game's start date.
+
+**Next**
+1. Switch batters and total WAR (`war`) to ours in the metrics, dashboard and agent.
+2. M5.
+
 ### 2026-12-28: our own WAR, PR 3 (fielding)
 PR 2 is merged (#54). Batting WAR now includes fielding and framing. The app still shows FanGraphs' WAR for batters.
 

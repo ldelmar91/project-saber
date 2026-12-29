@@ -247,11 +247,8 @@ def test_fielding_runs_split_a_doubleheader_and_average_zero_at_each_position(co
         ("G2", "AAA", "shora001", 9),
         ("G1", "BBB", "shorb001", 36),
     ):
-        # Regression: a play from a suspended game's second day still belongs to its first.
         play = GAME | {"game_id": game, "fielding_team_id": team, "shortstop_id": player}
-        play |= {"game_date": "2025-05-02"} if game == "G2" else {}
         insert(con, "staging.retrosheet_plays", play | {"outs_before": 0, "outs_after": outs})
-    insert(con, "staging.retrosheet_games", GAME | {"game_id": "G1"}, GAME | {"game_id": "G2"})
     day = SEASON | {"game_date": GAME["game_date"], "position": 6, "outs_played": 36}
     day |= {"arm_runs": 0.4, "throwing_runs": 0, "blocking_runs": 0}
     insert(con, "staging.savant_fielding", day | {"mlb_id": 1, "range_runs": 1.6})

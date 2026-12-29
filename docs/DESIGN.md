@@ -119,7 +119,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 | Several versions of a stat line | `stattype` can be `value`, `official`, `lower` or `upper`. Staging keeps only `value`, so nothing is counted twice. |
 | Game types | Staging keeps `gametype` `regular` and `playoff` (tiebreaker games). Never use the `tiebreaker` column for this: it is filled in for every 2025 regular-season game. |
 | Doubleheaders | Distinct `gid`; key on `gid`, never on (date, teams). |
-| Suspended games | Counted on the date they started, which is how Retrosheet dates them. `suspend` holds the date they finished. |
+| Suspended games | Counted on the date they started, which is how Retrosheet dates them. `suspend` holds the date they finished. The play file dates each play by the day it happened, so `staging.retrosheet_plays` takes the game's date instead. |
 | Missing values | A blank means unknown, not zero. Keep it null and never replace it with 0. Sum each column separately, because `sum(a + b)` drops the whole row when either is blank. |
 | Blank flags | The one exception: Retrosheet's yes-or-blank flags (`wp`, `lp`, `save`, `p_gs`, `p_gf`, `p_cg`, `dh`, `ph`, `pr`) use a blank for "no", so staging turns it into 0. Totals made this way match Lahman. |
 | "No play" rows | Retrosheet marks events such as substitutions with `NP` rows (628 in the 2025 regular season). They change nothing, so staging drops them and `play_number` has gaps. |

@@ -481,3 +481,12 @@ def test_cli_transform(tmp_path, monkeypatch, capsys):
         insert(con, "lahman_teams", TEAM)
     assert cli.main(["transform"]) == 0
     assert "analytics.dim_teams  1 rows" in capsys.readouterr().out
+
+
+def test_every_play_of_a_suspended_game_counts_on_the_day_it_started(con):
+    """Regression: plays were dated by the day they happened, so a date range split the game."""
+    insert(con, "retrosheet_gameinfo", GAME)
+    insert(con, "retrosheet_plays", PLAY, PLAY | {"pn": 2, "date": "2025-05-03"})
+    run_transforms(con)
+    dates = "select distinct game_date::varchar from analytics.fct_plays"
+    assert fetch(con, dates) == [("2025-05-01",)]

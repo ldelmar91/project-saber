@@ -661,6 +661,7 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "losses": ("L", None),
     "winning_percentage": ("Pct", THREE_PLACES),
     "games_behind": ("GB", GAMES_BEHIND),
+    "games_above_500": ("Games above .500", None),
     "wild_card_games_behind": ("WCGB", PLUS_GAMES),
     "runs_scored": ("RS", None),
     "run_differential": ("Diff", None),
@@ -952,6 +953,288 @@ def tie_notes(rows: Rows) -> list[str]:
         named = f"{', '.join(teams[:-1])} and {teams[-1]}"
         notes.append(f"{named} are tied for the {league} {division} lead: {outcome}.")
     return notes
+
+
+# ---- The season chart ---------------------------------------------------------------------
+
+CHART_HEIGHT = 240  # pixels, axis included
+CHART_NOTE = (
+    "Each line is a team's wins minus its losses, day by day. A gap of 2 is 1 game in the "
+    "standings. Scales differ between divisions. Source: Retrosheet."
+)
+# One (color, dash, width) per team in a division. Every color has at least 3:1 contrast on the
+# light and dark themes. Two lines are dashed and the solid ones differ in width, so the five can
+# be told apart without color.
+LINE_STYLES = (
+    ("#0072B2", [1, 0], 2.25),
+    ("#D55E00", [7, 4], 2),
+    ("#009E73", [1, 0], 1.5),
+    ("#B8659A", [2, 3], 2),
+    ("#A67C00", [1, 0], 3),
+)
+LABEL_SIZE = 12  # pixels
+LABEL_GAP = 15  # pixels between the middles of two line-end labels
+LABEL_OFFSET = 14  # pixels from the end of a line to its label
+
+
+def standings_by_date(con: duckdb.DuckDBPyConnection, period: Period) -> Rows:
+    """Every team's record at the end of each day, from opening day to the end of the period."""
+    first, last = metrics.season_dates(con, period.season)
+    return metrics.standings_by_date(con, first, period.end_date or last)
+
+
+def same_division(rows: Rows, team: dict[str, Any]) -> Rows:
+    """The rows for the teams in `team`'s division."""
+    division = (team["league"], team["division"])
+    return [row for row in rows if (row["league"], row["division"]) == division]
+
+
+def last_day(rows: Rows) -> Rows:
+    """The rows for the last date in standings_by_date's rows."""
+    through = max((row["standings_date"] for row in rows), default=None)
+    return [row for row in rows if row["standings_date"] == through]
+
+
+def no_season_chart(period: Period, rows: Rows) -> str | None:
+    """Why there is no season chart for the period, or None when there is one."""
+    if not period.is_race:
+        return (
+            "The season chart runs from opening day. Choose Whole season or Season as of to see it."
+        )
+    if early_season(last_day(rows)):
+        return f"The chart starts once every team has played {EARLY_GAMES} games."
+    return None
+
+
+def _code(row: dict[str, Any]) -> str:
+    return row.get("team_code") or row["team_id"]
+
+
+def _record(row: dict[str, Any]) -> str:
+    return f"{row['wins']}-{row['losses']}"
+
+
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _short_date(day: date) -> str:
+    return f"{day:%b} {day.day}"
+
+
+def race_sentence(rows: Rows) -> str:
+    """Where a division's race stands on the last date: who leads or is tied, and who is next.
+
+    Teams can be level on games with different records, such as 48-37 and 47-36.
+    """
+    final = last_day(rows)
+    places: dict[float, Rows] = {}
+    for row in sorted(final, key=lambda row: row["games_behind"]):
+        places.setdefault(row["games_behind"], []).append(row)
+    leaders, *others = places.values()
+    if len(leaders) == 1:
+        text = f"{_code(leaders[0])} leads at {_record(leaders[0])}"
+    elif len({_record(row) for row in leaders}) == 1:
+        text = f"{_listed([_code(row) for row in leaders])} tied at {_record(leaders[0])}"
+    else:
+        text = f"{_listed([f'{_code(r)} ({_record(r)})' for r in leaders])} tied for the lead"
+    if others:
+        behind = format_value(others[0][0]["games_behind"], GAMES_BEHIND)
+        text += f", {_listed([_code(row) for row in others[0]])} {behind} back"
+    return f"Through {_short_date(final[0]['standings_date'])}: {text}."
+
+
+def line_labels(rows: Rows) -> list[tuple[str, int, list[str]]]:
+    """(text, games above .500, team codes) for the labels at the lines' ends.
+
+    Teams with the same record share one label."""
+    records: dict[tuple[int, int], Rows] = {}
+    for row in last_day(rows):
+        records.setdefault((row["wins"], row["losses"]), []).append(row)
+    labels = []
+    for teams_level in records.values():
+        codes = sorted(_code(row) for row in teams_level)
+        tied = " (tied)" if len(teams_level) > 1 else ""
+        text = f"{', '.join(codes)} {_record(teams_level[0])}{tied}"
+        labels.append((text, teams_level[0]["games_above_500"], codes))
+    return labels
+
+
+def spread(positions: list[float], gap: float) -> list[float]:
+    """Positions moved as little as possible so that no two are closer than `gap`."""
+    order = sorted(range(len(positions)), key=lambda i: positions[i])
+    groups: list[list[int]] = []
+
+    def place(group: list[int]) -> list[float]:
+        middle = sum(positions[i] for i in group) / len(group)
+        return [middle + (n - (len(group) - 1) / 2) * gap for n in range(len(group))]
+
+    for index in order:
+        groups.append([index])
+        while len(groups) > 1 and place(groups[-1])[0] - place(groups[-2])[-1] < gap:
+            groups[-2:] = [groups[-2] + groups[-1]]
+    moved = [0.0] * len(positions)
+    for group in groups:
+        for index, position in zip(group, place(group), strict=True):
+            moved[index] = position
+    return moved
+
+
+def season_chart(rows: Rows, dark: bool = False) -> dict[str, Any]:
+    """A Vega-Lite chart of one division's rows from standings_by_date: a line per team.
+
+    Vega-Lite describes a chart as plain data, which Streamlit draws. Dates carry a time of
+    midnight, because the browser reads a bare date as UTC and could show the day before.
+    """
+    text_color, zero_color = ("#FAFAFA", "#8B8F98") if dark else ("#31333F", "#808495")
+    margins = [row["games_above_500"] for row in rows]
+    low, high = min(0, *margins), max(0, *margins)
+    margin = max((high - low) * 0.06, 1)
+    low, high = low - margin, high + margin
+    labels = line_labels(rows)
+    # Teams sharing a label need a key, since the label can't say which line is whose.
+    shared = any(len(level) > 1 for _, _, level in labels)
+    plot_height = CHART_HEIGHT - 50 - (30 if shared else 0)  # less the date axis and the key
+    gap = (high - low) * LABEL_GAP / plot_height
+    places = spread([at for _, at, _ in labels], gap)
+    final = last_day(rows)
+    end = _midnight(final[0]["standings_date"])
+    codes = sorted(_code(row) for row in final)
+    styles = LINE_STYLES[: len(codes)]
+    ends = [
+        {"day": end, "team": code, "margin": at, "label_y": place}
+        for (_, at, level), place in zip(labels, places, strict=True)
+        for code in level
+    ]
+    label_rows = [
+        {"day": end, "label": text, "margin": place}
+        for (text, _, _), place in zip(labels, places, strict=True)
+    ]
+    x = {
+        "field": "day",
+        "type": "temporal",
+        "title": None,
+        "axis": {"format": "%b", "tickCount": "month", "grid": False},
+    }
+    y_scale = {"domain": [low, high], "nice": False, "zero": False}
+    y_axis = {
+        "tickMinStep": 1,
+        "tickCount": 6,
+        "labelExpr": "datum.value === 0 ? '.500' : format(datum.value, '+d')",
+    }
+    title = COLUMNS["games_above_500"][0]
+    y = {"field": "margin", "type": "quantitative", "scale": y_scale, "axis": y_axis}
+    y["title"] = title
+    key = {"orient": "top", "title": None, "symbolType": "stroke", "symbolSize": 250}
+    key |= {"columnPadding": 6, "labelOffset": 3}  # all five fit on a phone
+    color, dash, width = (
+        {
+            "field": "team",
+            "type": "nominal",
+            # "ordinal" uses the values as given; by default widths are spread evenly instead.
+            "scale": {
+                "type": "ordinal",
+                "domain": codes,
+                "range": [style[part] for style in styles],
+            },
+            "legend": key if shared else None,
+        }
+        for part in range(3)
+    )
+    line = {"color": color, "strokeDash": dash, "strokeWidth": width}
+    return {
+        "height": CHART_HEIGHT,
+        "layer": [
+            {
+                "data": {"values": [{"zero": 0}]},
+                "mark": {"type": "rule", "color": zero_color},
+                "encoding": {"y": {"field": "zero", "type": "quantitative", "title": title}},
+            },
+            {
+                "data": {
+                    "values": [
+                        {
+                            "day": _midnight(row["standings_date"]),
+                            "team": _code(row),
+                            "margin": row["games_above_500"],
+                        }
+                        for row in rows
+                    ]
+                },
+                "mark": {"type": "line", "interpolate": "linear"},
+                "encoding": {"x": x, "y": y, **line},
+            },
+            {  # from each line's end to its label, which may have moved to make room
+                "data": {"values": ends},
+                "mark": {"type": "rule", "x2Offset": LABEL_OFFSET},
+                "encoding": {
+                    "x": x,
+                    "x2": {"field": "day"},
+                    "y": y,
+                    "y2": {"field": "label_y"},
+                    **line,
+                },
+            },
+            {
+                "data": {"values": label_rows},
+                "mark": {
+                    "type": "text",
+                    "align": "left",
+                    "baseline": "middle",
+                    "dx": LABEL_OFFSET + 3,
+                    "fontSize": LABEL_SIZE,
+                    "color": text_color,
+                },
+                "encoding": {"x": x, "y": y, "text": {"field": "label"}},
+            },
+            {  # an upright line at the date nearest the pointer, listing the teams that day
+                "data": {"values": day_lists(rows)},
+                "params": [
+                    {
+                        "name": "nearest_day",
+                        "select": {
+                            "type": "point",
+                            "encodings": ["x"],
+                            "nearest": True,
+                            "on": "pointerover",
+                            "clear": "pointerout",
+                        },
+                    }
+                ],
+                "mark": {"type": "rule", "color": zero_color},
+                "encoding": {
+                    "x": x,
+                    "opacity": {
+                        "condition": {"param": "nearest_day", "value": 1, "empty": False},
+                        "value": 0,
+                    },
+                    "tooltip": [
+                        {"field": "date", "title": "title"},  # drawn as the box's heading
+                        *(
+                            {"field": f"team_{n}", "title": str(n)}
+                            for n in range(1, len(codes) + 1)
+                        ),
+                    ],
+                },
+            },
+        ],
+    }
+
+
+def _midnight(day: date) -> str:
+    return f"{day.isoformat()}T00:00:00"
+
+
+def day_lists(rows: Rows) -> Rows:
+    """One row per date: the date in words, then each team in standings order (team_1...)."""
+    days: dict[date, dict[str, Any]] = {}
+    for row in rows:
+        day = row["standings_date"]
+        listed = days.setdefault(day, {"day": _midnight(day), "date": _short_date(day)})
+        behind = format_value(row["games_behind"], GAMES_BEHIND)
+        above = f"{row['games_above_500']:+d}" if row["games_above_500"] else ".500"
+        listed[f"team_{len(listed) - 1}"] = f"{_code(row)} {_record(row)}, {above}, GB {behind}"
+    return list(days.values())
 
 
 # ---- Drill paths --------------------------------------------------------------------------

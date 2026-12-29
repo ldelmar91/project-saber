@@ -400,12 +400,12 @@ def standings_tab(period: Period) -> None:
     elif early := views.early_season(rows):
         note.info(early)
     team_picker(rows)
+    daily = run("standings_by_date", period=period) if race else []
+    no_chart = views.no_season_chart(period, daily)
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
     with division:
         notes = views.tie_notes(rows) if race else []
         hide = ("league", "division", "status", "wild_card_games_behind", *TWO_UP_HIDE)
-        daily = run("standings_by_date", period=period) if race else []
-        no_chart = views.no_season_chart(period, daily)
         if no_chart:
             st.caption(no_chart)
         for table, chart, name, group in division_places(rows, charts=not no_chart):
@@ -427,12 +427,12 @@ def standings_tab(period: Period) -> None:
         else:
             hide = ("league", "division", "status", "wild_card_games_behind", "last_10")
             hide += TWO_UP_HIDE
-        for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
-            group = [r for r in rows if r["league"] == league_name]
-            if not group:
-                continue
-            with column:
-                st.markdown(f"**{league_name}**")
+        if no_chart:
+            st.caption(no_chart)
+        for table, chart, league_name, group in league_places(rows, charts=not no_chart):
+            with table:
+                if no_chart:
+                    st.markdown(f"**{league_name}**")
                 if not race:
                     standings_table(group, hide, state, league_name, period)
                     continue
@@ -442,7 +442,13 @@ def standings_tab(period: Period) -> None:
                     standings_table(part, hide, state, league_name, title, period)
                     if title == "Division leaders" and (taken := views.wild_cards_taken(group)):
                         st.caption(taken)  # where the wild-card table would be
-        standings_footer(rows, hide, *notes, TIE_RULE if race else "")
+            if chart:
+                with chart:
+                    wild_card_chart(league_name, [r for r in daily if r["league"] == league_name])
+        if not no_chart:
+            st.caption(views.RACE_NOTE)
+        above = () if no_chart else ("games_above_500",)
+        standings_footer(rows, hide, *notes, TIE_RULE if race else "", explained=above)
     with mlb:
         rows = views.add_standings_columns(run("standings", period=period, group_by="mlb"))
         show_table(
@@ -483,11 +489,44 @@ def division_places(rows: Rows, charts: bool) -> list[tuple[Any, Any, str, Rows]
     return places
 
 
+def league_places(rows: Rows, charts: bool) -> list[tuple[Any, Any, str, Rows]]:
+    """(tables' place, chart's place, "AL", its rows) for each league.
+
+    With charts, each league has its own row, as each division does in division_places: its
+    tables, and its wild-card chart to the right. Without, the leagues sit side by side.
+    """
+    columns = [] if charts else st.columns(2)
+    places = []
+    for n, league in enumerate(("AL", "NL")):
+        group = [r for r in rows if r["league"] == league]
+        if not group:
+            continue
+        if not charts:
+            places.append((columns[n], None, league, group))
+            continue
+        if places:
+            st.divider()
+        st.markdown(f"#### {LEAGUE_NAMES[league]}")
+        places.append((*st.columns(2), league, group))
+    return places
+
+
 def season_chart(name: str, rows: Rows) -> None:
     """One division's race, day by day, and a sentence saying where it stands."""
-    sentence = views.race_sentence(rows)
+    draw_chart(name, views.season_chart(rows), views.race_sentence(rows))
+
+
+def wild_card_chart(league: str, rows: Rows) -> None:
+    """One league's wild-card race, day by day, who holds the last spot, and who isn't shown."""
+    spec = views.wild_card_chart(rows)
+    draw_chart(f"{league} wild-card", spec, views.wild_card_sentence(rows))
+    st.caption(views.leaders_not_shown(rows))
+
+
+def draw_chart(name: str, spec: dict[str, Any], sentence: str) -> None:
+    """A season chart with its sentence under it, which screen readers also get."""
     st.vega_lite_chart(
-        spec=views.season_chart(rows, dark=st.context.theme.type == "dark"),
+        spec=spec,
         width="stretch",
         key=f"season_chart|{name}",
         alt=f"{name} season chart. {sentence}",

@@ -1414,7 +1414,7 @@ def test_each_division_has_its_season_chart_beside_its_table(db_path, charts):
     play_ten_games(db_path)
     app = page()
     sentence = "Through Sep 28: AAA leads at 11-1, BBB 10 back."
-    assert charts == [("season_chart|AL East", f"AL East season chart. {sentence}")]
+    assert charts[0] == ("season_chart|AL East", f"AL East season chart. {sentence}")
     shown = [caption.value for caption in app.caption]
     assert sentence in shown and views.CHART_NOTE in shown
     columns = list(app.columns)
@@ -1450,7 +1450,8 @@ def test_the_season_chart_ends_on_the_date_viewed(db_path, charts):
     charts.clear()
     app.radio(key="period_kind").set_value("Season as of").run()
     app.date_input(key="as_of_box").set_value(date(2025, 6, 9)).run()
-    assert "Through Jun 9: AAA leads at 10-0, BBB 10 back." in charts[-1][1]
+    east = [alt for key, alt in charts if key == "season_chart|AL East"]
+    assert "Through Jun 9: AAA leads at 10-0, BBB 10 back." in east[-1]
 
 
 def test_the_season_chart_says_why_it_is_not_there(db_path, charts):
@@ -1476,6 +1477,151 @@ def test_a_team_that_has_not_played_keeps_the_chart_back():
     assert views.no_season_chart(Period(2025), rows) is None
     rows += day_rows(LAST, CCC="0-0")
     assert "every team has played 10 games" in views.no_season_chart(Period(2025), rows)
+
+
+# ---- The wild-card chart -------------------------------------------------------------------
+
+
+def race_day(day, spot, leaders=(), holders=(), outside=(), league="AL", tie=False):
+    """One league's standings_by_date rows for one date. Holders are (team, "W-L", rank, games
+    ahead) and outside teams are (team, "W-L", rank, games behind); `spot` is the last holder's
+    wins minus losses."""
+
+    def row(team, record, rank=None, behind=None, leads=False, holds=False):
+        wins, losses = map(int, record.split("-"))
+        return {
+            "standings_date": day, "team_id": team, "team_code": team, "league": league,
+            "wins": wins, "losses": losses, "games_above_500": wins - losses,
+            "is_division_leader": leads, "holds_wild_card": holds, "wild_card_rank": rank,
+            "wild_card_games_behind": behind, "last_spot_above_500": spot,
+            "wild_card_tie": tie and holds and rank == max(h[2] for h in holders),
+        }  # fmt: skip
+
+    return [
+        *(row(team, record, leads=True) for team, record in leaders),
+        *(row(t, record, rank, -ahead, holds=True) for t, record, rank, ahead in holders),
+        *(row(t, record, rank, behind) for t, record, rank, behind in outside),
+    ]
+
+
+JULY = race_day(
+    date(2025, 7, 1), 3,
+    leaders=[("NYY", "48-37"), ("DET", "53-32")],
+    holders=[("TOR", "47-38", 1, 4.5), ("TBR", "47-39", 2, 4), ("SEA", "44-41", 3, 1.5)],
+    outside=[("LAA", "42-42", 4, 1.5), ("BOS", "43-44", 5, 2), ("TEX", "42-44", 6, 2.5),
+             ("CLE", "42-44", 6, 2.5), ("MIN", "40-45", 8, 4), ("CHW", "28-57", 9, 16)],
+)  # fmt: skip
+
+
+def codes(rows):
+    return [row["team_code"] for row in rows]
+
+
+def test_the_race_highlights_the_holders_and_the_three_closest_with_ties():
+    holders, chasers = views.race_teams(JULY)
+    assert codes(holders) == ["TOR", "TBR", "SEA"]
+    assert codes(chasers) == ["LAA", "BOS", "CLE", "TEX"]  # tied for third closest
+    far = race_day(LAST, 12, holders=[("HOU", "87-75", 1, 5)],
+                   outside=[("KCR", "82-80", 2, 5), ("TEX", "81-81", 3, 6)])  # fmt: skip
+    assert codes(views.race_teams(far)[1]) == ["KCR"]  # within 5 games
+
+
+def test_the_wild_card_sentence_names_the_last_spot():
+    assert views.wild_card_sentence(JULY) == (
+        "Through Jul 1: SEA holds the last AL spot, 1.5 games ahead of LAA."
+    )
+    assert views.leaders_not_shown(JULY) == "Division leaders not shown: DET and NYY."
+
+
+@pytest.mark.parametrize(
+    ("day", "text"),
+    [
+        (race_day(LAST, 4, holders=[("CHC", "92-70", 1, 11), ("CIN", "83-79", 2, 1),
+                                    ("NYM", "83-79", 2, 1)],
+                  outside=[("SFG", "82-80", 4, 1)], league="NL", tie=True),
+         "CIN and NYM tied for the last NL spot, 1 game ahead of SFG."),
+        (race_day(LAST, 3, holders=[("KCR", "7-4", 1, 0.5), ("NYY", "7-4", 1, 0.5)],
+                  outside=[("BOS", "6-4", 3, 0.5)]),
+         "KCR and NYY hold the last 2 AL spots, 0.5 games ahead of BOS."),
+        (race_day(LAST, 1, holders=[("AAA", "5-4", 1, 0)], outside=[("BBB", "6-5", 2, 0)]),
+         "AAA holds the last AL spot, ahead of BBB on winning percentage."),
+        (race_day(LAST, None, leaders=[("AAA", "3-1"), ("BBB", "3-1")],
+                  outside=[("CCC", "1-3", 1, None)]),
+         "teams tied for division leads hold every AL wild-card spot."),
+    ],
+)  # fmt: skip
+def test_the_wild_card_sentence_for_ties_and_no_spots(day, text):
+    assert views.wild_card_sentence(day) == f"Through Sep 28: {text}"
+
+
+def test_the_wild_card_chart_leaves_out_leaders_and_greys_the_rest():
+    zero, others, lines, _, labels, pointer = views.wild_card_chart(JULY)["layer"]
+    styled = {point["team"] for point in lines["data"]["values"]}
+    assert styled == {"Last spot", "TOR", "TBR", "SEA", "LAA", "BOS", "CLE", "TEX"}
+    assert {point["team"] for point in others["data"]["values"]} == {"MIN", "CHW"}
+    scale = lines["encoding"]["strokeDash"]["scale"]
+    dashes = dict(zip(scale["domain"], scale["range"], strict=True))
+    assert [dashes[team] == [1, 0] for team in ("TOR", "TBR", "SEA")] == [True] * 3
+    assert not any(dashes[team] == [1, 0] for team in ("Last spot", "LAA", "BOS", "CLE", "TEX"))
+    shown = [row["label"] for row in labels["data"]["values"]]
+    assert "Last spot" in shown and "CLE, TEX 42-44 (tied)" in shown
+    # Regression: a team 29 under .500 stretched the scale and flattened the race.
+    low, _ = lines["encoding"]["y"]["scale"]["domain"]
+    assert -29 < low < -2 and others["mark"]["clip"]
+    assert not any("CHW" in point["heading"] for point in pointer["data"]["values"])
+
+
+def test_the_last_spot_line_has_a_gap_when_tied_leaders_hold_every_spot():
+    days = [date(2025, 4, day) for day in (1, 2, 3)]
+    rows = [
+        row
+        for day, spot in zip(days, (2, None, 1), strict=True)
+        for row in race_day(
+            day, spot, leaders=[("AAA", "4-0")],
+            holders=[("BBB", "3-1", 1, 1)] if spot else [],
+            outside=[("CCC", "1-3", 2, 1 if spot else None)],
+        )
+    ]  # fmt: skip
+    chart = views.wild_card_chart(rows)["layer"]
+    spots = [p for p in chart[2]["data"]["values"] if p["team"] == "Last spot"]
+    assert [(p["day"][:10], p["margin"], p["run"]) for p in spots] == [
+        ("2025-04-01", 2, 0), ("2025-04-03", 1, 1)
+    ]  # fmt: skip
+    assert chart[2]["encoding"]["detail"] == {"field": "run"}
+    told = {(p["heading"], p["last_spot"]) for p in chart[-1]["data"]["values"]}
+    assert ("BBB, Apr 1", "BBB 3-1") in told
+    assert ("CCC, Apr 2", "Taken by tied division leaders") in told
+
+
+def test_neutral_colors_follow_the_theme_in_the_browser():
+    # Regression: a color picked in Python stayed white after a switch to the light theme.
+    race = views.wild_card_chart(JULY)["layer"]
+    division = layers(day_rows(LAST, AAA="60-20", BBB="50-31"))
+    assert race[4]["mark"]["type"] == division[3]["mark"]["type"] == "text"
+    drawn = [race[4]["mark"]["color"], division[3]["mark"]["color"]]
+    drawn += [race[2]["encoding"]["color"]["scale"]["range"][0], race[0]["mark"]["color"]]
+    assert all("luminance(background)" in color["expr"] for color in drawn)
+
+
+def test_pointing_at_a_line_tells_the_record_and_who_held_the_last_spot():
+    points = views.wild_card_chart(JULY)["layer"][-1]["data"]["values"]
+    seattle = next(point for point in points if point["heading"] == "SEA, Jul 1")
+    assert {k: seattle[k] for k in ("record", "above", "behind", "last_spot")} == {
+        "record": "44-41", "above": "+3", "behind": "+1.5", "last_spot": "SEA 44-41"
+    }  # fmt: skip
+
+
+def test_each_league_has_its_wild_card_chart_beside_its_tables(db_path, charts):
+    app = page()  # two games each, so no charts yet
+    early = "The chart starts once every team has played 10 games."
+    assert [c.value for c in app.caption].count(early) == 2  # on Division and League
+    play_ten_games(db_path)
+    app = page()
+    assert [key for key, _ in charts] == ["season_chart|AL East", "season_chart|AL wild-card"]
+    shown = [caption.value for caption in app.caption]
+    assert "Division leaders not shown: AAA." in shown and views.RACE_NOTE in shown
+    assert any("|AL|Division leaders|" in frame.key for frame in app.dataframe)
+    assert not app.exception
 
 
 # ---- The Ask tab ----------------------------------------------------------------------------

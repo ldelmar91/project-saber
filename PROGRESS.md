@@ -65,16 +65,16 @@ The trap results are merged (#63).
 - Four Sonnet answers give total balls in play beside an average exit velocity that leaves out bunts and untracked balls. The counts differ by up to 5.
 
 - Sonnet 5.6 rejects a follow-up when the prompt changed after an earlier answer, for example after an edit to `context/`. The loop now resends such a chat once without the outdated thinking. The eval asks single questions, so it couldn't have caught this.
+- Follow-ups work on the live API ($0.12, four questions, with a shortened prompt): in the same chat, after reopening a saved chat, and after the prompt changed. In the last case the API did reject the first try, and the resend kept the chat's context.
 
 **Not done or not checked**
-- The resend is tested only with a stand-in for the API.
 - Each model ran once on the final `context/`, so small gaps between them could be chance. The times were measured with all three running at once.
 - The 18 of 18 combines two runs: 15 grades from the full run and three from the rerun.
 - How Savant groups curveballs wasn't checked.
 - The supporting WAR, wRC+, wOBA and FIP figures in the answers weren't recalculated separately.
 
 **Next**
-1. Check follow-up questions on Sonnet 5.6 against the live API: in one chat, after reopening a saved chat, and after an edit to `context/` (a few cents, with the owner's OK).
+1. Open a PR for this branch, `eval-baseline`.
 2. README.
 
 **Open questions**

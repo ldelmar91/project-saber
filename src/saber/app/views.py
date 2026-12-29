@@ -909,6 +909,18 @@ def _next_round(state: MutableMapping[str, Any]) -> None:
 # The page has two top tabs, Ask and Explore; Explore shows one of these views at a time.
 EXPLORE_VIEWS = ("Standings", "Leaders", "Teams", "Players", "Glossary")
 
+# Shown at the bottom of every page. Retrosheet requires its sentence word for word, and SABR
+# and Chadwick require credit.
+RETROSHEET_NOTICE = (
+    "The information used here was obtained free of charge from and is copyrighted by Retrosheet. "
+    'Interested parties may contact Retrosheet at "www.retrosheet.org".'
+)
+CREDITS = (
+    f"{RETROSHEET_NOTICE} Season stats: Lahman Baseball Database, SABR (CC BY-SA 3.0). "
+    "Player IDs: Chadwick Baseball Bureau. Tracking data: Statcast, via Baseball Savant. "
+    "Constants and park factors: FanGraphs."
+)
+
 
 def open_view(state: MutableMapping[str, Any], view: str) -> None:
     """Switch to the Explore tab and one of its views."""

@@ -980,6 +980,8 @@ def main() -> None:
     if explore.open:
         with explore:
             explore_tab()
+    st.divider()
+    st.caption(views.CREDITS)
 
 
 main()

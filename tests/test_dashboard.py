@@ -581,6 +581,15 @@ def period_bar(app: AppTest) -> str:
     return next(e.label for e in app.expander if "change the season or dates" in e.label)
 
 
+@pytest.mark.parametrize("view", ["Ask", "Standings", "Glossary"])
+def test_the_required_source_credits_are_on_every_page(db_path, view):
+    shown = [caption.value for caption in page(view).caption]
+    assert any(views.RETROSHEET_NOTICE in text and "SABR" in text for text in shown)
+    assert views.RETROSHEET_NOTICE in (Path(__file__).parents[1] / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     app = page()
     assert not app.exception

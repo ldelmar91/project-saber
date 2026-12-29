@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), and the fourth (Standings and Explore clarity) is built on `m6-standings-explore-clarity` |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), and the fifth (season charts for the division races) is built on `m6-division-season-chart` |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,41 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review PR 5, season charts for the division races
+PR 4 is merged (#76). This is PR 5 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`.
+
+**Done**
+- On Standings, Division, each division's table has a season chart to its right: a line per team, wins minus losses by day, ending on the date viewed. On a phone the chart is under its table.
+- A line separates the divisions, and "American League" and "National League" head their halves.
+- Pointing at a date lists the five teams in order, with record, games above .500 and GB. A sentence under each chart says where the race stands.
+- A date range, or a date before every team has played 10 games, shows one message and the tables two across, as before.
+- New metric `standings_by_date` (`21_standings_by_date.sql`). The glossary has "Games above .500", and `metrics.md` has the rule as decision 19.
+
+**Decisions made (owner)**
+1. The `context/` wording, approved before building.
+2. The chart sits beside its table. This replaces the review's "Table | Season chart" switch and its two-across charts.
+3. Dividing lines and clear spacing between divisions and leagues.
+
+**Found while building**
+- Two teams tied on the same record share a label, which can't say which line is whose. Then a small key shows above the chart. The three solid lines also differ in width, so all five can be told apart in black and white.
+- Vega-Lite (the chart language Streamlit draws) spreads a list of line widths evenly unless the scale is "ordinal". There is a test.
+
+**Checked**
+- All tests pass, and so do the data tests: on Apr 8, Jul 1 and Sep 28, every team's W, L and GB equal the standings query's.
+- In a visible window with the real 2025 data: 1024 px on dark and light themes, 375 px on dark, in greyscale, and in a red-green color-blindness simulation (an earlier version, before the widths differed).
+- On the real page, run without a browser: Apr 3, 7 and 8, Jul 1 and 15, June, and Jul 14 to 16.
+
+**Not done or not checked**
+- On a real phone, whether a tap opens the list of teams. In the emulated phone a tap moved the marker, but the list showed only when the pointer moved.
+
+**Next**
+1. PR 6: season charts for the wild-card races, beside the League tables with the same dividing lines. Its wording in `context/` needs the owner's approval first.
+2. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+3. M8: check the Ask intro's pennants and World Series claim before loading a season Lahman doesn't cover yet.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: UX review PR 4, Standings and Explore clarity
 PR 3 is merged (#75). This is PR 4 of the six in `ux-reviews/2026-12-29-thorough/enhancements.md`, items 4a to 4g.

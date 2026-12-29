@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and the second is built (the Ask page without a sidebar) |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar) |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -32,6 +32,7 @@ PR 1 is merged (#72). This is PR 2 of the six in `ux-reviews/2026-12-29-thorough
 - A new question and its spinner appear above the chat box, where the answer will be, and the starter buttons go away at once.
 - The Ask intro names the loaded seasons, from the data. Two seasons, or a run with a gap, are listed one by one.
 - Explore reopens on the view you left, with its team, player and period.
+- The README's Ask screenshot shows the new page. Its grand slams answer was copied from the old screenshot, because that chat is no longer saved; the README's SQL still returns the same numbers.
 
 **Decisions made (owner)**
 1. No sidebar. This reverses decision 6 of "Saved chat history in the Ask tab" (2026-12-28).
@@ -49,7 +50,6 @@ PR 1 is merged (#72). This is PR 2 of the six in `ux-reviews/2026-12-29-thorough
 - The open chat's title sits slightly to the right of the others, because its highlight is a box with padding.
 - At 375 x 812 the chat box is on the first screen, but it can wrap to a taller box that runs about 12 px past the bottom. A smaller phone screen would need a shorter intro or fewer starter questions.
 - Clicking another control while an answer is loading, "Past chats" included, stops that answer. PR 3 adds the message for it.
-- The Ask screenshot in the README (`docs/images/ask.png`) still shows the sidebar and the old intro.
 
 **Next**
 1. PR 3: a clear message after Stop.

@@ -51,6 +51,8 @@ Games are ordered by `game_date`, then `fct_games.game_number`, so doubleheaders
 
 Ties are shown as ties; MLB's tiebreakers (head-to-head first) are not applied, so a tie at the cutoff can list four wild-card teams.
 
+**Standings by date (decision 19).** One row per team per calendar date, from the season's first game to the chosen date. It counts games as the standings do, so a suspended game counts on the day it started and a day off repeats the day before. A team that hasn't played yet is 0-0. Games above .500 is `W - L`. GB is measured from the division leader on that date. Only the dashboard's season chart uses it; for the standings on one date, use `standings`. The chart shows only once every team has played 10 games, and not for date ranges.
+
 ## Season lines
 One row per player, or per player and team when split by team. Full seasons read `fct_batting_season_totals` and `fct_pitching_season_totals`, which hold Lahman's or Retrosheet's totals as `analytics.season_sources` says (decision 1); date ranges read `fct_batting_game` and `fct_pitching_game`.
 
@@ -210,3 +212,4 @@ Metrics: `savant_season_line` (`$first_season`, `$last_season`, `$role`), `savan
 16. **Batting and total WAR are Saber's own. Approved Dec 28, 2026.** `batter_war` and `war` replace FanGraphs', for seasons, dates, leagues and teams, with no minimum. FanGraphs' WAR isn't shown anywhere.
 17. **Whiff rate by Savant's rule. Approved Dec 28, 2026.** Foul tips and missed bunts are misses, and every bunt attempt is a swing. Checked against Savant's 2025 leaderboards.
 18. **Standard readings and minimums for pitch-level questions. Approved Dec 28, 2026.** Curveballs, high fastballs, minimums, and changes in spin or speed. Before this, the agent chose its own each time and the leader could change between answers.
+19. **Standings by date. Approved Dec 29, 2026.** For the season chart: wins minus losses by day, from Retrosheet, with GB from the division leader on each date.

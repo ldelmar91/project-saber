@@ -404,16 +404,21 @@ def standings_tab(period: Period) -> None:
     with division:
         notes = views.tie_notes(rows) if race else []
         hide = ("league", "division", "status", "wild_card_games_behind", *TWO_UP_HIDE)
-        for column, league_name in zip(st.columns(2), ("AL", "NL"), strict=True):
-            for division_name in ("East", "Central", "West"):
-                group = [
-                    r for r in rows if r["league"] == league_name and r["division"] == division_name
-                ]
-                if group:
-                    with column:
-                        st.markdown(f"**{league_name} {division_name}**")
-                        standings_table(group, hide, state, league_name, division_name, period)
-        standings_footer(rows, hide, *notes, TIE_RULE if notes else "")
+        daily = run("standings_by_date", period=period) if race else []
+        no_chart = views.no_season_chart(period, daily)
+        if no_chart:
+            st.caption(no_chart)
+        for table, chart, name, group in division_places(rows, charts=not no_chart):
+            with table:
+                st.markdown(f"**{name}**")
+                standings_table(group, hide, state, name, period)
+            if chart:
+                with chart:
+                    season_chart(name, views.same_division(daily, group[0]))
+        if not no_chart:
+            st.caption(views.CHART_NOTE)
+        above = () if no_chart else ("games_above_500",)
+        standings_footer(rows, hide, *notes, TIE_RULE if notes else "", explained=above)
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
         notes = []
@@ -450,6 +455,44 @@ def standings_tab(period: Period) -> None:
             opens="team",
             height=MLB_HEIGHT,
         )
+
+
+LEAGUE_NAMES = {"AL": "American League", "NL": "National League"}
+
+
+def division_places(rows: Rows, charts: bool) -> list[tuple[Any, Any, str, Rows]]:
+    """(table's place, chart's place, "AL East", its rows) for each division.
+
+    With charts, each division has its own row: the table, and its season chart to the right (or
+    under it on a phone). A line separates the rows, and a heading starts each league. Without,
+    the tables sit two across, AL on the left and NL on the right.
+    """
+    leagues = {} if charts else dict(zip(("AL", "NL"), st.columns(2), strict=True))
+    places = []
+    for league in ("AL", "NL"):
+        for division in ("East", "Central", "West"):
+            group = [r for r in rows if (r["league"], r["division"]) == (league, division)]
+            if group:
+                if charts:
+                    if places:
+                        st.divider()
+                    if not any(name.startswith(league) for _, _, name, _ in places):
+                        st.markdown(f"#### {LEAGUE_NAMES[league]}")
+                table, chart = st.columns(2, gap="medium") if charts else (leagues[league], None)
+                places.append((table, chart, f"{league} {division}", group))
+    return places
+
+
+def season_chart(name: str, rows: Rows) -> None:
+    """One division's race, day by day, and a sentence saying where it stands."""
+    sentence = views.race_sentence(rows)
+    st.vega_lite_chart(
+        spec=views.season_chart(rows, dark=st.context.theme.type == "dark"),
+        width="stretch",
+        key=f"season_chart|{name}",
+        alt=f"{name} season chart. {sentence}",
+    )
+    st.caption(sentence)
 
 
 def team_picker(rows: Rows) -> None:
@@ -491,11 +534,16 @@ def standings_table(rows: Rows, hide: tuple[str, ...], state: Any, *key_parts: A
     )
 
 
-def standings_footer(rows: Rows, hide: tuple[str, ...], *notes: str) -> None:
-    """Under a grid of standings tables: source, notes and what the columns mean."""
+def standings_footer(
+    rows: Rows, hide: tuple[str, ...], *notes: str, explained: tuple[str, ...] = ()
+) -> None:
+    """Under a grid of standings tables: source, notes and what the columns mean.
+
+    `explained` adds stats shown outside the tables, such as the season chart's.
+    """
     shown = [c.name for c in views.columns(rows, views.STANDINGS_LAYOUT, hide=hide)]
     text = views.join_caption(views.caption(rows), *notes, MORE_ON_MLB)
-    table_footer(text, shown)
+    table_footer(text, [*shown, *explained])
 
 
 CATEGORY_CAPTIONS = (

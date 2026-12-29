@@ -302,6 +302,63 @@ def test_standings_refuse_a_range_across_seasons(con):
         metrics.standings(con, date(2025, 9, 1), date(2026, 4, 30))
 
 
+def on(rows, day, team_id):
+    """A team's (wins, losses, games above .500, games behind) in standings_by_date."""
+    row = one(rows, standings_date=date(2025, 5, day), team_id=team_id)
+    return row["wins"], row["losses"], row["games_above_500"], row["games_behind"]
+
+
+def test_standings_by_date_repeat_on_days_off_and_count_a_doubleheader_once(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_team(con, 2025, "CCC", "Gammas")
+    add_team(con, 2025, "DDD", "Deltas", division="West")
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    # May 2 is a day off. May 3 is a doubleheader, swept. Gammas and Deltas start on May 4.
+    add_game(con, "AAA202505031", date(2025, 5, 3), "AAA", "BBB", home_won=True, game_number=1)
+    add_game(con, "AAA202505032", date(2025, 5, 3), "AAA", "BBB", home_won=True, game_number=2)
+    add_game(con, "CCC202505040", date(2025, 5, 4), "CCC", "DDD", home_won=True)
+    rows = metrics.standings_by_date(con, date(2025, 5, 1), date(2025, 5, 4))
+    assert len(rows) == 4 * 4  # every team on every date, from the first
+    assert [on(rows, day, "AAA") for day in (1, 2, 3)] == [(1, 0, 1, 0), (1, 0, 1, 0), (3, 0, 3, 0)]
+    assert [on(rows, day, "BBB") for day in (1, 2, 3)] == [
+        (0, 1, -1, 1),
+        (0, 1, -1, 1),
+        (0, 3, -3, 3),
+    ]
+    assert [on(rows, day, "CCC") for day in (1, 3, 4)] == [
+        (0, 0, 0, 0.5),
+        (0, 0, 0, 1.5),
+        (1, 0, 1, 1),
+    ]
+    assert on(rows, 4, "DDD") == (0, 1, -1, 0)  # alone in its division
+    assert {row["source"] for row in rows} == {"retrosheet"}
+
+
+def test_standings_by_date_count_ties_as_no_win_or_loss_and_share_a_tied_lead(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    con.execute("update analytics.fct_team_game set wins = 0, losses = 0, ties = 1")
+    rows = metrics.standings_by_date(con, date(2025, 5, 1), date(2025, 5, 1))
+    assert on(rows, 1, "AAA") == on(rows, 1, "BBB") == (0, 0, 0, 0)
+    assert [row["team_name"] for row in rows] == ["Alphas", "Betas"]
+
+
+def test_standings_by_date_count_a_suspended_game_on_the_day_it_started(con):
+    add_team(con, 2025, "AAA", "Alphas")
+    add_team(con, 2025, "BBB", "Betas")
+    add_game(con, "AAA202505010", date(2025, 5, 1), "AAA", "BBB", home_won=True)
+    con.execute("update analytics.fct_games set completed_date = date '2025-05-03'")
+    rows = metrics.standings_by_date(con, date(2025, 5, 1), date(2025, 5, 3))
+    assert [on(rows, day, "AAA")[0] for day in (1, 2, 3)] == [1, 1, 1]
+
+
+def test_standings_by_date_refuse_a_range_across_seasons(con):
+    with pytest.raises(ValueError, match="one season"):
+        metrics.standings_by_date(con, date(2025, 9, 1), date(2026, 4, 30))
+
+
 def test_season_dates_and_latest_season_come_from_loaded_games(con):
     with pytest.raises(ValueError, match="no games"):
         metrics.latest_season(con)

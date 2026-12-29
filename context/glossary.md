@@ -480,6 +480,16 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Source:** Retrosheet
 - **Formula:** [Standings](metrics.md#standings)
 
+### Games above .500
+- **Key:** `games_above_500`
+- **Name:** Wins minus losses
+- **Means:** How far a team's record is from even. A 94-68 team is 26 games above .500; a losing record is negative. The gap between two teams is twice the games behind.
+- **Good:** 0 is even; +20 (91-71) is a strong season.
+- **Better:** higher
+- **Source:** Retrosheet
+- **Also called:** games over .500
+- **Formula:** [Standings](metrics.md#standings)
+
 ### WCGB
 - **Key:** `wild_card_games_behind`
 - **Name:** Wild-card games behind

@@ -1304,6 +1304,180 @@ def test_the_top_five_players_follow_the_dates(db_path, monkeypatch):
     assert period_bar(app).startswith("Apr 1 to Apr 30, 2025")
 
 
+# ---- The season chart ----------------------------------------------------------------------
+
+
+def day_rows(day, **records):
+    """standings_by_date rows for one AL East date, from team="W-L", best first."""
+    pairs = {team: tuple(map(int, record.split("-"))) for team, record in records.items()}
+    best = max(wins - losses for wins, losses in pairs.values())
+    return [
+        {"standings_date": day, "team_id": team, "team_code": team, "league": "AL",
+         "division": "East", "wins": wins, "losses": losses, "games_above_500": wins - losses,
+         "games_behind": (best - (wins - losses)) / 2}
+        for team, (wins, losses) in pairs.items()
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("records", "sentence"),
+    [
+        ({"NYY": "94-68", "TOR": "94-68", "BOS": "89-73", "TBR": "77-85"},
+         "Through Sep 28: NYY and TOR tied at 94-68, BOS 5 back."),
+        ({"CLE": "88-74", "DET": "87-75", "MIN": "70-92"},
+         "Through Sep 28: CLE leads at 88-74, DET 1 back."),
+        ({"AAA": "50-30", "BBB": "47-32", "CCC": "47-32"},
+         "Through Sep 28: AAA leads at 50-30, BBB and CCC 2.5 back."),
+        ({"AAA": "48-37", "BBB": "47-36", "CCC": "40-40"},
+         "Through Sep 28: AAA (48-37) and BBB (47-36) tied for the lead, CCC 5.5 back."),
+        ({"AAA": "9-9", "BBB": "9-9", "CCC": "9-9"},
+         "Through Sep 28: AAA, BBB and CCC tied at 9-9."),
+    ],
+)  # fmt: skip
+def test_the_race_sentence_names_the_leader_or_the_tie_and_who_is_next(records, sentence):
+    earlier = day_rows(date(2025, 9, 27), **dict.fromkeys(records, "1-0"))
+    assert views.race_sentence(earlier + day_rows(LAST, **records)) == sentence
+
+
+def test_teams_with_the_same_record_share_a_label():
+    rows = day_rows(LAST, TOR="94-68", NYY="94-68", BOS="89-73")
+    assert views.line_labels(rows) == [
+        ("NYY, TOR 94-68 (tied)", 26, ["NYY", "TOR"]),
+        ("BOS 89-73", 16, ["BOS"]),
+    ]
+
+
+def test_labels_are_moved_apart_only_when_they_would_overlap():
+    assert views.spread([26, 16, -10], 3) == [26, 16, -10]
+    assert views.spread([10, 11], 3) == [9, 12]
+    assert views.spread([11, 10, 10.5, -5], 2) == [12.5, 8.5, 10.5, -5]
+
+
+def layers(rows):
+    """The season chart's layers: zero line, team lines, connectors, labels and day lists."""
+    return views.season_chart(rows)["layer"]
+
+
+def test_the_season_chart_has_a_line_per_team_and_a_scale_that_includes_zero():
+    rows = day_rows(date(2025, 9, 27), AAA="60-20", BBB="50-31")
+    rows += day_rows(LAST, AAA="61-20", BBB="50-32")
+    _, lines, _, labels, _ = layers(rows)
+    assert lines["data"]["values"][-1] == {
+        "day": "2025-09-28T00:00:00", "team": "BBB", "margin": 18
+    }  # fmt: skip
+    low, high = lines["encoding"]["y"]["scale"]["domain"]
+    assert low < 0 and high > 41
+    assert [row["label"] for row in labels["data"]["values"]] == ["AAA 61-20", "BBB 50-32"]
+
+
+def test_lines_differ_without_color_and_a_shared_label_gets_a_key():
+    styles = [tuple(map(str, style[1:])) for style in views.LINE_STYLES]
+    assert len(set(styles)) == 5
+    assert sum(dash != [1, 0] for _, dash, _ in views.LINE_STYLES) == 2
+    five = {"AAA": "5-1", "BBB": "4-1", "CCC": "3-3", "DDD": "2-4", "EEE": "1-5"}
+    encoding = layers(day_rows(LAST, **five))[1]["encoding"]
+    # Regression: without "ordinal", Vega-Lite spread the widths evenly and they looked the same.
+    assert encoding["strokeWidth"]["scale"]["type"] == "ordinal"
+    assert encoding["color"]["legend"] is None
+    tied = layers(day_rows(LAST, **five | {"BBB": "5-1"}))[1]["encoding"]
+    assert tied["color"]["legend"]["orient"] == "top"
+
+
+def test_pointing_at_a_date_lists_the_teams_in_order():
+    rows = day_rows(date(2025, 6, 23), NYY="45-33", TBR="43-35", BOS="40-40", BAL="34-44")
+    assert views.day_lists(rows) == [
+        {"day": "2025-06-23T00:00:00", "date": "Jun 23",
+         "team_1": "NYY 45-33, +12, GB -", "team_2": "TBR 43-35, +8, GB 2",
+         "team_3": "BOS 40-40, .500, GB 6", "team_4": "BAL 34-44, -10, GB 11"}
+    ]  # fmt: skip
+
+
+@pytest.fixture
+def charts(monkeypatch):
+    """Each season chart drawn, as (key, alt text)."""
+    drawn = []
+
+    def vega_lite_chart(**kwargs):
+        drawn.append((kwargs["key"], kwargs["alt"]))
+
+    monkeypatch.setattr(st, "vega_lite_chart", vega_lite_chart)
+    return drawn
+
+
+def play_ten_games(db_path):
+    with connect(db_path) as con:
+        for day in range(1, 11):
+            add_game(con, f"AAA202506{day:02}0", date(2025, 6, day), "AAA", "BBB", home_won=True)
+
+
+def test_each_division_has_its_season_chart_beside_its_table(db_path, charts):
+    play_ten_games(db_path)
+    app = page()
+    sentence = "Through Sep 28: AAA leads at 11-1, BBB 10 back."
+    assert charts == [("season_chart|AL East", f"AL East season chart. {sentence}")]
+    shown = [caption.value for caption in app.caption]
+    assert sentence in shown and views.CHART_NOTE in shown
+    columns = list(app.columns)
+    at = next(i for i, c in enumerate(columns) if "**AL East**" in [m.value for m in c.markdown])
+    left, right = columns[at : at + 2]
+    assert left.dataframe
+    assert right.caption[0].value == sentence and not right.dataframe
+    assert not app.exception
+
+
+def test_a_line_separates_divisions_and_a_heading_starts_each_league(db_path, charts):
+    with connect(db_path) as con:
+        for team, league, division in (("CCC", "AL", "West"), ("DDD", "NL", "East")):
+            add_team(con, 2025, team, team, league=league, division=division)
+        for day in range(1, 11):
+            when = date(2025, 6, day)
+            add_game(con, f"AAA202506{day:02}0", when, "AAA", "BBB", home_won=True)
+            add_game(con, f"CCC202506{day:02}0", when, "CCC", "DDD", home_won=True)
+    app = page()
+    headings = ("#### American League", "#### National League", "**AL East**", "**AL West**")
+    headings += ("**NL East**",)
+    assert [m.value for m in app.tabs[2].markdown if m.value in headings] == [
+        "#### American League", "**AL East**", "**AL West**", "#### National League", "**NL East**"
+    ]  # fmt: skip
+    assert len(app.tabs[2].divider) == 2  # three divisions
+    app.selectbox(key="quick_period").select("June").run()  # tables only, two across
+    assert not app.tabs[2].divider and not app.exception
+
+
+def test_the_season_chart_ends_on_the_date_viewed(db_path, charts):
+    play_ten_games(db_path)
+    app = page()
+    charts.clear()
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.date_input(key="as_of_box").set_value(date(2025, 6, 9)).run()
+    assert "Through Jun 9: AAA leads at 10-0, BBB 10 back." in charts[-1][1]
+
+
+def test_the_season_chart_says_why_it_is_not_there(db_path, charts):
+    early = "The chart starts once every team has played 10 games."
+    ranges = (
+        "The season chart runs from opening day. Choose Whole season or Season as of to see it."
+    )
+    app = page()  # two games each
+    assert early in [caption.value for caption in app.caption]
+    app.selectbox(key="quick_period").select("April").run()
+    shown = [caption.value for caption in app.caption]
+    assert ranges in shown and early not in shown and views.CHART_NOTE not in shown
+    assert any("|AL East|" in frame.key for frame in app.dataframe)  # the tables stay
+    pick_dates(app, date(2025, 5, 1), date(2025, 5, 2))
+    assert [info.value for info in app.info] == [
+        "No games were played from May 1 to May 2, 2025. Pick other dates."
+    ]
+    assert not charts and not app.exception
+
+
+def test_a_team_that_has_not_played_keeps_the_chart_back():
+    rows = day_rows(LAST, AAA="10-2", BBB="2-10")
+    assert views.no_season_chart(Period(2025), rows) is None
+    rows += day_rows(LAST, CCC="0-0")
+    assert "every team has played 10 games" in views.no_season_chart(Period(2025), rows)
+
+
 # ---- The Ask tab ----------------------------------------------------------------------------
 
 

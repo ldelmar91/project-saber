@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done and its first of six pull requests built (ratings that keep the reason, and `saber ratings`) |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,41 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: UX review done, and PR 1 (ratings for Claude Code)
+The rating buttons are merged (#71). The owner ran `/ux-review thorough` and approved a list of enhancements, to be built as six pull requests. The list is in `ux-reviews/2026-12-29-thorough/enhancements.md`, which is gitignored, so open it from the main checkout.
+
+**Done (PR 1)**
+- "Was this answer helpful?" shows beside the thumbs, and the line below says which way the answer was rated.
+- The reason saves when its box loses focus, so going to Explore or another chat keeps it. "Save reason" still works.
+- A reason goes to the chat it was typed in, even when the click that leaves the box also opens another chat.
+- If the chat's file can't be written, the app says so and keeps the reason in the box.
+- `uv run saber ratings` prints rated answers as Markdown for use in Claude Code: not helpful first, with the reason, earlier questions, steps, SQL and model. It includes deleted chats and only reads. Filters: `--rating`, `--since` and `--limit`.
+
+**Decisions made (owner)**
+1. No ratings screen in the app; the command replaces it.
+2. A cleared rating keeps its reason in the chat's file, saved as `"rating": null`, and counts as unrated.
+3. Changing a thumbs down to a thumbs up also keeps the reason in the file, but `saber ratings` doesn't print it for a helpful answer.
+4. `CLAUDE.md` lists the command and says never to commit its output.
+
+**Checked**
+- In a visible browser window at 1024 px and phone width, with made-up chats: leaving for Explore and for another chat without saving, clearing and rating again, reloading, and a chat rated before this change.
+
+**Not done or not checked**
+- Reloading the page while the cursor is still in the reason box loses what was typed since the box was last left. The browser sends the text only when the box loses focus.
+- The save error was tested only with a simulated failure.
+- No live question was asked, and the command hasn't been used on real ratings in a new Claude Code session.
+
+**Next** (the build order from the review)
+1. PR 2: the Ask page without a sidebar, a new question shown above the chat box, a clearer intro, and Explore remembering its view.
+2. PR 3: a clear message after Stop.
+3. PR 4: seven small fixes to Standings and Explore.
+4. PR 5: the season chart for division races. Its wording in `context/` needs the owner's approval first.
+5. PR 6: the season chart for the wild-card races, also with wording to approve.
+6. M6: the private connector trial. Ask the owner before adding the MCP Python SDK.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: M6, rating answers
 The roadmap is merged (#69).

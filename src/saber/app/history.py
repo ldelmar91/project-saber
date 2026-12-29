@@ -1,9 +1,8 @@
 """Saved Ask chats: one JSON file per conversation under data/chats/ (gitignored).
 
 Each file holds what the Ask tab shows (the questions, replies, steps, SQL, token use and any
-thumbs up or down, with its reason) and the API message history, so a reopened chat can take
-follow-ups. Saved chats also feed the M5
-golden set and let past answers be checked. Pure functions, so tests can check them without
+rating, with its reason) and the API message history, so a reopened chat can take follow-ups.
+Saved chats also let past answers be checked. Pure functions, so tests can check them without
 Streamlit; dashboard.py draws the sidebar.
 """
 
@@ -63,14 +62,24 @@ def to_json(value: Any) -> Any:
     return value
 
 
-def make_feedback(rating: str, reason: str, rated: datetime) -> dict[str, str]:
-    """A rating of one answer, "up" or "down", as it is saved. Only a "down" keeps a reason."""
-    if rating not in ("up", "down"):
+def make_feedback(rating: str | None, reason: str, rated: datetime) -> dict[str, Any] | None:
+    """A rating of one answer, "up" or "down", as it is saved, with any reason typed for it.
+
+    A cleared rating is None. Its reason is kept, so choosing thumbs down again brings it back;
+    without a reason there is nothing to save. Use is_rated() to tell a rating from a cleared one.
+    """
+    if rating not in ("up", "down", None):
         raise ValueError(f"A rating is up or down, not {rating!r}")
+    reason = reason.strip()
+    if rating is None:
+        return {"rating": None, "reason": reason} if reason else None
     feedback = {"rating": rating, "rated_at": rated.isoformat()}
-    if rating == "down" and reason.strip():
-        feedback["reason"] = reason.strip()
-    return feedback
+    return feedback | {"reason": reason} if reason else feedback
+
+
+def is_rated(feedback: dict[str, Any] | None) -> bool:
+    """Whether saved feedback holds a rating. A cleared one may still hold its reason."""
+    return bool(feedback and feedback.get("rating"))
 
 
 def turn_to_json(turn: dict[str, Any]) -> dict[str, Any]:
@@ -153,6 +162,40 @@ def list_chats(folder: Path | None = None) -> list[dict[str, Any]]:
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return sorted(chats, key=lambda chat: chat["updated"], reverse=True)
+
+
+def list_ratings(folder: Path | None = None) -> tuple[list[dict[str, Any]], int]:
+    """Every rated answer, newest first, and how many chat files couldn't be read.
+
+    Chats in deleted/ are included and marked, because their ratings are still useful. Each
+    rating has the answered turn and the questions asked before it in the same chat.
+    """
+    folder = folder or chats_dir()
+    ratings, unreadable = [], 0
+    for place, deleted in ((folder, False), (folder / "deleted", True)):
+        for path in place.glob("*.json") if place.exists() else []:
+            try:
+                turns = load_chat(path.stem, place)["turns"]
+                found = [
+                    {
+                        "chat_id": path.stem,
+                        "deleted": deleted,
+                        "rating": turn["feedback"]["rating"],
+                        "rated_at": datetime.fromisoformat(
+                            turn["feedback"]["rated_at"]
+                        ).astimezone(),
+                        "reason": turn["feedback"].get("reason"),
+                        "earlier": [before["question"] for before in turns[:number]],
+                        "turn": turn,
+                    }
+                    for number, turn in enumerate(turns)
+                    if is_rated(turn.get("feedback"))
+                ]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                unreadable += 1
+                continue
+            ratings += found
+    return sorted(ratings, key=lambda rating: rating["rated_at"], reverse=True), unreadable
 
 
 def delete_chat(chat_id: str, folder: Path | None = None) -> None:

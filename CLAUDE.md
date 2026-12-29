@@ -13,6 +13,7 @@ uv run pytest -m data        # tests that need a loaded database
 uv run ruff format .         # format
 uv run ruff check . --fix    # lint
 uv run saber --help          # project CLI (status, fetch, load, transform, dashboard, ...)
+uv run saber ratings         # rated Ask answers with reasons, for improving Saber (private: never commit the output)
 ```
 Before committing: `uv run ruff format . && uv run ruff check . && uv run pytest` must pass.
 Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commit `uv.lock`.

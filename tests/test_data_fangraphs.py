@@ -1,12 +1,17 @@
-"""FanGraphs against Lahman, the FanGraphs half of check 4 (design doc section 10).
+"""FanGraphs against Lahman, the FanGraphs half of check 4 (design doc section 10),
+and the constants behind the calculated stats.
 
 Run with: uv run pytest -m data
 """
 
+import csv
+
 import pytest
 
+from saber import metrics
 from saber.config import SEASON, get_settings
 from saber.db import connect
+from saber.sources import fangraphs
 
 pytestmark = pytest.mark.data
 
@@ -75,14 +80,17 @@ def test_fip_matches_the_published_formula(con):
     """FIP is this formula plus one constant a season, so the difference is the same for all."""
     query = """
         with l as (
-            select player_id, sum(outs_pitched) as outs,
+            select p.fangraphs_id, sum(s.outs_pitched) as outs,
                 13 * sum(home_runs_allowed) + 3 * (sum(walks_allowed) + sum(hit_batters))
                     - 2 * sum(pitcher_strikeouts) as points
-            from analytics.fct_pitching_season where season = $1 group by player_id
+            from analytics.fct_pitching_season as s
+            join analytics.dim_players as p using (player_id)
+            where s.season = $1
+            group by p.fangraphs_id
         )
         select max(f.fip - 3 * points / outs) - min(f.fip - 3 * points / outs),
             avg(f.fip - 3 * points / outs)
-        from l join analytics.fct_advanced_pitching_season as f using (player_id)
+        from l join staging.fangraphs_pitching as f using (fangraphs_id)
         where f.season = $1 and outs > 0
     """
     spread, constant = con.execute(query, [SEASON]).fetchone()
@@ -100,3 +108,138 @@ def test_war_adds_up_to_the_league_total(con):
         )
     """
     assert con.execute(query, [SEASON]).fetchone()[0] == pytest.approx(1000, abs=1)
+
+
+def test_every_team_has_a_park_factor(con):
+    """FanGraphs gives nicknames, so this catches a team whose name didn't match."""
+    query = """
+        select t.team_id, p.team_id, p.park_factor
+        from (select * from analytics.dim_teams where season = $1) as t
+        full join (select * from analytics.park_factors where season = $1) as p
+            on p.team_id = t.team_id
+        where t.team_id is null or p.team_id is null or p.park_factor not between 0.8 and 1.25
+    """
+    assert con.execute(query, [SEASON]).fetchall() == []
+
+
+def test_our_league_averages_match_the_constants(con):
+    """Our plays and FanGraphs' weights give FanGraphs' league wOBA and runs per PA."""
+    query = """
+        select
+            (
+                c.walk_weight * (sum(p.walks) - sum(p.intentional_walks))
+                + c.hit_by_pitch_weight * sum(p.hit_by_pitch)
+                + c.single_weight * sum(p.singles) + c.double_weight * sum(p.doubles)
+                + c.triple_weight * sum(p.triples) + c.home_run_weight * sum(p.home_runs)
+            ) / (
+                sum(p.at_bats) + sum(p.walks) - sum(p.intentional_walks)
+                + sum(p.sacrifice_flies) + sum(p.hit_by_pitch)
+            ) - c.league_woba,
+            sum(p.runs) / sum(p.plate_appearances) - c.runs_per_plate_appearance
+        from analytics.fct_plays as p
+        join analytics.season_constants as c using (season)
+        where season = $1
+        group by c.league_woba, c.runs_per_plate_appearance, c.walk_weight,
+            c.hit_by_pitch_weight, c.single_weight, c.double_weight, c.triple_weight,
+            c.home_run_weight
+    """
+    assert con.execute(query, [SEASON]).fetchone() == pytest.approx((0, 0), abs=0.00001)
+
+
+def test_league_baselines_sit_either_side_of_the_mlb_average(con):
+    query = """
+        select min(b.wrc_per_plate_appearance) < any_value(c.runs_per_plate_appearance),
+            max(b.wrc_per_plate_appearance) > any_value(c.runs_per_plate_appearance),
+            max(abs(b.wrc_per_plate_appearance - c.runs_per_plate_appearance)) < 0.005
+        from analytics.league_baselines as b
+        join analytics.season_constants as c using (season)
+        where season = $1
+    """
+    assert con.execute(query, [SEASON]).fetchone() == (True, True, True)
+
+
+# Our column: FanGraphs' column in the cached file, how many places we show, the largest gap
+# allowed (design doc section 10, check 8), and how much to multiply FanGraphs' value by.
+PUBLISHED_BATTING = {
+    "woba": ("wOBA", 3, 0.001, 1),
+    "wrc_plus": ("wRC+", 0, 2, 1),
+    "isolated_power": ("ISO", 3, 0.001, 1),
+    "babip": ("BABIP", 3, 0.001, 1),
+    "walk_rate": ("BB%", 1, 0.1, 100),
+    "strikeout_rate": ("K%", 1, 0.1, 100),
+    "walks_per_strikeout": ("BB/K", 2, 0.01, 1),
+}
+PUBLISHED_PITCHING = {
+    "fip": ("FIP", 2, 0.01, 1),
+    "pitcher_babip": ("BABIP", 3, 0.001, 1),
+    "pitcher_walk_rate": ("BB%", 1, 0.1, 100),
+    "pitcher_strikeout_rate": ("K%", 1, 0.1, 100),
+}
+
+
+@pytest.mark.parametrize(
+    ("table", "stats", "counted", "minimum"),
+    [
+        ("batting", PUBLISHED_BATTING, "plate_appearances", 100),
+        ("pitching", PUBLISHED_PITCHING, "outs_pitched", 60),
+    ],
+)
+def test_calculated_stats_match_the_published_values(con, table, stats, counted, minimum):
+    """Check 8: batters with 100 or more PA, pitchers with 20 or more innings."""
+    path = fangraphs.season_file(get_settings().raw_dir, SEASON, table)
+    if not path.exists():
+        pytest.skip(f"{path} is missing")
+    with path.open(encoding="utf-8", newline="") as file:
+        published = {row["playerid"]: row for row in csv.DictReader(file)}
+    ids = dict(con.execute("select player_id, fangraphs_id from analytics.dim_players").fetchall())
+    lines = [
+        line
+        for line in metrics.advanced_season_lines(con, SEASON, SEASON)
+        if (line[counted] or 0) >= minimum
+    ]
+    assert len(lines) > 400
+    misses = []
+    for line in lines:
+        for ours, (theirs, places, limit, scale) in stats.items():
+            expected = round(scale * float(published[ids[line["player_id"]]][theirs]), places)
+            if abs(line[ours] - expected) > limit + 1e-9:
+                misses.append((line["player_name"], ours, line[ours], expected))
+    assert misses == []
+
+
+CALCULATED = (*PUBLISHED_BATTING, *PUBLISHED_PITCHING)
+
+
+@pytest.mark.parametrize("by_team", [False, True])
+def test_dates_covering_the_season_equal_the_season_line(con, by_team):
+    start, end = metrics.season_dates(con, SEASON)
+    season, dates = (
+        {
+            (row["player_id"], row["team_id"]): [row[stat] for stat in CALCULATED]
+            for row in rows
+            if any(row[stat] is not None for stat in CALCULATED)
+        }
+        for rows in (
+            metrics.advanced_season_lines(con, SEASON, SEASON, by_team=by_team),
+            metrics.advanced_lines_by_dates(con, start, end, by_team=by_team),
+        )
+    )
+    assert len(season) > 1400
+    assert season == dates
+
+
+@pytest.mark.parametrize("league", metrics.LEAGUES)
+@pytest.mark.parametrize("stat", metrics.CALCULATED_LEADER_STATS)
+def test_leaders_agree_with_the_lines_and_with_the_full_date_range(con, stat, league):
+    start, end = metrics.season_dates(con, SEASON)
+    season = metrics.advanced_leaders(con, SEASON, stat, league=league)
+    dates = metrics.advanced_leaders_by_dates(con, start, end, stat, league=league)
+    assert len(season) >= 10
+    pick = [(row["rank"], row["player_id"], row["value"]) for row in season]
+    assert pick == [(row["rank"], row["player_id"], row["value"]) for row in dates]
+    if league == "MLB":
+        lines = {
+            line["player_id"]: line[stat]
+            for line in metrics.advanced_season_lines(con, SEASON, SEASON)
+        }
+        assert all(lines[player] == value for _, player, value in pick)

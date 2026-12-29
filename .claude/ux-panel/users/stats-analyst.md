@@ -11,6 +11,6 @@ is defined and where it came from, and dig into players and teams.
 **Judges the app by:** are definitions, sources and qualifiers easy to find and
 exact? Are rates shown at sensible precision? Can I see sample sizes next to rates?
 Can I sort and filter by anything? Does the app say clearly what it can't do
-(for example, FanGraphs stats being season only)?
+(for example, fWAR being season only)?
 
 **Patience:** high, but notices every inconsistency.

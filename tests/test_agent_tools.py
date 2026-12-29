@@ -186,6 +186,7 @@ def calls(monkeypatch):
         "pitching_leaders",
         "pitching_leaders_by_dates",
         "advanced_leaders",
+        "advanced_leaders_by_dates",
         "savant_leaders",
         "savant_leaders_by_dates",
         "batting_season_lines",
@@ -193,6 +194,7 @@ def calls(monkeypatch):
         "pitching_season_lines",
         "pitching_lines_by_dates",
         "advanced_season_lines",
+        "advanced_lines_by_dates",
         "savant_season_lines",
         "savant_lines_by_dates",
     ):
@@ -224,6 +226,11 @@ JULY = {"start_date": "2025-07-01", "end_date": "2025-07-31"}
             (date(2025, 7, 1), date(2025, 7, 31), "saves"),
         ),
         ({"category": "advanced", "stat": "wrc_plus"}, "advanced_leaders", (2025, "wrc_plus")),
+        (
+            {"category": "advanced", "stat": "fip"} | JULY,
+            "advanced_leaders_by_dates",
+            (date(2025, 7, 1), date(2025, 7, 31), "fip"),
+        ),
         ({"category": "statcast", "stat": "xwoba"}, "savant_leaders", (2025, "xwoba")),
         (
             {"category": "statcast", "stat": "xwoba"} | JULY,
@@ -238,6 +245,13 @@ def test_leaders_calls_the_metric_for_its_category_and_period(
     result = call_tool(db_path, "leaders", args)
     assert [(name, called) for name, called, _ in calls] == [(metric, positional)]
     assert result["rows"][0]["metric"] == metric
+
+
+def test_calculated_leaders_take_a_league(db_path, calls):
+    args = {"category": "advanced", "stat": "woba", "league": "NL"}
+    call_tool(db_path, "leaders", args)
+    call_tool(db_path, "leaders", args | JULY)
+    assert [kwargs for _, _, kwargs in calls] == [{"league": "NL", "limit": 10}] * 2
 
 
 def test_leaders_pass_league_limit_and_role(db_path, calls):
@@ -271,6 +285,7 @@ def test_leaders_refuse_what_the_data_cannot_answer(db_path, calls, args, messag
         ({"kind": "pitching"}, "pitching_season_lines"),
         ({"kind": "pitching"} | JULY, "pitching_lines_by_dates"),
         ({"kind": "advanced"}, "advanced_season_lines"),
+        ({"kind": "advanced"} | JULY, "advanced_lines_by_dates"),
         ({"kind": "statcast"}, "savant_season_lines"),
         ({"kind": "statcast"} | JULY, "savant_lines_by_dates"),
     ],
@@ -281,9 +296,11 @@ def test_player_lines_call_the_metric_for_their_kind_and_period(db_path, calls, 
     assert result["row_count"] == 1
 
 
-def test_player_lines_refuse_advanced_over_dates(db_path, calls):
-    with pytest.raises(ToolError, match="can't be cut by date"):
-        call_tool(db_path, "player_lines", {"player_ids": ["ramij001"], "kind": "advanced"} | JULY)
+def test_advanced_player_lines_split_by_team(db_path, calls):
+    args = {"player_ids": ["ramij001"], "kind": "advanced", "by_team": True}
+    call_tool(db_path, "player_lines", args)
+    call_tool(db_path, "player_lines", args | JULY)
+    assert [kwargs for _, _, kwargs in calls] == [{"by_team": True}] * 2
 
 
 def test_player_lines_need_one_to_25_players(db_path, calls):

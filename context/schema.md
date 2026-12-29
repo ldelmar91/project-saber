@@ -2,7 +2,7 @@
 
 Every table the agent's own SQL may read (Tier 2), with its grain, key, source and columns. Only the `analytics` schema can be queried. Stat meanings live in `glossary.md` and formulas in `metrics.md`; this file says where the counts are and how to join them. Changes need human approval (CLAUDE.md).
 
-Status: **draft** for review (Dec 27, 2026).
+Status: **draft** for review (Dec 27, 2026). The tables behind the calculated advanced stats are **approved** (Dec 28, 2026).
 
 ## Rules for every query
 - **Join players on `player_id`** (the Retrosheet ID, such as `judga001`) and teams on `team_id` (Retrosheet's code, such as `NYA`). Never join on names: in 2025 two players are called Max Muncy. To find a player by name, use the `find_player` tool or `dim_players.player_name`, then use the ID.
@@ -23,7 +23,8 @@ Status: **draft** for review (Dec 27, 2026).
 | Anything over a date range, or by game | `fct_batting_game`, `fct_pitching_game`, `fct_team_game`, with `fct_games` |
 | Situations: runners on, count, inning, score, matchups | `fct_plays` |
 | Pitch types, speed, spin, exit velocity, expected stats | `fct_pitches` |
-| WAR, wOBA, wRC+, FIP | `fct_advanced_batting_season`, `fct_advanced_pitching_season` |
+| WAR | `fct_advanced_batting_season`, `fct_advanced_pitching_season` |
+| wOBA, wRC+, FIP and the other advanced stats, in a split the tools don't offer | calculated from `fct_plays` with `season_constants`, `park_factors` and `league_baselines` |
 | Fielding | `fct_fielding_season` |
 | Final standings place, postseason results, attendance | `fct_team_season` |
 | What is loaded, and known gaps | `season_sources`, `source_coverage` |
@@ -115,19 +116,39 @@ Status: **draft** for review (Dec 27, 2026).
   - For official results (home runs, hits, strikeouts) use the batting tables; here they are only a check.
   - `plate_x_feet` and `horizontal_movement_feet` are from the catcher's view. `run_expectancy_change` is from the batting team's side: positive is good for the batter.
 
-## Advanced metrics (FanGraphs, season only)
+## WAR (FanGraphs, season only)
 
 ### fct_advanced_batting_season
 - **Grain:** one row per season and player, all teams combined. **Key:** `(season, player_id)`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `player_id`, `fwar`, `woba`, `wrc_plus`.
-- **Notes:** no counts and no teams: for plate appearances, sum `fct_batting_season_totals` by player first. `woba` and `wrc_plus` are null for players who never batted. A two-way player's total WAR adds `fwar` from the pitching table. Can't be split by date.
+- **Columns:** `season`, `player_id`, `fwar`.
+- **Notes:** no counts and no teams: for plate appearances, sum `fct_batting_season_totals` by player first. A two-way player's total WAR adds `fwar` from the pitching table. Can't be split by date.
 
 ### fct_advanced_pitching_season
 - **Grain:** one row per season and player, all teams combined. **Key:** `(season, player_id)`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `player_id`, `fwar`, `fip`.
-- **Notes:** for outs pitched, sum `fct_pitching_season_totals` by player first. Never average `fip` across players without weighting by outs. Can't be split by date.
+- **Columns:** `season`, `player_id`, `fwar`.
+- **Notes:** for outs pitched, sum `fct_pitching_season_totals` by player first. Can't be split by date.
+
+## Inputs for calculated stats
+
+### season_constants
+- **Grain:** one row per season. **Key:** `season`.
+- **Source:** FanGraphs.
+- **Columns:** `season`, `league_woba`, `woba_scale`, `runs_per_plate_appearance`, `fip_constant`, `walk_weight` (unintentional walks only), `hit_by_pitch_weight`, `single_weight`, `double_weight`, `triple_weight`, `home_run_weight`.
+- **Notes:** a season's constants apply to every date range and split in it; never recalculate them for a split.
+
+### park_factors
+- **Grain:** one row per season and team. **Key:** `(season, team_id)`.
+- **Source:** FanGraphs.
+- **Columns:** `season`, `team_id`, `park_factor` (a ratio: 1 is neutral, 1.12 raises runs by 12%).
+- **Notes:** a five-year factor, already halved because a team plays half its games at home. It suits all of a player's games, never his home games alone or his road games alone.
+
+### league_baselines
+- **Grain:** one row per season and league. **Key:** `(season, league)`.
+- **Source:** Retrosheet plays, with FanGraphs' constants.
+- **Columns:** `season`, `league` (`AL` or `NL`), `wrc_per_plate_appearance`.
+- **Notes:** the average hitting that wRC+ compares a batter with, over the whole season and with no park adjustment.
 
 ## Lahman season detail
 Lahman's own season tables. For season totals prefer the `*_season_totals` tables above; use these for the stats only they have.

@@ -2,7 +2,7 @@
 
 What every stat and term means, in plain words: the one place these definitions live. The dashboard's tooltips and Glossary tab and the agent both read this file, and nothing else repeats it. `metrics.md` stays the authority on formulas and who qualifies; each entry here points to it rather than copying it. Changes need human approval (CLAUDE.md).
 
-Status: **approved** (Dec 27, 2026).
+Status: **approved** (Dec 27, 2026; the calculated advanced stats Dec 28, 2026).
 
 ## How entries are written
 Each stat is a `###` heading (the label the dashboard shows) followed by the same fields, so code and tests can read the file:
@@ -300,7 +300,7 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Source:** Lahman for seasons (Retrosheet when Lahman doesn't cover one); Retrosheet for dates
 - **Formula:** [Pitching formulas](metrics.md#pitching-formulas)
 
-## Advanced (FanGraphs)
+## Advanced
 
 ### fWAR
 - **Key:** `fwar`, `batting_fwar`, `pitching_fwar`
@@ -310,7 +310,7 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Better:** higher
 - **Source:** FanGraphs, season only
 - **Also called:** WAR, wins above replacement
-- **Formula:** [FanGraphs metrics](metrics.md#fangraphs-metrics)
+- **Formula:** [WAR](metrics.md#war-fangraphs)
 
 ### wOBA
 - **Key:** `woba`
@@ -318,17 +318,66 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Means:** An on-base average that gives each way of reaching base its true run value, so a home run counts for more than a walk. On the same scale as OBP.
 - **Good:** About .315 is average; .370 is excellent.
 - **Better:** higher
-- **Source:** FanGraphs, season only
-- **Formula:** [FanGraphs metrics](metrics.md#fangraphs-metrics)
+- **Source:** Calculated from Retrosheet, with FanGraphs' yearly weights
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
 
 ### wRC+
 - **Key:** `wrc_plus`
 - **Name:** Weighted runs created plus
-- **Means:** Runs a batter created, adjusted for his ballpark and league. 100 is league average, and each point is one percent better or worse.
+- **Means:** Runs a batter created, adjusted for his ballpark and league. 100 is the league average for the whole season, and each point is one percent better or worse.
 - **Good:** 100 is average; 140 is excellent; under 80 is poor.
 - **Better:** higher
-- **Source:** FanGraphs, season only
-- **Formula:** [FanGraphs metrics](metrics.md#fangraphs-metrics)
+- **Source:** Calculated from Retrosheet, with FanGraphs' yearly constants and park factors
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### ISO
+- **Key:** `isolated_power`
+- **Name:** Isolated power
+- **Means:** Extra bases per at-bat: slugging percentage minus batting average. It shows raw power, because singles don't count.
+- **Good:** About .160 is average; .250 is excellent.
+- **Better:** higher
+- **Source:** Calculated from Retrosheet
+- **Also called:** isolated slugging
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### BABIP
+- **Key:** `babip`, `pitcher_babip`
+- **Name:** Batting average on balls in play
+- **Means:** How often a ball put in play falls for a hit, leaving out home runs. For pitchers it's what they allowed. It swings with luck and defense, so a very high or low number often drifts back toward average.
+- **Good:** About .290 is average for both; far from it over a short stretch is often luck.
+- **Better:** higher for batters, lower for pitchers
+- **Source:** Calculated from Retrosheet
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### BB%
+- **Key:** `walk_rate`, `pitcher_walk_rate`
+- **Name:** Walk rate
+- **Means:** The share of plate appearances that end in a walk. For pitchers it's the share of batters they walked.
+- **Good:** About 8.5% is average; 12% is excellent for a batter, under 6% for a pitcher.
+- **Better:** higher for batters, lower for pitchers
+- **Source:** Calculated from Retrosheet
+- **Also called:** walk percentage
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### K%
+- **Key:** `strikeout_rate`
+- **Name:** Strikeout rate
+- **Means:** The share of a batter's plate appearances that end in a strikeout.
+- **Good:** About 22% is average; under 15% is excellent.
+- **Better:** lower
+- **Source:** Calculated from Retrosheet
+- **Also called:** strikeout percentage, SO%
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### BB/K
+- **Key:** `walks_per_strikeout`
+- **Name:** Walks per strikeout
+- **Means:** How many walks a batter draws for each strikeout. It shows how well he controls the strike zone.
+- **Good:** About 0.40 is average; 0.80 is excellent.
+- **Better:** higher
+- **Source:** Calculated from Retrosheet
+- **Also called:** walk-to-strikeout ratio
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
 
 ### FIP
 - **Key:** `fip`
@@ -336,8 +385,18 @@ An entry with **Used by: agent** is for the agent only; the dashboard doesn't sh
 - **Means:** An estimate of ERA from only what a pitcher controls: strikeouts, walks, hit batters and home runs. On the same scale as ERA. An ERA well below FIP suggests luck or good defense.
 - **Good:** About 4.10 is average; under 3.00 is excellent.
 - **Better:** lower
-- **Source:** FanGraphs, season only
-- **Formula:** [FanGraphs metrics](metrics.md#fangraphs-metrics)
+- **Source:** Calculated from Retrosheet, with FanGraphs' yearly constant
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
+
+### K% (pitching)
+- **Key:** `pitcher_strikeout_rate`
+- **Name:** Strikeout rate (pitching)
+- **Means:** The share of batters faced that the pitcher struck out. Fairer than strikeouts per nine innings, because a pitcher who allows many baserunners faces more batters.
+- **Good:** About 22% is average; 28% is excellent.
+- **Better:** higher
+- **Source:** Calculated from Retrosheet
+- **Also called:** strikeout percentage, SO%
+- **Formula:** [Calculated advanced stats](metrics.md#calculated-advanced-stats)
 
 ## Statcast
 

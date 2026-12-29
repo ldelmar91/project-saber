@@ -80,6 +80,8 @@ def calls(monkeypatch):
         ("Batting", "Standard", MAY, "batting_leaders_by_dates", (START, END), None),
         ("Pitching", "Standard", Period(2025), "pitching_leaders", (2025,), None),
         ("Pitching", "Standard", MAY, "pitching_leaders_by_dates", (START, END), None),
+        ("Batting", "Advanced", Period(2025), "advanced_leaders", (2025,), None),
+        ("Pitching", "Advanced", MAY, "advanced_leaders_by_dates", (START, END), None),
         ("Batting", "Statcast", Period(2025), "savant_leaders", (2025,), "batter"),
         ("Pitching", "Statcast", MAY, "savant_leaders_by_dates", (START, END), "pitcher"),
     ],
@@ -93,12 +95,13 @@ def test_each_leaderboard_calls_its_metric_with_the_choices(
     assert (kwargs["league"], kwargs["limit"], kwargs.get("role")) == ("AL", 5, role)
 
 
-def test_advanced_leaders_are_mlb_wide_and_season_only(calls):
-    views.leaders(None, "Pitching", "Advanced", Period(2025), "pitching_fwar", league="AL", limit=3)
-    assert calls == [("advanced_leaders", (2025, "pitching_fwar"), {"limit": 3})]
-    assert views.leagues("Advanced") == ("MLB",)
-    with pytest.raises(ValueError, match="whole seasons only"):
-        views.leaders(None, "Batting", "Advanced", Period(2025, START, END), "woba")
+def test_only_fwar_is_mlb_wide_and_season_only():
+    assert views.leagues("batting_fwar") == ("MLB",)
+    assert views.leagues("wrc_plus") == ("MLB", "AL", "NL")
+    season = views.leader_stats("Batting", "Advanced", Period(2025))
+    dates = views.leader_stats("Batting", "Advanced", Period(2025, START, END))
+    assert season[:3] == ("fwar", "batting_fwar", "wrc_plus")
+    assert dates == season[2:]
     with pytest.raises(ValueError, match="unknown leaderboard"):
         views.leaders(None, "Fielding", "Standard", Period(2025), "errors")
 
@@ -107,9 +110,10 @@ def test_stats_are_grouped_by_side_and_type_with_hr_and_era_first():
     assert views.LEADER_STATS["Batting", "Standard"][0] == "home_runs"
     assert views.LEADER_STATS["Pitching", "Standard"][0] == "earned_run_average"
     # Total fWAR leads Batting, since "who leads in WAR" means total; Pitching leads with its own.
-    assert views.LEADER_STATS["Batting", "Advanced"] == ("fwar", "batting_fwar", "wrc_plus", "woba")
-    assert views.LEADER_STATS["Pitching", "Advanced"] == ("pitching_fwar", "fwar", "fip")
+    assert views.LEADER_STATS["Batting", "Advanced"][:2] == ("fwar", "batting_fwar")
+    assert views.LEADER_STATS["Pitching", "Advanced"][:3] == ("pitching_fwar", "fwar", "fip")
     every_stat = set(metrics.BATTING_LEADER_STATS) | set(metrics.PITCHING_LEADER_STATS)
+    every_stat |= set(metrics.ADVANCED_LEADER_STATS)
     assert every_stat <= {s for stats in views.LEADER_STATS.values() for s in stats}
 
 
@@ -123,11 +127,11 @@ def test_standings_use_the_seasons_dates_and_the_group(calls):
     ]
 
 
-def test_lines_leave_out_advanced_for_dates_and_split_by_team(calls):
-    season = views.lines(None, Period(2025))
-    assert set(season) == {(side, cat) for side in views.SIDES for cat in views.CATEGORIES}
-    by_dates = views.team_lines(None, Period(2025, START, END))
-    assert ("Batting", "Advanced") not in by_dates
+def test_lines_cover_every_table_for_seasons_and_dates_and_split_by_team(calls):
+    every_table = {(side, cat) for side in views.SIDES for cat in views.CATEGORIES}
+    assert set(views.lines(None, Period(2025))) == every_table
+    assert set(views.team_lines(None, Period(2025, START, END))) == every_table
+    assert "advanced_lines_by_dates" in {name for name, _, _ in calls}
     assert all(kwargs.get("by_team") for name, _, kwargs in calls if name.endswith("by_dates"))
 
 
@@ -148,10 +152,20 @@ LINES = {
         SMITH_1 | {"team_id": "AAA", "games": 0, "outs_pitched": 0},  # a batting-only row
     ],
     ("Batting", "Advanced"): [
-        SMITH_1 | {"batting_fwar": 3.0, "pitching_fwar": None, "fwar": 3.0},
-        ADAMS | {"batting_fwar": 1.0, "pitching_fwar": None, "fwar": 1.0},
+        SMITH_1
+        | {
+            "team_id": "AAA",
+            "batting_fwar": 3.0,
+            "pitching_fwar": None,
+            "fwar": 3.0,
+            "walk_rate": 9.0,
+        },
+        ADAMS | {"team_id": "AAA", "walk_rate": 10.0},  # traded: no fWAR for one team
+        ADAMS | {"team_id": "BBB", "walk_rate": 8.0},
     ],
-    ("Pitching", "Advanced"): [SMITH_2 | {"batting_fwar": None, "pitching_fwar": 2.0, "fwar": 2.0}],
+    ("Pitching", "Advanced"): [
+        SMITH_2 | {"team_id": "BBB", "batting_fwar": None, "pitching_fwar": 2.0, "fwar": 2.0}
+    ],
     ("Batting", "Statcast"): [SMITH_1 | {"team_id": "AAA", "pitches": 2000}],
     ("Pitching", "Statcast"): [],
 }
@@ -209,11 +223,28 @@ def test_a_team_lists_everyone_who_appeared_for_it_busiest_first():
     ]
     assert [r["player_id"] for r in views.for_team(LINES, "AAA", "Pitching", "Standard")] == []
     advanced = views.for_team(LINES, "BBB", "Batting", "Advanced")
-    assert [r["player_id"] for r in advanced] == ["adama001"]  # smitj002 has no batting fWAR
-    assert views.has_traded_players(advanced)
+    # Only her line for this team, and smitj002 has no batting line.
+    assert [(r["player_id"], r["walk_rate"]) for r in advanced] == [("adama001", 8.0)]
     assert [r["player_id"] for r in views.for_team(LINES, "AAA", "Batting", "Statcast")] == [
         "smitj001"
     ]
+
+
+def test_a_team_table_says_why_only_some_fwar_is_blank():
+    alphas = views.for_team(LINES, "AAA", "Batting", "Advanced")
+    assert "blank for traded players" in views.fwar_note(alphas, "Batting")
+    dates = [row | {"batting_fwar": None} for row in alphas]
+    assert views.fwar_note(dates, "Batting") == ""  # the column isn't shown at all
+
+
+def test_a_traded_players_advanced_card_has_a_row_per_team_and_a_total_with_fwar():
+    total = ADAMS | {"team_id": None, "batting_fwar": 1.5, "walk_rate": 9.0}
+    mine = {("Batting", "Advanced"): [total]}
+    rows = views.card_rows(mine, LINES, "adama001", "Batting", "Advanced")
+    assert [(r["teams"], r["walk_rate"], r.get("batting_fwar")) for r in rows][-1] == (
+        "Total", 9.0, 1.5
+    )  # fmt: skip
+    assert len(rows) == 3
 
 
 # ---- Display ------------------------------------------------------------------------------
@@ -235,12 +266,18 @@ def test_lines_read_like_a_box_score_and_leave_out_empty_columns():
     assert views.columns([], layout) == []
 
 
+def test_advanced_tables_put_the_sample_size_before_the_rates():
+    # The same place as on Standard tables: a rate over a few PA or innings says little.
+    for table in ("leaders", "lines"):
+        assert views.LAYOUTS[table, "Batting", "Advanced"][0] == "plate_appearances"
+        assert views.LAYOUTS[table, "Pitching", "Advanced"][0] == "innings_pitched"
+
+
 def test_statcast_counts_sit_beside_their_rates_and_pa_only_on_leaderboards():
     leaders = views.LAYOUTS["leaders", "Batting", "Statcast"]
     lines = views.LAYOUTS["lines", "Batting", "Statcast"]
     assert leaders.index("hard_hit_balls") == leaders.index("hard_hit_rate") + 1
     assert leaders[-1] == "plate_appearances" and "plate_appearances" not in lines
-    assert "plate_appearances" not in views.LAYOUTS["lines", "Batting", "Advanced"]
     assert views.LAYOUTS["leaders", "Pitching", "Statcast"][-1] == "innings_pitched"
 
 
@@ -326,14 +363,19 @@ def test_a_traded_players_card_shows_each_team_then_a_total():
 def test_card_tiles_show_the_headline_numbers_the_period_has_and_their_sources():
     mine = {
         ("Batting", "Standard"): [{"on_base_plus_slugging": 1.014, "source": "lahman"}],
-        ("Batting", "Advanced"): [{"fwar": 9.4, "wrc_plus": 172, "source": "fangraphs"}],
-    }
+        ("Batting", "Advanced"): [{"fwar": 9.4, "wrc_plus": 172, "source": "retrosheet",
+                                   "fwar_source": "fangraphs"}],
+    }  # fmt: skip
     tiles = views.card_tiles(mine, "Batting")
     assert tiles == [
-        ("fWAR", "9.4", "FanGraphs"), ("wRC+", "172", "FanGraphs"), ("OPS", "1.014", "Lahman")
+        ("fWAR", "9.4", "FanGraphs"), ("wRC+", "172", "Retrosheet"), ("OPS", "1.014", "Lahman")
     ]  # fmt: skip
     # Regression: the card's fWAR numbers had no source.
-    assert views.tiles_caption(tiles) == "Source: fWAR and wRC+ from FanGraphs; OPS from Lahman."
+    assert views.tiles_caption(tiles) == (
+        "Source: fWAR from FanGraphs; wRC+ from Retrosheet; OPS from Lahman."
+    )
+    assert views.caption(mine["Batting", "Advanced"]) == "Source: Retrosheet; fWAR from FanGraphs."
+    assert views.caption(mine["Batting", "Advanced"], ("woba",)) == "Source: Retrosheet."
 
 
 def test_a_tied_division_lead_is_explained():
@@ -417,13 +459,15 @@ def test_only_rate_stats_show_their_own_minimum(stat, role, shown):
 
 
 def test_advanced_captions_name_only_the_minimum_that_applies():
-    row = {"source": "fangraphs", "counts_source": "lahman"}
+    row = {"source": "retrosheet", "fwar_source": "fangraphs", "counts_source": "lahman"}
     row |= {"qualifying_plate_appearances": 502, "qualifying_outs": 486}
     assert views.caption([row | {"stat": "pitching_fwar"}]) == (
-        "Source: FanGraphs; PA and innings from Lahman."
+        "Source: Retrosheet; fWAR from FanGraphs; PA and innings from Lahman."
     )
     assert views.qualifier_line([row | {"stat": "pitching_fwar"}]) is None
-    assert views.caption([row | {"stat": "fip"}]) == "Source: FanGraphs; innings from Lahman."
+    assert views.caption([row | {"stat": "fip"}], ("fip", "innings_pitched")) == (
+        "Source: Retrosheet; innings from Lahman."
+    )
     assert views.qualifier_line([row | {"stat": "fip"}]) == "Qualified: 162 IP or more."
     assert views.innings(163) == "54.1"
 
@@ -662,11 +706,13 @@ def test_the_top_box_offers_only_valid_sizes(db_path):
     assert not app.exception
 
 
-def test_advanced_stats_say_they_are_season_only(db_path):
+def test_only_fwar_locks_the_league_box(db_path):
     app = page("Leaders")
-    app.radio(key="period_kind").set_value("Season as of").run()
     app.radio(key="leaders_category").set_value("Advanced").run()
-    assert any("can't be cut by date" in info.value for info in app.info)
+    assert app.selectbox(key="leaders_league_mlb").disabled
+    app.selectbox(key="leaders_stat_Batting_Advanced").select("wrc_plus").run()
+    assert not app.selectbox(key="leaders_league").disabled
+    assert not app.exception
 
 
 def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
@@ -945,15 +991,26 @@ def test_a_teams_summary_gives_its_record_place_and_runs():
     assert views.stat_help("RA") == views.column_help("runs_allowed")
 
 
+def test_captions_credit_only_the_counts_a_table_shows():
+    # Regression: a team's Advanced table said "PA and innings from Lahman" but shows neither.
+    row = {"source": "retrosheet", "fwar_source": "fangraphs", "counts_source": "lahman"}
+    assert views.caption([row], ("batting_fwar", "woba")) == (
+        "Source: Retrosheet; fWAR from FanGraphs."
+    )
+    assert views.caption([row], ("fip", "earned_run_average")) == (
+        "Source: Retrosheet; ERA from Lahman."
+    )
+
+
 def test_tables_show_team_codes_and_captions_name_what_came_from_the_totals():
     row = {"player_name": "Eugenio Suarez", "teams": "Arizona, Seattle", "team_codes": "ARI, SEA"}
     shown = views.columns([row], ())
     assert views.display_rows([row], shown) == [
         {"player_name": "Eugenio Suarez", "teams": "ARI, SEA"}
     ]
-    pitching = [{"source": "fangraphs", "counts_source": "lahman", "stat": "fip"}]
+    pitching = [{"source": "retrosheet", "counts_source": "lahman", "stat": "fip"}]
     assert views.caption(pitching, ("fip", "earned_run_average", "innings_pitched")) == (
-        "Source: FanGraphs; ERA and innings from Lahman."
+        "Source: Retrosheet; ERA and innings from Lahman."
     )
 
 
@@ -994,14 +1051,24 @@ def test_the_page_says_what_it_is_and_how_current(db_path):
     assert not app.exception
 
 
-def test_advanced_over_dates_keeps_the_leaderboard_controls(db_path):
-    # The review found the Stat, League and Top boxes vanished with the table.
+def test_advanced_over_dates_offers_every_stat_but_fwar(db_path):
     app = page("Leaders")
     app.radio(key="period_kind").set_value("Season as of").run()
     app.radio(key="leaders_category").set_value("Advanced").run()
-    assert any("can't be cut by date" in info.value for info in app.info)
     assert app.selectbox(key="leaders_top").value == 10
+    stats = app.selectbox(key="leaders_stat_Batting_Advanced_dates")
+    assert (stats.value, stats.options[-1]) == ("wrc_plus", "BB/K")
+    app.radio(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="leaders_stat_Batting_Advanced").value == "fwar"
+    assert not app.exception
+
+
+def test_the_team_page_draws_advanced_over_dates(db_path):
+    app = page("Teams")
+    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="team").select("AAA").run()
+    app.radio(key="team_category").set_value("Advanced").run()
+    assert not app.exception
 
 
 def test_an_empty_players_view_says_where_to_start(db_path):

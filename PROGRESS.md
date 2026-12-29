@@ -9,10 +9,46 @@ _Updated at the end of every session. Newest session first._
 | M1 Ingestion and raw cache | ✅ Done (Dec 12, 2026), merged in PR #5 |
 | M2 2025 warehouse from four sources: (a) Lahman and Retrosheet games, (b) plays and FanGraphs, (c) Savant and size report | ✅ Done (Dec 15, 2026): all seven validation checks pass. Its standings and season lines were built at the start of M3 |
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
-| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Next, before M5: calculated advanced stats, then a WAR study |
+| M4 Agent and context library | 🚧 In progress: built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 built, in review; PR 2 is WPA), then a WAR study |
 | M5 Golden-set eval and README | — |
 
 ## Session log
+
+### 2026-12-28: calculated advanced stats, PR 1
+wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K now come from Retrosheet's plays, for seasons and date ranges alike. FanGraphs supplies the yearly constants and park factors, and its published values check ours.
+
+**Decisions made (owner, this session)**
+1. Everything is calculated from `fct_plays`, which matches the 2025 game lines exactly for every count used.
+2. The baseline is always the whole league's season: constants are never recalculated for a date range or split.
+3. No wRC+ for home or road games alone, because the park factor is already halved; offer wOBA. Date ranges keep the halved factor.
+4. No split tools or dashboard controls yet; one tested example query gives the agent wOBA by pitcher hand.
+5. Pitchers get FIP, BABIP, BB% and K%; ISO and BB/K are for batters only. FIP works in splits, ERA doesn't. Splits show PA or innings and have no minimum.
+6. New table `analytics.league_baselines`, beside `season_constants` and `park_factors`.
+7. The context wording for all of this (`metrics.md` decision 13, glossary entries, agent rules, examples 2 and 13, the new tables in `schema.md`).
+8. PA and IP come before the rates on Advanced tables, in the same place as on Standard ones. This replaces the earlier layout, which had them only on leaderboards, at the end.
+
+**Done**
+- `saber fetch` and `load` handle FanGraphs' constants and park factors (its Guts page moved to `/tools/guts`).
+- wRC+ is worked out for each team a player batted for, then averaged by PA. That cut the largest gap to FanGraphs from 1.10 to 0.17 (batters with 100+ PA).
+- FIP's formula corrected in `metrics.md`: intentional walks count. Subtracting them missed by up to 0.45.
+- Metrics by season and by dates, for MLB, AL or NL and by team. fWAR stays season-only and MLB-wide, and by team it shows only for players with one team.
+- Dashboard: Advanced works on Leaders, Teams and Players for every period; captions credit only the counts a table shows.
+- Agent tools offer the same stats and refuse only fWAR by date or league.
+- Tests: 861 pass (662 unit, 199 data), including design doc check 8. Leaders, Teams and a player card checked in the browser.
+
+**Not done or not checked**
+- Only one live question was asked in the Ask tab (owner's OK): "Who had the best wRC+ in July?". The answer matched the metric (Nick Kurtz, 276 in 101 PA) and named the source, minimum and season baseline. The home/road wRC+ refusal and wOBA by pitcher hand haven't been tried live.
+- The "excellent" benchmarks in the new glossary entries are rules of thumb, not computed.
+
+**Next**
+1. PR 2: the win-expectancy table and WPA.
+2. WAR study (design doc §12.17).
+3. M5.
+4. Discuss splits as a feature: what to offer, and where it fits in this order.
+
+**Open questions**
+- Can we calculate WAR closely enough (design doc §12.17)? How close should WPA get (§12.18)?
+- Should Statcast tables show PA and IP in the same place as Standard and Advanced? They show pitches and balls in play today, with PA or IP last on leaderboards.
 
 ### 2026-12-28: replan, calculated advanced stats before M5
 **Decisions made (owner)**

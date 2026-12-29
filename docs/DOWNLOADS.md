@@ -34,6 +34,7 @@ Only these five files are loaded:
 | Retrosheet | `retrosheet/2025/2025csvs.zip` | 10 MB | 193,767 plays; 295,661 rows in all |
 | Chadwick | `chadwick/people-0.csv` to `people-f.csv` (16 files) | 68 MB | 528,405 people |
 | FanGraphs | `fangraphs/2025/batting.csv` and `pitching.csv` | 8 MB | 1,470 batters, 873 pitchers |
+| FanGraphs | `fangraphs/2025/constants.csv` and `park_factors.csv` | under 10 KB | 1 season, 30 teams |
 | Savant | `savant/2025/<start>_<end>.csv` (39 files) | 488 MB | 712,528 pitches |
 
 ### Retrosheet
@@ -50,6 +51,11 @@ The only supported export is the one for paying members. **It hasn't been tried 
 - **Columns needed by both files:** `Season`, `playerid`, `xMLBAMID`, `PlayerName`, `G`, `HR`, `BB`, `SO`, `WAR`
 - **Batting also needs:** `PA`, `wOBA`, `wRC+`
 - **Pitching also needs:** `IP`, `FIP`
+
+The constants and park factors come from FanGraphs' Guts page. By hand, copy the 2025 rows into the two CSVs under the page's own column names:
+
+- **Constants:** <https://www.fangraphs.com/tools/guts?type=cn>. Needs `Season`, `wOBA`, `wOBAScale`, `wBB`, `wHBP`, `w1B`, `w2B`, `w3B`, `wHR`, `R/PA`, `cFIP`. The page shows three decimals; the script saves more.
+- **Park factors:** <https://www.fangraphs.com/tools/guts?type=pf&season=2025&teamid=0>. Needs `Season`, `Team`, `Basic (5yr)`.
 
 ### Savant
 - **Page:** <https://baseballsavant.mlb.com/statcast_search>

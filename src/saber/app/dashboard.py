@@ -466,7 +466,7 @@ def standings_footer(rows: Rows, hide: tuple[str, ...], *notes: str) -> None:
 
 CATEGORY_CAPTIONS = (
     "Box-score counts",
-    "FanGraphs, adjusted for park and league",
+    "Overall value and rates, such as fWAR and wRC+",
     "Ball tracking: how hard it was hit",
 )
 
@@ -490,41 +490,35 @@ def side_and_category(prefix: str, sides: tuple[str, ...] = SIDES) -> tuple[str,
     return side, category
 
 
-def season_only_note(category: str, period: Period) -> bool:
-    """Say so, and return True, when Advanced stats are asked for a date period."""
-    if period.by_dates and not views.has_dates(category):
-        st.info(
-            "Advanced stats are FanGraphs' season totals, so they can't be cut by date. "
-            "Choose Whole season to see them."
-        )
-        return True
-    return False
-
-
 def leaders_tab(period: Period) -> None:
     side, category = side_and_category("leaders")
     stat_column, league_column, top_column = st.columns([2, 1, 1])
+    stats = views.leader_stats(side, category, period)
+    no_fwar = stats != views.LEADER_STATS[side, category]
     stat = stat_column.selectbox(
         "Stat",
-        views.LEADER_STATS[side, category],
+        stats,
         format_func=views.stat_label,
-        key=f"leaders_stat_{side}_{category}",
+        # Its own key over dates, so the season's choice of fWAR is still there on the way back.
+        key=f"leaders_stat_{side}_{category}{'_dates' if no_fwar else ''}",
         persist_state="page",
+        help="fWAR is for whole seasons only, so it isn't listed for dates." if no_fwar else None,
     )
-    league_key = "leaders_league_mlb" if category == "Advanced" else "leaders_league"
+    mlb_only = len(views.leagues(stat)) == 1
+    league_key = "leaders_league_mlb" if mlb_only else "leaders_league"
     league = league_column.selectbox(
         "League",
-        views.leagues(category),
+        views.leagues(stat),
         key=league_key,
         persist_state="page",
-        disabled=category == "Advanced",
-        help="FanGraphs values are MLB-wide only." if category == "Advanced" else None,
+        disabled=mlb_only,
+        help="fWAR is MLB-wide only: FanGraphs combines a traded player's teams."
+        if mlb_only
+        else None,
     )
     limit = top_column.selectbox(
         "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
-    if season_only_note(category, period):  # the controls stay, so the user keeps their place
-        return
     st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(
         "leaders",
@@ -576,7 +570,7 @@ def teams_tab(period: Period) -> None:
         ranked = "" if race else " Place and GB rank these dates only."
         st.caption(f"Source: Retrosheet. {views.sentence(period.describe())}.{ranked}")
     side, category = side_and_category("team")
-    if team_id is None or season_only_note(category, period):
+    if team_id is None:
         return
     team_lines = run("team_lines", period=period)
     rows = views.for_team(team_lines, team_id, side, category)
@@ -590,13 +584,11 @@ def teams_tab(period: Period) -> None:
         "team game for batters, 1 IP per team game for pitchers, as on Leaders.",
     ):
         rows = views.qualified_only(rows, team_lines, team_id, side, minimum)
-    note = ""
-    if category == "Advanced" and views.has_traded_players(rows):
-        note = "Traded players' Advanced values cover every team they played for."
+    note = views.fwar_note(rows, side) if category == "Advanced" else ""
     show_table(
         rows,
         views.LAYOUTS["lines", side, category],
-        hide=() if category == "Advanced" else ("teams",),
+        hide=("teams",),
         note=note,
         headers=views.SIDE_HEADERS,
         explained=True,
@@ -670,7 +662,7 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         side = st.radio("Stats", sides, horizontal=True, key="player_side", persist_state="page")
     tiles = views.card_tiles(mine, side)
     if role == "two_way" and (summary := views.fwar_summary(mine)):
-        own = summary[views.ADVANCED_SIDE_STAT[side]]
+        own = summary[views.SIDE_FWAR[side]]
         if own is not None:
             tiles.insert(1, (f"{side} fWAR", f"{own:.1f}", views.SOURCE_NAMES["fangraphs"]))
     for column, (name, value, _) in zip(st.columns(max(len(tiles), 4)), tiles, strict=False):
@@ -680,9 +672,6 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
     explained: list[str] = []
     for category in CATEGORIES:
         st.markdown(f"**{category}**")
-        if category == "Advanced" and period.by_dates:
-            st.caption("FanGraphs' season totals can't be cut by date. Choose Whole season.")
-            continue
         rows = views.card_rows(mine, team_lines, player_id, side, category)
         if not rows:
             st.caption(f"No {category} {side.lower()} line for this period.")

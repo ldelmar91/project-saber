@@ -22,6 +22,8 @@ KEYS = {
     "staging.retrosheet_plays": "game_id, play_number",
     "staging.fangraphs_batting": "season, fangraphs_id",
     "staging.fangraphs_pitching": "season, fangraphs_id",
+    "staging.fangraphs_constants": "season",
+    "staging.fangraphs_park_factors": "season, team_nickname",
     "staging.mlb_teams": "season, mlb_team_id",
     "staging.mlb_schedule_games": "game_pk",
     "staging.game_matches": "game_id, game_pk",
@@ -47,6 +49,9 @@ KEYS = {
     "analytics.fct_batting_season_totals": "season, player_id, team_id",
     "analytics.fct_pitching_season_totals": "season, player_id, team_id",
     "analytics.fct_team_season_totals": "season, team_id",
+    "analytics.season_constants": "season",
+    "analytics.park_factors": "season, team_id",
+    "analytics.league_baselines": "season, league",
 }
 ROWS = {  # for the 2025 season (design doc section 7)
     "staging.mlb_teams": 30,
@@ -67,6 +72,9 @@ ROWS = {  # for the 2025 season (design doc section 7)
     "analytics.fct_batting_season_totals": 1692,
     "analytics.fct_pitching_season_totals": 1015,
     "analytics.fct_team_season_totals": 30,
+    "analytics.season_constants": 1,
+    "analytics.park_factors": 30,
+    "analytics.league_baselines": 2,
 }
 
 

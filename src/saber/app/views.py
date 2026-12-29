@@ -35,14 +35,36 @@ LEADER_STATS: dict[tuple[str, str], tuple[str, ...]] = {
         "earned_run_average",
         *(s for s in metrics.PITCHING_LEADER_STATS if s != "earned_run_average"),
     ),
-    ("Batting", "Advanced"): ("fwar", "batting_fwar", "wrc_plus", "woba"),
-    ("Pitching", "Advanced"): ("pitching_fwar", "fwar", "fip"),
+    ("Batting", "Advanced"): (
+        "fwar",
+        "batting_fwar",
+        "wrc_plus",
+        "woba",
+        "isolated_power",
+        "babip",
+        "walk_rate",
+        "strikeout_rate",
+        "walks_per_strikeout",
+    ),
+    ("Pitching", "Advanced"): (
+        "pitching_fwar",
+        "fwar",
+        "fip",
+        "pitcher_strikeout_rate",
+        "pitcher_walk_rate",
+        "pitcher_babip",
+    ),
     ("Batting", "Statcast"): metrics.SAVANT_LEADER_STATS,
     ("Pitching", "Statcast"): metrics.SAVANT_LEADER_STATS,
 }
 
-# The column that says a FanGraphs line has a value on that side.
-ADVANCED_SIDE_STAT = {"Batting": "batting_fwar", "Pitching": "pitching_fwar"}
+# Each side's own fWAR column, and the columns that say an Advanced line has a value on that side:
+# fWAR, or for dates and traded players' teams, a rate everyone with a PA or batter faced has.
+SIDE_FWAR = {"Batting": "batting_fwar", "Pitching": "pitching_fwar"}
+ADVANCED_SIDE_STATS = {
+    "Batting": ("batting_fwar", "walk_rate"),
+    "Pitching": ("pitching_fwar", "pitcher_walk_rate"),
+}
 
 
 def connect_read_only(db_path: Path) -> duckdb.DuckDBPyConnection:
@@ -154,11 +176,6 @@ def season_dates(con: duckdb.DuckDBPyConnection, season: int) -> tuple[date, dat
     return metrics.season_dates(con, season)
 
 
-def has_dates(category: str) -> bool:
-    """FanGraphs (Advanced) values are season totals only, so they have no date range."""
-    return category != "Advanced"
-
-
 # ---- Standings ----------------------------------------------------------------------------
 
 
@@ -268,8 +285,6 @@ def leaders(
     """Run the leaderboard for a side (Batting or Pitching), category, stat and period."""
     if (side, category) not in LEADER_STATS:
         raise ValueError(f"unknown leaderboard {side} {category}")
-    if period.by_dates and not has_dates(category):
-        raise ValueError("Advanced (FanGraphs) values are for whole seasons only")
     start, end, season = period.start_date, period.end_date, period.season
     role = ROLE_OF_SIDE[side]
     match side, category, period.by_dates:
@@ -285,8 +300,12 @@ def leaders(
             return metrics.pitching_leaders_by_dates(
                 con, start, end, stat, league=league, limit=limit
             )
-        case _, "Advanced", _:
-            return metrics.advanced_leaders(con, season, stat, limit=limit)
+        case _, "Advanced", False:
+            return metrics.advanced_leaders(con, season, stat, league=league, limit=limit)
+        case _, "Advanced", True:
+            return metrics.advanced_leaders_by_dates(
+                con, start, end, stat, league=league, limit=limit
+            )
         case _, "Statcast", False:
             return metrics.savant_leaders(con, season, stat, role=role, league=league, limit=limit)
         case _:
@@ -298,9 +317,17 @@ def leaders(
 TOP_CHOICES = (5, 10, 25, 50, 100)  # how many leaders to show; 10 by default
 
 
-def leagues(category: str) -> tuple[str, ...]:
-    """FanGraphs (Advanced) leaderboards are MLB-wide only: it combines a traded player's stints."""
-    return ("MLB",) if category == "Advanced" else metrics.LEAGUES
+def leader_stats(side: str, category: str, period: Period) -> tuple[str, ...]:
+    """The stats a leaderboard offers for the period. fWAR is imported for whole seasons only."""
+    stats = LEADER_STATS[side, category]
+    if period.by_dates:
+        return tuple(stat for stat in stats if stat not in metrics.FWAR_STATS)
+    return stats
+
+
+def leagues(stat: str) -> tuple[str, ...]:
+    """fWAR leaderboards are MLB-wide only: FanGraphs combines a traded player's teams."""
+    return ("MLB",) if stat in metrics.FWAR_STATS else metrics.LEAGUES
 
 
 # ---- Player and team lines ----------------------------------------------------------------
@@ -311,10 +338,12 @@ def lines(
 ) -> dict[tuple[str, str], Rows]:
     """Every player's lines for the period, by (side, category).
 
-    Advanced is left out for date ranges, and is never split by team (FanGraphs can't be).
+    An Advanced line holds both sides, so both keys share it. It has no fWAR for date ranges, nor
+    for a traded player's separate teams.
     """
     start, end, season = period.start_date, period.end_date, period.season
     if start and end:
+        advanced = metrics.advanced_lines_by_dates(con, start, end, by_team=by_team)
         return {
             ("Batting", "Standard"): metrics.batting_lines_by_dates(
                 con, start, end, by_team=by_team
@@ -322,6 +351,8 @@ def lines(
             ("Pitching", "Standard"): metrics.pitching_lines_by_dates(
                 con, start, end, by_team=by_team
             ),
+            ("Batting", "Advanced"): advanced,
+            ("Pitching", "Advanced"): advanced,
             ("Batting", "Statcast"): metrics.savant_lines_by_dates(
                 con, start, end, role="batter", by_team=by_team
             ),
@@ -329,7 +360,7 @@ def lines(
                 con, start, end, role="pitcher", by_team=by_team
             ),
         }
-    advanced = metrics.advanced_season_lines(con, season, season)
+    advanced = metrics.advanced_season_lines(con, season, season, by_team=by_team)
     return {
         ("Batting", "Standard"): metrics.batting_season_lines(con, season, season, by_team=by_team),
         ("Pitching", "Standard"): metrics.pitching_season_lines(
@@ -364,10 +395,11 @@ def roles(con: duckdb.DuckDBPyConnection, season: int) -> dict[str, str]:
 def side_rows(rows: Rows, side: str, category: str) -> Rows:
     """Keep only rows that belong to a side: batters who batted, pitchers who pitched.
 
-    A FanGraphs line covers both sides, so an Advanced table keeps rows with a value there.
+    An Advanced line covers both sides, so an Advanced table keeps rows with a value there.
     """
     if category == "Advanced":
-        return [row for row in rows if row.get(ADVANCED_SIDE_STAT[side]) is not None]
+        stats = ADVANCED_SIDE_STATS[side]
+        return [row for row in rows if any(row.get(stat) is not None for stat in stats)]
     if category == "Statcast":
         return [row for row in rows if row.get("pitches")]
     if side == "Batting":
@@ -380,8 +412,8 @@ def for_team(
 ) -> Rows:
     """Every player who appeared for a team on one side, busiest first.
 
-    Advanced rows can't be split by team, so they are the full-season FanGraphs rows of the
-    players who appeared for the team; a traded player's row covers all his teams.
+    An Advanced row can have fWAR without a plate appearance, so those rows are kept only for
+    players in the team's Standard table.
     """
     standard = side_rows(team_lines_by_kind[(side, "Standard")], side, "Standard")
     on_team = [row for row in standard if row["team_id"] == team_id]
@@ -393,16 +425,19 @@ def for_team(
     else:
         ids = {row["player_id"] for row in on_team}
         all_rows = side_rows(team_lines_by_kind[(side, "Advanced")], side, category)
-        rows = [row for row in all_rows if row["player_id"] in ids]
+        rows = [row for row in all_rows if row["team_id"] == team_id and row["player_id"] in ids]
     volume = {"Batting": "plate_appearances", "Pitching": "outs_pitched"}[side]
     if category == "Statcast":
         volume = "pitches"
     return sorted(rows, key=lambda row: -(row.get(volume) or 0))
 
 
-def has_traded_players(rows: Rows) -> bool:
-    """Whether any row's `teams` names more than one team."""
-    return any("," in (row.get("teams") or "") for row in rows)
+def fwar_note(rows: Rows, side: str) -> str:
+    """Why some rows of a team's Advanced table have a blank fWAR, or "" when none or all do."""
+    blanks = {row.get(SIDE_FWAR[side]) is None for row in rows}
+    if blanks != {True, False}:
+        return ""
+    return "fWAR is blank for traded players, because FanGraphs combines their teams."
 
 
 def players(lines_by_kind: dict[tuple[str, str], Rows]) -> list[tuple[str, str]]:
@@ -471,10 +506,10 @@ def card_rows(
 ) -> Rows:
     """A player card's rows for one table: a traded player gets a row per team, then a total.
 
-    Advanced (FanGraphs) rows can't be split by team, so they stay one row.
+    FanGraphs combines a traded player's teams, so only the total has fWAR.
     """
     rows = player_lines_by_kind.get((side, category), [])
-    if category == "Advanced" or not rows:
+    if not rows:
         return rows
     all_rows = team_lines_by_kind.get((side, category), [])
     by_team = [row for row in side_rows(all_rows, side, category) if row["player_id"] == player_id]
@@ -490,6 +525,8 @@ def card_rows(
 VOLUME = {
     ("Batting", "Standard"): "plate_appearances",
     ("Pitching", "Standard"): "outs_pitched",
+    ("Batting", "Advanced"): "plate_appearances",
+    ("Pitching", "Advanced"): "outs_pitched",
     ("Batting", "Statcast"): "pitches",
     ("Pitching", "Statcast"): "pitches",
 }
@@ -524,7 +561,8 @@ def card_tiles(
         value = format_value(row[stat], number_format)
         if number_format in (TWO_PLACES, ONE_PLACE):
             value = number_format % value
-        tiles.append((header, str(value), SOURCE_NAMES.get(row["source"], row["source"])))
+        source = row.get("fwar_source", row["source"]) if stat == "fwar" else row["source"]
+        tiles.append((header, str(value), SOURCE_NAMES.get(source, source)))
     return tiles
 
 
@@ -592,7 +630,15 @@ COLUMNS: dict[str, tuple[str, str | None]] = {
     "pitching_fwar": ("Pitching fWAR", ONE_PLACE),
     "woba": ("wOBA", THREE_PLACES),
     "wrc_plus": ("wRC+", None),
+    "isolated_power": ("ISO", THREE_PLACES),
+    "babip": ("BABIP", THREE_PLACES),
+    "walk_rate": ("BB%", PERCENT),
+    "strikeout_rate": ("K%", PERCENT),
+    "walks_per_strikeout": ("BB/K", TWO_PLACES),
     "fip": ("FIP", TWO_PLACES),
+    "pitcher_babip": ("BABIP", THREE_PLACES),
+    "pitcher_walk_rate": ("BB%", PERCENT),
+    "pitcher_strikeout_rate": ("K%", PERCENT),
     "xwoba": ("xwOBA", THREE_PLACES),
     "average_exit_velocity": ("EV (mph)", ONE_PLACE),
     "hard_hit_rate": ("Hard-hit %", PERCENT),
@@ -623,12 +669,22 @@ SIDE_HEADERS = {"batting_fwar": "fWAR", "pitching_fwar": "fWAR"}
 STANDINGS_HEADERS = {"runs_allowed": "RA"}
 
 NAMES = ("rank", "status", "player_name", "team_name", "teams")
+ADVANCED_BATTING = (
+    "plate_appearances",
+    "batting_fwar", "wrc_plus", "woba", "isolated_power", "babip", "walk_rate", "strikeout_rate",
+    "walks_per_strikeout",
+)  # fmt: skip
+ADVANCED_PITCHING = (
+    "innings_pitched",
+    "pitching_fwar", "fip", "earned_run_average", "pitcher_strikeout_rate", "pitcher_walk_rate",
+    "pitcher_babip",
+)  # fmt: skip
 STATCAST = (
     "xwoba", "average_exit_velocity", "hard_hit_rate", "hard_hit_balls", "balls_in_play", "pitches"
 )  # fmt: skip
 # The columns each table shows, in order. Leaderboards lead with the ranked stat and a short
-# set of key stats, with the sample size (PA or IP) where the qualifier needs it. Team and
-# player lines read like a box score: counts first, then rates.
+# set of key stats. Team and player lines read like a box score: counts first, then rates. The
+# sample size (PA or IP) comes before the rates, on Standard and Advanced tables alike.
 LAYOUTS: dict[tuple[str, str, str], tuple[str, ...]] = {
     ("leaders", "Batting", "Standard"): (
         "plate_appearances", "batting_average", "on_base_percentage", "slugging_percentage",
@@ -648,12 +704,10 @@ LAYOUTS: dict[tuple[str, str, str], tuple[str, ...]] = {
         "innings_pitched", "hits_allowed", "runs_allowed", "earned_runs", "home_runs_allowed",
         "walks_allowed", "pitcher_strikeouts", "whip",
     ),
-    ("leaders", "Batting", "Advanced"): ("batting_fwar", "wrc_plus", "woba", "plate_appearances"),
-    ("lines", "Batting", "Advanced"): ("batting_fwar", "wrc_plus", "woba"),
-    ("leaders", "Pitching", "Advanced"): (
-        "pitching_fwar", "fip", "earned_run_average", "innings_pitched"
-    ),
-    ("lines", "Pitching", "Advanced"): ("pitching_fwar", "fip", "earned_run_average"),
+    ("leaders", "Batting", "Advanced"): ADVANCED_BATTING,
+    ("lines", "Batting", "Advanced"): ADVANCED_BATTING,
+    ("leaders", "Pitching", "Advanced"): ADVANCED_PITCHING,
+    ("lines", "Pitching", "Advanced"): ADVANCED_PITCHING,
     ("leaders", "Batting", "Statcast"): (*STATCAST, "plate_appearances"),
     ("lines", "Batting", "Statcast"): STATCAST,
     ("leaders", "Pitching", "Statcast"): (*STATCAST, "innings_pitched"),
@@ -664,7 +718,14 @@ STANDINGS_LAYOUT = (
     "wild_card_games_behind", "runs_scored", "runs_allowed", "run_differential", "last_10",
     "streak",
 )  # fmt: skip
-LOWER_IS_BETTER = {"earned_run_average", "whip", "fip"}
+LOWER_IS_BETTER = {
+    "earned_run_average",
+    "whip",
+    "fip",
+    "pitcher_babip",
+    "pitcher_walk_rate",
+    "strikeout_rate",
+}
 SOURCE_NAMES = {
     "lahman": "Lahman",
     "retrosheet": "Retrosheet",
@@ -691,7 +752,7 @@ def stat_label(stat: str) -> str:
 
 
 def lower_is_better(stat: str, role: str | None = None) -> bool:
-    """ERA, WHIP and FIP rank lowest first, and so do Statcast stats a pitcher allowed."""
+    """Stats such as ERA and a batter's K% rank lowest first, as does Statcast a pitcher allowed."""
     return stat in LOWER_IS_BETTER or (stat in metrics.SAVANT_LEADER_STATS and role == "pitcher")
 
 
@@ -942,8 +1003,20 @@ PA_RATE_STATS = {
     "on_base_plus_slugging",
     "woba",
     "wrc_plus",
+    "isolated_power",
+    "babip",
+    "walk_rate",
+    "strikeout_rate",
+    "walks_per_strikeout",
 }
-OUTS_RATE_STATS = {"earned_run_average", "whip", "fip"}
+OUTS_RATE_STATS = {
+    "earned_run_average",
+    "whip",
+    "fip",
+    "pitcher_babip",
+    "pitcher_walk_rate",
+    "pitcher_strikeout_rate",
+}
 
 
 def qualifier(rows: Rows) -> str | None:
@@ -961,7 +1034,7 @@ def qualifier(rows: Rows) -> str | None:
     return None
 
 
-# Columns of a FanGraphs or Statcast row that come from the season totals (counts_source).
+# Columns of an Advanced or Statcast row that come from the season totals (counts_source).
 COUNTED = (
     ("earned_run_average", "ERA"),
     ("plate_appearances", "PA"),
@@ -981,6 +1054,9 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
     Every answer names its source. Who qualified is said above the table (qualifier_line).
     """
     text = f"Source: {', '.join(_names(rows, 'source')) or 'none'}"
+    # An Advanced row mixes FanGraphs' fWAR with stats calculated from Retrosheet.
+    if (named := _names(rows, "fwar_source")) and (not shown or set(metrics.FWAR_STATS) & {*shown}):
+        text += f"; fWAR from {', '.join(named)}"
     unit = qualifier(rows)
     if counts := _names(rows, "counts_source"):
         named = [
@@ -988,8 +1064,8 @@ def caption(rows: Rows, shown: tuple[str, ...] = ()) -> str:
             for column, label in COUNTED
             if column in shown or (not shown and label == {"PA": "PA", "outs": "innings"}.get(unit))
         ]
-        counted = " and ".join(named or ["PA and innings"])
-        text += f"; {counted} from {', '.join(counts)}"
+        if named or not shown:  # a table showing none of these counts credits nothing for them
+            text += f"; {' and '.join(named or ['PA and innings'])} from {', '.join(counts)}"
     return text + "."
 
 

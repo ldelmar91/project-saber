@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). Cleanup 4, the last one, is built on `m6-card-season` (season first on player cards) |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial has started: its server is built on `m6-connector-server` |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,37 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: M6, the connector trial's local server
+Cleanup 4 is merged (#84). This is the first of two pull requests for the private connector trial (design doc §9 and §12.22).
+
+**Done**
+- `saber mcp` offers the agent's eight tools to a Claude app on this computer. The app's model does the thinking, so Saber makes no Claude API calls.
+- A `guide` tool returns the `context/` files one topic at a time, because they are too long for a connector's instructions.
+- `context/connector.md` holds the short instructions a Claude app gets. It is a draft.
+- Setup steps for Claude Desktop are in `docs/CONNECTOR.md`.
+
+**Decisions made (owner)**
+1. Do the full trial now, not a smaller one: all 18 questions, scored, plus a hand check. The plan is in design doc §9.
+2. The MCP Python SDK is approved. It adds eight packages, including itself.
+3. Tool results may go through the owner's Claude plan for the trial.
+
+**Checked**
+- All 888 tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- Over a real connection from another folder, with the 2025 database: starting takes about 5 seconds, and each call tried took under half a second.
+- Claude Code connected on the Claude plan, received the whole instructions and read a whole guide. No stats were sent.
+
+**Not done or not checked**
+- Claude Desktop, and whether it passes a connector's instructions to its model.
+- The golden questions. None has been asked through the connector yet.
+
+**Next**
+1. The owner reads `context/connector.md` and sets up Claude Desktop.
+2. PR 2: `saber eval` asks through the connector. Try three questions, then all 54 answers, and rerun our own agent on today's `context/` (about $1.30).
+3. The owner asks about five questions in Claude Desktop, then the comparison is written up.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: Cleanup 4, season first on player cards
 Cleanup 3's follow-up is merged (#83). This is Cleanup 4 (C7) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored), the last of the owner's cleanup list.

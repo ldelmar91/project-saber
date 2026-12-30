@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: plan approved (Dec 30, 2026); Stage 1 is next |
+| S1 Approach study on 2025 | In progress: plan approved and hitters split (Dec 30, 2026); Stage 1's three parts are next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,27 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-30: S1 Stage 1, the hitters are split
+Only the split. No score or result was calculated.
+
+**Done**
+- `studies/approach/split.py` and `sql/01_split.sql` choose the held-back hitters as PLAN.md §6 says. The list is private, in `data/studies/approach/split.csv`. The script never replaces it: a later run only checks that it comes out the same.
+- 154 hitters in each half, with all six examples in the building half. Every group of batting side and pitches seen is even to within one hitter.
+
+**Choices the plan left open**
+1. Low, middle and high pitches seen are thirds of all 308 hitters, not of each batting side.
+2. The 1,000-pitch minimum counts every pitch, including the few kinds that scoring leaves out. That is how the plan's 308 was counted.
+3. When a group has an odd number, the extra place alternates between the halves.
+
+**Not done or not checked**
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: build decisions, contact and swing, tested on made-up rows. Then the dry run on planted data, and stop for the owner before the real checks.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: S1, the approach study's plan
 No score or result was calculated: only rows were counted.

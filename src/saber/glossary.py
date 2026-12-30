@@ -58,13 +58,9 @@ class Entry:
         return (match["file"], match["anchor"]) if match else None
 
     def tooltip(self) -> str:
-        """The text a column header's tooltip shows: name, meaning and benchmark."""
-        parts = [f"**{self.name or self.label}**", self.means]
-        if self.good:
-            parts.append(f"Good: {self.good}")
-        if self.better:
-            parts.append(f"Better: {self.better}.")
-        return "\n\n".join(part for part in parts if part)
+        """What a column header's tooltip shows: the full name and the meaning. The Glossary tab
+        adds what counts as good and which way is better."""
+        return "\n\n".join(part for part in (f"**{self.name or self.label}**", self.means) if part)
 
 
 def parse(text: str) -> list[Entry]:

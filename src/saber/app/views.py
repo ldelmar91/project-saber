@@ -853,18 +853,13 @@ def stat_help(label: str) -> str | None:
 
 
 def _describe(entry: glossary.Entry) -> str:
-    """One markdown line for an entry: label, full name, meaning, benchmark and source."""
+    """One markdown line for an entry: label, name, meaning, benchmark, better way and source."""
     text = f"**{entry.label}** ({entry.name}): {entry.means}"
     if entry.good:
         text += f" *Good:* {entry.good}"
+    if entry.better:
+        text += f" *Better:* {entry.better}."
     return f"- {text} *Source:* {entry.source}."
-
-
-def explanations(keys: list[str]) -> str:
-    """Markdown explaining the stats among `keys`, each entry once, in the order given."""
-    found = glossary.by_key()
-    entries = dict.fromkeys(found[key] for key in keys if key in found)
-    return "\n".join(_describe(entry) for entry in entries)
 
 
 def anchor(heading: str) -> str:
@@ -1483,8 +1478,8 @@ def _next_round(state: MutableMapping[str, Any]) -> None:
     state["table_round"] = state.get("table_round", 0) + 1
 
 
-# The page has two top tabs, Ask and Explore; Explore shows one of these views at a time.
-EXPLORE_VIEWS = ("Standings", "Leaders", "Teams", "Players", "Glossary")
+# The top tabs are Ask, Explore and Glossary; Explore shows one of these views at a time.
+EXPLORE_VIEWS = ("Standings", "Leaders", "Teams", "Players")
 
 # Shown at the bottom of every page. Retrosheet requires its sentence word for word, and SABR
 # and Chadwick require credit.

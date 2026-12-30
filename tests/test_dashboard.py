@@ -19,7 +19,7 @@ from test_metrics import (
     lahman_batting,
 )
 
-from saber import metrics
+from saber import glossary, metrics
 from saber.app import reload, views
 from saber.app.views import Period
 from saber.db import connect, create_raw_tables
@@ -638,14 +638,14 @@ def db_path(tmp_path, monkeypatch):
 
 
 def page(view: str = "Standings") -> AppTest:
-    """The page open on Ask, or on one Explore view: only the open tab and view are drawn."""
+    """The page open on Ask, Glossary or one Explore view: only the open tab and view are drawn."""
     app = AppTest.from_file(str(APP), default_timeout=30)
     return open_tab(app, view)
 
 
 def open_tab(app: AppTest, view: str) -> AppTest:
-    app.session_state["main_tab"] = "Ask" if view == "Ask" else "Explore"
-    if view != "Ask":
+    app.session_state["main_tab"] = view if view in ("Ask", "Glossary") else "Explore"
+    if view not in ("Ask", "Glossary"):
         app.session_state["explore_view"] = view
     return app.run()
 
@@ -669,9 +669,10 @@ def test_the_page_draws_every_tab_from_a_loaded_database(db_path):
     assert not app.exception
     assert app.selectbox(key="season").value == 2025  # the latest loaded season
     labels = [tab.label for tab in app.tabs]
-    assert labels[:2] == ["Ask", "Explore"]
+    main_tabs = ("Ask", "Explore", "Glossary")  # in page order, with Explore's own tabs between
+    assert [label for label in labels if label in main_tabs] == list(main_tabs)
     assert list(app.button_group(key="explore_view").options) == [
-        "Standings", "Leaders", "Teams", "Players", "Glossary"
+        "Standings", "Leaders", "Teams", "Players"
     ]  # fmt: skip
     assert {"Division", "League", "MLB"} <= set(labels)
     assert any("AL East" in text.value for text in app.markdown)
@@ -891,18 +892,37 @@ def test_the_page_says_when_there_is_no_database(tmp_path, monkeypatch):
 
 def test_column_tooltips_and_headline_tooltips_come_from_the_glossary():
     assert views.column_help("wrc_plus").startswith("**Weighted runs created plus**")
-    assert "Better: lower." in views.column_help("earned_run_average")
     assert views.column_help("player_name") is None
     assert views.stat_help("OPS") == views.column_help("on_base_plus_slugging")
     assert views.stat_help("WAR") == views.column_help("war")
     assert views.stat_help("Total WAR") == views.column_help("war")
 
 
-def test_explanations_list_each_stat_once_in_table_order():
-    text = views.explanations(["player_name", "batter_war", "war", "wrc_plus"])
-    lines = text.splitlines()
-    assert [line.split("**")[1] for line in lines] == ["WAR", "wRC+"]
-    assert "*Source:* Calculated from Retrosheet and Statcast" in lines[0]
+def test_tooltips_leave_what_is_good_or_better_to_the_glossary():
+    glossary_text = "\n".join(text for _, text in views.glossary_sections())
+    stats = [entry for entry in glossary.entries() if not entry.agent_only]
+    assert stats
+    for entry in stats:
+        for key in entry.keys:
+            assert views.column_help(key) == f"**{entry.name}**\n\n{entry.means}"
+        if entry.good:
+            assert f"*Good:* {entry.good}" in glossary_text
+        if entry.better:
+            assert f"*Better:* {entry.better}." in glossary_text
+    era = next(line for line in glossary_text.splitlines() if line.startswith("- **ERA**"))
+    assert "*Better:* lower. *Source:*" in era
+
+
+@pytest.mark.parametrize("view", ["Standings", "Leaders", "Teams", "Players"])
+def test_no_view_has_a_button_that_explains_every_column(db_path, view):
+    # The owner removed "What do these columns mean?": tooltips and the Glossary cover it.
+    app = page(view)
+    if view in ("Teams", "Players"):
+        key, pick = ("team", "AAA") if view == "Teams" else ("player", "batta001")
+        app.selectbox(key=key).select(pick).run()
+    assert app.dataframe and any("Source:" in caption.value for caption in app.caption)
+    assert not [block for block in app.main if block.type == "popover"]
+    assert not app.exception
 
 
 def test_the_glossary_tab_shows_every_group_but_the_agents_terms(db_path):
@@ -1136,21 +1156,21 @@ def test_the_teams_toggle_shows_the_minimum_and_hides_players_below_it(db_path):
     assert not app.exception
 
 
-@pytest.mark.parametrize("view", ["Leaders", "Teams", "Players", "Glossary"])
-def test_explore_reopens_on_the_view_you_left(db_path, view):
+@pytest.mark.parametrize("visit", ["Ask", "Glossary"])
+@pytest.mark.parametrize("view", ["Leaders", "Teams", "Players"])
+def test_explore_reopens_on_the_view_you_left(db_path, view, visit):
     # Regression: the view was forgotten during a visit to Ask, so Explore opened on Standings.
     app = page()
     app.selectbox(key="quick_period").select("April").run()
     app.button_group(key="explore_view").set_value(view).run()
     if view == "Teams":
         app.selectbox(key="team").select("AAA").run()
-    app.session_state["main_tab"] = "Ask"
+    app.session_state["main_tab"] = visit
     app.run()
     app.session_state["main_tab"] = "Explore"
     app.run()
     assert app.button_group(key="explore_view").value == view
-    if view != "Glossary":  # it has no period
-        assert "Apr 1 to Apr 30, 2025" in period_bar(app)
+    assert "Apr 1 to Apr 30, 2025" in period_bar(app)
     if view == "Teams":
         assert app.selectbox(key="team").value == "AAA"
     assert not app.exception

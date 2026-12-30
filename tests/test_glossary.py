@@ -77,9 +77,8 @@ def test_the_parser_reads_groups_keys_and_fields():
     war, qualified = glossary.parse(text)
     assert (war.group, war.label, war.keys) == ("Batting", "WAR", ("war", "batter_war"))
     assert war.formula_anchor == ("metrics.md", "fangraphs-metrics")
-    assert war.tooltip() == (
-        "**Wins above replacement**\n\nWins added.\n\nGood: 5 is an All-Star.\n\nBetter: higher."
-    )
+    assert (war.good, war.better) == ("5 is an All-Star.", "higher")
+    assert war.tooltip() == "**Wins above replacement**\n\nWins added."  # the Glossary has both
     assert qualified.agent_only and qualified.group == "Terms"
 
 

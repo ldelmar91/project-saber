@@ -69,7 +69,6 @@ def show_table(
     hide: tuple[str, ...] = (),
     note: str = "",
     headers: dict[str, str] | None = None,
-    explained: bool = False,
     key: str | None = None,
     opens: str | None = None,
     came_from: tuple[str, str] | None = None,
@@ -79,8 +78,7 @@ def show_table(
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
-    Every header has a tooltip; with `explained`, a "What do these columns mean?" button sits
-    beside the source line under the table, listing only the columns shown.
+    Every header has a tooltip; the Glossary tab says more.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
     (with `came_from` for its Back button) or that team's page. A player table also gets an
     "Open a player's card" picker under it, which works from the keyboard. `footer=False`
@@ -135,24 +133,12 @@ def show_table(
     if clickable and opens == "player":
         note = views.join_caption(note, TICK_NOTE)
     if footer:
-        text = views.join_caption(views.caption(rows, names), note)
-        table_footer(text, names if explained else ())
+        st.caption(views.join_caption(views.caption(rows, names), note))
     if clickable and opens == "player":
         _player_picker(f"{key}|picker", rows, came_from)
 
 
 TICK_NOTE = "Tick the box at the left of a row to open that player's card"
-
-
-def table_footer(text: str, explained: tuple[str, ...] | list[str] = ()) -> None:
-    """Under a table: its source line, then "What do these columns mean?" for `explained`.
-
-    The same place on every view, so the help is always next to what it explains.
-    """
-    footer = st.container(horizontal=True, vertical_alignment="center", gap="medium")
-    footer.caption(text, width="stretch")
-    if explained:
-        explain(list(explained), footer)
 
 
 def _open_row(
@@ -419,8 +405,7 @@ def standings_tab(period: Period) -> None:
                     season_chart(name, views.same_division(daily, group[0]))
         if not no_chart:
             st.caption(views.CHART_NOTE)
-        above = () if no_chart else ("games_above_500",)
-        standings_footer(rows, hide, *notes, TIE_RULE if notes else "", explained=above)
+        standings_footer(rows, *notes, TIE_RULE if notes else "")
     with league:
         rows = views.add_standings_columns(run("standings", period=period, group_by="league"))
         # Always both, in this order: a changed tab row would go back to the American League.
@@ -440,7 +425,6 @@ def standings_tab(period: Period) -> None:
             views.STANDINGS_LAYOUT,
             hide=("division", "status", "wild_card_games_behind"),
             headers=views.STANDINGS_HEADERS,
-            explained=True,
             key=views.table_key(state, "standings", "MLB", period),
             opens="team",
             height=MLB_HEIGHT,
@@ -487,7 +471,7 @@ def league_standings(
     if not period.is_race:
         hide += ("status", "wild_card_games_behind")
         standings_table(rows, hide, state, league, period, widths=LEAGUE_WIDTHS)
-        standings_footer(rows, hide)
+        standings_footer(rows)
         return
     hide += ("games_behind",)
     for title, part in views.wild_card_groups(rows):
@@ -498,8 +482,7 @@ def league_standings(
     if not no_chart:
         wild_card_chart(league, daily)
         st.caption(views.RACE_NOTE)
-    above = () if no_chart else ("games_above_500",)
-    standings_footer(rows, hide, *views.tie_notes(rows), TIE_RULE, explained=above)
+    standings_footer(rows, *views.tie_notes(rows), TIE_RULE)
 
 
 def season_chart(name: str, rows: Rows) -> None:
@@ -570,16 +553,9 @@ def standings_table(
     )
 
 
-def standings_footer(
-    rows: Rows, hide: tuple[str, ...], *notes: str, explained: tuple[str, ...] = ()
-) -> None:
-    """Under a grid of standings tables: source, notes and what the columns mean.
-
-    `explained` adds stats shown outside the tables, such as the season chart's.
-    """
-    shown = [c.name for c in views.columns(rows, views.STANDINGS_LAYOUT, hide=hide)]
-    text = views.join_caption(views.caption(rows), *notes, MORE_ON_MLB)
-    table_footer(text, [*shown, *explained])
+def standings_footer(rows: Rows, *notes: str) -> None:
+    """Under a group of standings tables: their source, then any notes."""
+    st.caption(views.join_caption(views.caption(rows), *notes, MORE_ON_MLB))
 
 
 CATEGORY_CAPTIONS = (
@@ -641,7 +617,6 @@ def leaders_tab(period: Period) -> None:
         views.LAYOUTS["leaders", side, category],
         stat,
         note=note,
-        explained=True,
         key=views.table_key(
             st.session_state, "leaders_table", side, category, stat, league, limit, period
         ),
@@ -689,7 +664,6 @@ def teams_tab(period: Period) -> None:
         views.LAYOUTS["lines", side, category],
         hide=("teams",),
         headers=views.SIDE_HEADERS,
-        explained=True,
         key=views.table_key(st.session_state, "team_table", team_id, side, category, period),
         opens="player",
         came_from=("Teams", views.team_name(standings, team_id)),
@@ -765,7 +739,6 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         column.metric(name, value, help=views.stat_help(name))
     if tiles:
         st.caption(views.tiles_caption(tiles))
-    explained: list[str] = []
     for category in CATEGORIES:
         st.markdown(f"**{category}**")
         rows = views.card_rows(mine, team_lines, player_id, side, category)
@@ -775,9 +748,6 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
         hide = ("player_name",) if len(rows) > 1 else ("player_name", "teams")
         layout = views.LAYOUTS["lines", side, category]
         show_table(rows, layout, hide=hide, headers=views.SIDE_HEADERS)
-        explained += [c.name for c in views.columns(rows, layout, hide=hide)]
-    if explained:  # under the last table, where the other views put it
-        explain(explained)
     other = [s for s in SIDES if s not in sides and (s, "Standard") in mine]
     for other_side in other:
         did = "batted" if other_side == "Batting" else "pitched"
@@ -810,17 +780,12 @@ def card_buttons(teams: Rows) -> None:
         )
 
 
-def explain(keys: list[str], where: Any = None) -> None:
-    """A "What do these columns mean?" button listing the stats among `keys`; it works on
-    phones too. `where` is the container to draw it in (the page by default)."""
-    if text := views.explanations(keys):
-        with (where or st).popover("What do these columns mean?"):
-            st.markdown(text)
-
-
 def glossary_tab() -> None:
     """Every stat the dashboard shows, grouped as the tabs are, from context/glossary.md."""
-    st.caption("What each stat means, a rough guide to what's good, and where it comes from.")
+    st.caption(
+        "What each stat means, a rough guide to what's good, whether higher or lower is "
+        "better, and where it comes from."
+    )
     sections = views.glossary_sections()
     st.markdown(" · ".join(f"[{group}](#{views.anchor(group)})" for group, _ in sections))
     for group, text in sections:
@@ -1253,11 +1218,8 @@ def explore_tab() -> None:
         required=True,
         key="explore_view",
         label_visibility="collapsed",
-        persist_state="page",  # kept during a visit to Ask
+        persist_state="page",  # kept during a visit to Ask or Glossary
     )
-    if view == "Glossary":
-        glossary_tab()
-        return
     period = choose_period()
     if not run("standings", period=period):
         st.info(views.no_games(period))
@@ -1268,13 +1230,16 @@ def explore_tab() -> None:
 def main() -> None:
     st.set_page_config(page_title="Saber", layout="wide")
     site_header()
-    ask, explore = st.tabs(["Ask", "Explore"], key="main_tab", on_change="rerun")
+    ask, explore, words = st.tabs(["Ask", "Explore", "Glossary"], key="main_tab", on_change="rerun")
     if ask.open:
         with ask:
             ask_tab()
     if explore.open:
         with explore:
             explore_tab()
+    if words.open:
+        with words:
+            glossary_tab()
     st.divider()
     st.caption(views.CREDITS)
 

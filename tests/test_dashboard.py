@@ -1816,19 +1816,20 @@ def test_the_ask_intro_names_the_loaded_seasons(seasons, phrase):
     assert views.ask_intro(seasons).startswith(f"Ask about {phrase} in plain words.")
 
 
-def test_an_empty_chat_offers_starter_questions_and_says_what_it_cant_do(db_path, fake_agent):
+def test_an_empty_chat_has_a_header_and_an_example_and_says_what_it_cant_do(db_path, fake_agent):
     app = page("Ask")
     assert views.ask_intro([2025]) in [c.value for c in app.caption]  # from the loaded data
-    assert app.button(key="ask_starter_0").label == "Who led the AL in home runs?"
-    app.button(key="ask_starter_0").click().run()
-    assert fake_agent == ["Who led the AL in home runs?"]
-    assert any(t.value == "Answer to: Who led the AL in home runs?" for t in app.markdown)
-    assert not [b for b in app.button if b.key.startswith("ask_starter")]  # only when empty
+    assert "##### Ask Saber" in shown(app)
+    assert [b.key for b in app.button] == ["ask_new_chat"]  # no sample questions to click
+    example = "Whose slider gets the most swings and misses?"
+    assert app.chat_input[0].placeholder == f"Try: {example}"
+    app.chat_input[0].set_value("First?").run()
+    assert "##### Ask Saber" in shown(app)  # the header stays above an open chat
     assert any("remember this conversation" in c.value for c in app.caption)
     assert not app.exception
 
 
-@pytest.mark.parametrize("asked", ["first", "starter", "follow-up"])
+@pytest.mark.parametrize("asked", ["first", "follow-up"])
 def test_a_new_question_waits_above_the_question_box(db_path, fake_agent, monkeypatch, asked):
     # Regression: the question and its spinner were drawn under the box, then jumped above it.
     app = page("Ask")
@@ -1836,17 +1837,13 @@ def test_a_new_question_waits_above_the_question_box(db_path, fake_agent, monkey
         app.chat_input[0].set_value("Before?").run()
     # Without the rerun that follows an answer, the page stays as it looks while waiting.
     monkeypatch.setattr(st, "rerun", lambda *args, **kwargs: None)
-    if asked == "starter":
-        app.button(key="ask_starter_0").click().run()
-    else:
-        app.chat_input[0].set_value("Waiting?").run()
+    app.chat_input[0].set_value("Waiting?").run()
     question = fake_agent[-1]
     assert f"Answer to: {question}" not in replies(app)  # still waiting
     drawn = list(app.main)
     shown = next(n for n, e in enumerate(drawn) if e.type == "markdown" and e.value == question)
     box = next(n for n, e in enumerate(drawn) if e.type == "chat_input")
     assert shown < box
-    assert not [b for b in app.button if (b.key or "").startswith("ask_starter")]
     assert not app.exception
 
 
@@ -1884,7 +1881,6 @@ def test_a_stopped_question_says_so_and_is_not_saved(db_path, fake_agent):
     app = stopped_page()
     assert stop_messages(app) == [STOPPED]
     assert "stop" in shown(app)
-    assert not [b for b in app.button if (b.key or "").startswith("ask_starter")]
     assert saved_chats(db_path) == []
     assert app.session_state["ask_turns"] == app.session_state["ask_history"] == []
     app.run()

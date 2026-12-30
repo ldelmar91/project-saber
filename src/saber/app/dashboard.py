@@ -749,14 +749,7 @@ def make_agent() -> Agent:
     return Agent(DB_PATH)
 
 
-STARTERS = (
-    "Who led the AL in home runs?",
-    "How did Cal Raleigh hit in July?",
-    "Which team won the most one-run games?",
-    "Whose slider gets the most swings and misses?",
-)
-
-
+QUESTION_HINT = "Try: Whose slider gets the most swings and misses?"
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
 FITS_IN_LIST = 10  # saved chats shown without scrolling
 LIST_HEIGHT = 480  # pixels, for a longer list, which scrolls inside the panel
@@ -786,8 +779,11 @@ def on_phone() -> bool:
 
 
 def conversation() -> None:
-    """New chat, then the open chat: its turns, the question box and any answer being looked up."""
-    st.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
+    """The open chat under its header: its turns, the question box and any answer on its way."""
+    # Aligned to the top, so it is level with the "Chat history" header beside it.
+    header = st.container(horizontal=True, horizontal_alignment="distribute")
+    header.markdown("##### Ask Saber", width="content")
+    header.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
     if st.session_state.pop("ask_open_failed", False):
         st.error("This chat couldn't be opened.")
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
@@ -809,15 +805,7 @@ def conversation() -> None:
             if show_stopped(stopped):
                 question = stopped
     new_turn = st.container()  # above the question box, where the answer will be
-    starters = st.empty()
-    if not turns and not stopped:
-        with starters.container():
-            st.caption("Try one of these, or ask your own below:")
-            row = st.container(horizontal=True, gap="xsmall")
-            for number, text in enumerate(STARTERS):
-                if row.button(text, key=f"ask_starter_{number}"):
-                    question = text
-    question = st.chat_input("Ask a question, such as: Who led the AL in home runs?") or question
+    question = st.chat_input(QUESTION_HINT) or question
     if turns or question:
         follow_ups.caption(
             "Follow-ups remember this conversation. It is saved after each answer; start "
@@ -827,7 +815,6 @@ def conversation() -> None:
         return
     st.session_state["ask_waiting"] = question
     stopped_turn.empty()
-    starters.empty()
     with new_turn.chat_message("user"):  # show the question at once, before the answer comes
         st.markdown(question)
     asked_at = history_files.now()

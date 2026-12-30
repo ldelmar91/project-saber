@@ -30,7 +30,7 @@ No score or result was calculated: only rows were counted.
 **Done**
 - [studies/approach/PLAN.md](studies/approach/PLAN.md): the method, what counts as normal, the held-back half and the pass marks.
 - Read the earlier research. Approach scores exist, and most apparent changes within a season are noise. We found no public study that compares a hitter with his own normal and tests the order of changes against shuffled seasons.
-- Drafted the `/study` skill and `tests/test_studies.py`, which fails if a data file or notebook is under `studies/`. They wait for the owner's OK.
+- Added the `/study` skill, approved by the owner, and `tests/test_studies.py`, which fails if a data file or notebook is under `studies/`.
 
 **Decisions made (owner)**
 1. The plan and its pass marks are approved.

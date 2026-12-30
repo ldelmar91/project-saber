@@ -30,6 +30,7 @@ create table if not exists raw.boxscore_batting (
     stolen_bases             integer   not null,
     caught_stealing          integer   not null,
     ground_into_double_play  integer   not null,
+    catchers_interference    integer   not null,
     _loaded_at               timestamp not null default (now() at time zone 'utc'),  -- audit only
     primary key (game_pk, player_id)
 );

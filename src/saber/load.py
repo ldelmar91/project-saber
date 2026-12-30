@@ -26,13 +26,15 @@ BATTING_STATS = (
     "gamesPlayed", "plateAppearances", "atBats", "runs", "hits", "doubles", "triples",
     "homeRuns", "totalBases", "rbi", "baseOnBalls", "intentionalWalks", "strikeOuts",
     "hitByPitch", "sacFlies", "sacBunts", "stolenBases", "caughtStealing", "groundIntoDoublePlay",
+    "catchersInterference",
 )  # fmt: skip
 PITCHING_STATS = (
     "gamesPlayed", "gamesStarted", "gamesFinished", "completeGames", "shutouts", "wins", "losses",
     "saves", "saveOpportunities", "holds", "blownSaves", "outs", "battersFaced", "numberOfPitches",
     "strikes", "hits", "runs", "earnedRuns", "homeRuns", "baseOnBalls", "intentionalWalks",
     "strikeOuts", "hitBatsmen", "wildPitches", "balks", "inheritedRunners",
-    "inheritedRunnersScored",
+    "inheritedRunnersScored", "doubles", "triples", "sacBunts", "sacFlies", "stolenBases",
+    "caughtStealing",
 )  # fmt: skip
 
 

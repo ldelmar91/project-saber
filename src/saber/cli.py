@@ -16,9 +16,10 @@ from typing import Any
 import duckdb
 
 from saber import __version__
-from saber.config import SEASON, SEASON_END, SEASON_GAMES, SEASON_START, get_settings
+from saber.config import SEASON, SEASON_END, SEASON_START, SEASON_WINDOWS, get_settings
 from saber.db import connect, create_raw_tables
 from saber.download import FetchError, FetchResult, PoliteClient, fetch_files
+from saber.ingest import rehearsal
 from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
@@ -187,10 +188,14 @@ def cmd_mcp(_args: argparse.Namespace) -> int:
 
 
 def _valid_range(args: argparse.Namespace) -> bool:
-    if SEASON_START <= args.start <= args.end <= SEASON_END:
+    """Fill in missing dates from the season, then check that the range is inside it."""
+    window = SEASON_WINDOWS[args.season]
+    args.start = args.start or window.start
+    args.end = args.end or window.end
+    if window.start <= args.start <= args.end <= window.end:
         return True
     print(
-        f"error: need {SEASON_START} <= start <= end <= {SEASON_END}, "
+        f"error: need {window.start} <= start <= end <= {window.end}, "
         f"got {args.start} to {args.end}",
         file=sys.stderr,
     )
@@ -216,14 +221,38 @@ def cmd_backfill(args: argparse.Namespace) -> int:
 def cmd_verify(args: argparse.Namespace) -> int:
     if not _valid_range(args):
         return 2
-    full_season = (args.start, args.end) == (SEASON_START, SEASON_END)
-    r = verify(get_settings().raw_dir, args.start, args.end, SEASON_GAMES if full_season else None)
+    window = SEASON_WINDOWS[args.season]
+    full_season = (args.start, args.end) == (window.start, window.end)
+    r = verify(get_settings().raw_dir, args.start, args.end, window.games if full_season else None)
     for problem in r.problems[:MAX_PROBLEMS_SHOWN]:
         print(f"  {problem}")
     if len(r.problems) > MAX_PROBLEMS_SHOWN:
         print(f"  ... and {len(r.problems) - MAX_PROBLEMS_SHOWN} more")
     print(f"checked {r.days} days, {r.games} final games: {len(r.problems)} problems")
     return 1 if r.problems else 0
+
+
+def cmd_rehearse(args: argparse.Namespace) -> int:
+    """Replay a cached season as if it were in progress, in its own database."""
+    s = get_settings()
+    db_path = s.data_dir / "rehearsal" / f"{args.season}.duckdb"
+    db_path.unlink(missing_ok=True)  # only ever a rehearsal's own file, rebuilt every time
+    last = args.season - 1
+    try:
+        with connect(db_path) as con:
+            counts = rehearsal.build(con, s.raw_dir, args.season, last)
+            print(f"\n{rehearsal.report(con, counts)}")
+            print(
+                "\nStat, players, average and largest error with last season's constants, then ours"
+            )
+            for day in rehearsal.checkpoints(args.season):
+                for row in rehearsal.constants_check(con, s.raw_dir, args.season, last, day):
+                    stat, players, *errors = row
+                    print(f"  {day}  {stat:<5} {players:>4}", *(f"{e:>8.4f}" for e in errors))
+    except (LoadError, FileNotFoundError, duckdb.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
@@ -367,11 +396,14 @@ def _at_least_one(text: str) -> int:
 
 
 def _add_range(parser: argparse.ArgumentParser) -> None:
-    for flag, default, text in (
-        ("--start", SEASON_START, "first day (YYYY-MM-DD, default: season start)"),
-        ("--end", SEASON_END, "last day (YYYY-MM-DD, default: season end)"),
+    parser.add_argument(
+        "--season", type=int, choices=SEASON_WINDOWS, default=SEASON, help=f"default: {SEASON}"
+    )
+    for flag, text in (
+        ("--start", "first day (YYYY-MM-DD, default: season start)"),
+        ("--end", "last day (YYYY-MM-DD, default: season end)"),
     ):
-        parser.add_argument(flag, type=date.fromisoformat, default=default, help=text)
+        parser.add_argument(flag, type=date.fromisoformat, help=text)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -433,12 +465,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit", type=_at_least_one, default=20, help="most answers to print (default: 20)"
     )
     ratings.set_defaults(func=cmd_ratings)
-    old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (not used for now)")
+    old_fetch = sub.add_parser("backfill", help="fetch MLB Stats API games (M7 rehearsal only)")
     _add_range(old_fetch)
     old_fetch.set_defaults(func=cmd_backfill)
-    check = sub.add_parser("verify", help="check cached MLB Stats API games (not used for now)")
+    check = sub.add_parser("verify", help="check cached MLB Stats API games (M7 rehearsal only)")
     _add_range(check)
     check.set_defaults(func=cmd_verify)
+    practice = sub.add_parser(
+        "rehearse", help="replay a cached season day by day and compare it with Retrosheet (M7)"
+    )
+    practice.add_argument(
+        "--season", type=int, choices=SEASON_WINDOWS, default=SEASON, help=f"default: {SEASON}"
+    )
+    practice.set_defaults(func=cmd_rehearse)
     return parser
 
 

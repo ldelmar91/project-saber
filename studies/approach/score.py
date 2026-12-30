@@ -21,7 +21,9 @@ SQL_DIR = Path(__file__).parent / "sql"
 def build_scores(
     con: duckdb.DuckDBPyConnection, season: int = SEASON, scored_half: str = "building"
 ) -> None:
-    """Build game_scores. `con` needs a hitters table and the warehouse attached as `warehouse`.
+    """Build game_scores and games.
+
+    `con` needs a hitters table, and the warehouse attached as `warehouse`.
 
     Leave scored_half alone until the end of the study: 'held_back' opens the held-back hitters.
     """
@@ -29,7 +31,7 @@ def build_scores(
         (SQL_DIR / "02_pitches.sql").read_text(encoding="utf-8"),
         {"season": season, "scored_half": scored_half},
     )
-    for name in ("03_averages.sql", "04_game_scores.sql"):
+    for name in ("03_averages.sql", "04_game_scores.sql", "05_games.sql"):
         con.execute((SQL_DIR / name).read_text(encoding="utf-8"))
     unscored = con.execute("select sum(unscored_pitches) from game_scores").fetchall()[0][0]
     if unscored != 0:

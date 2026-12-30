@@ -81,7 +81,29 @@ LEAGUE = [
 ]
 
 
-def scores(pitches, half="building", held_back=()):
+# What one plate appearance adds to each column of fct_plays, and what each is worth.
+PLAY_COLUMNS = [
+    "at_bats",
+    "walks",
+    "intentional_walks",
+    "hit_by_pitch",
+    "singles",
+    "doubles",
+    "triples",
+    "home_runs",
+    "sacrifice_flies",
+]
+WEIGHTS = {
+    "walk_weight": 0.7,
+    "hit_by_pitch_weight": 0.72,
+    "single_weight": 0.9,
+    "double_weight": 1.25,
+    "triple_weight": 1.6,
+    "home_run_weight": 2.0,
+}
+
+
+def scores(pitches, half="building", held_back=(), plays=()):
     """game_scores as {(player, game): row}, for hitters whose names start with 'h'."""
     con = duckdb.connect()
     con.execute("attach ':memory:' as warehouse")
@@ -95,6 +117,22 @@ def scores(pitches, half="building", held_back=()):
             f"insert into warehouse.analytics.fct_pitches values ({marks})",
             [row[name] for name in COLUMNS],
         )
+    counts = ", ".join(f"{name} integer" for name in PLAY_COLUMNS)
+    con.execute(
+        "create table warehouse.analytics.fct_plays "
+        f"(season integer, batter_id varchar, game_id varchar, {counts})"
+    )
+    for batter, game, *events in plays:
+        con.execute(
+            "insert into warehouse.analytics.fct_plays values (2025, ?, ?"
+            + ", ?" * len(PLAY_COLUMNS)
+            + ")",
+            [batter, game, *(int(name in events) for name in PLAY_COLUMNS)],
+        )
+    weights = ", ".join(f"{value} as {name}" for name, value in WEIGHTS.items())
+    con.execute(
+        f"create table warehouse.analytics.season_constants as select 2025 as season, {weights}"
+    )
     con.execute("create table hitters (player_id varchar, half varchar)")
     studied = {p["batter_id"] for p in pitches if p["batter_id"].startswith("h")}
     for player in sorted(studied):
@@ -234,3 +272,24 @@ def test_a_pitch_that_cannot_be_scored_is_an_error():
     # Nobody else ever took a pitch, so there is nothing to compare his take with.
     with pytest.raises(ValueError, match="without a score: 1"):
         scores([p for p in LEAGUE if "bat_speed" in p] + [take("h1")])
+
+
+def test_woba_by_game_leaves_out_intentional_walks():
+    plays = [
+        ("h1", "G1", "at_bats", "home_runs"),
+        ("h1", "G1", "at_bats"),
+        ("h1", "G1", "walks"),
+        ("h1", "G1", "walks", "intentional_walks"),
+        ("h1", "G1", "sacrifice_flies"),
+        ("h2", "G1", "at_bats", "singles"),
+    ]
+    con, _ = scores([*LEAGUE, take("h1"), take("h1", game_id="G2")], plays=plays)
+    found = con.execute(
+        "select game_id, woba_points::double, woba_denominator from games order by game_id"
+    ).fetchall()
+    assert found == [("G1", pytest.approx(2.7), 4), ("G2", 0, 0)]
+
+
+def test_march_counts_with_april():
+    con, _ = scores([*LEAGUE, take("h1", game_date="2025-03-20")])
+    assert con.execute("select season_month from games").fetchall() == [(4,)]

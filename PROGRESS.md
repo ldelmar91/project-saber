@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: plan approved and hitters split, and Stage 1's three parts built (Dec 30, 2026); the dry run is next |
+| S1 Approach study on 2025 | In progress: plan approved and hitters split, and Stage 1's three parts built and its dry run done (Dec 30, 2026); the real checks are next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,39 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-30: S1 Stage 1, the dry run
+No check has been run on the real order of games.
+
+**Done**
+- `studies/approach/stage1.py` holds Stage 1's three checks, and `sql/05_games.sql` adds wOBA by game.
+- `studies/approach/dry_run.py` measures what the checks can detect, on shuffled games with planted changes. It takes about 30 seconds. Results are in `studies/approach/ATTEMPTS.md`.
+
+**Found**
+- Checks 1 and 2 work: a true correlation about 0.05 above the mark passes at least 80% of the time.
+- Check 3 finds a small drift in every hitter, but misses short slumps in a few hitters unless they are large.
+- Check 3 passes 15.6% of the time when nothing has changed, because any one of three parts can pass it.
+
+**Decisions made (owner)**
+1. Go on with the six scoring choices in the entry below.
+
+**Choices the plan left open (for the owner to confirm)**
+1. Check 1 uses every stretch of a season with 400 pitches in both odd and even games, not one stretch per hitter.
+2. Check 3 measures the average squared change, and counts well-measured months for more.
+
+**Not done or not checked**
+- The luck check isn't built. Stage 2 or later needs it.
+- One plate appearance in 75,234 is missing from wOBA by game, because none of that game's pitches to the hitter was scored.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the two open questions below.
+2. S1 Stage 1: run the three checks once, log them, then a fresh review.
+
+**Open questions**
+- Raise check 3's mark from 95% to 98.3% of shuffles, so chance alone passes about 5% of the time? Recommended: yes.
+- Add a logged variation that shuffles whole series instead of single games, to see whether parks and opponents explain a pass? Recommended: yes.
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: S1 Stage 1, decisions, contact and swing
 The three parts are built. None of Stage 1's checks has been run, and nobody's score has been looked at.

@@ -69,6 +69,7 @@ def show_table(
     hide: tuple[str, ...] = (),
     note: str = "",
     headers: dict[str, str] | None = None,
+    first: tuple[str, ...] = (),
     key: str | None = None,
     opens: str | None = None,
     came_from: tuple[str, str] | None = None,
@@ -78,7 +79,8 @@ def show_table(
 ) -> None:
     """A table sized to its rows, in its layout's order, then a caption naming its source.
 
-    Every header has a tooltip; the Glossary tab says more.
+    Every stat's header has a tooltip; the Glossary tab says more. The `first` columns go
+    before the names.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
     (with `came_from` for its Back button) or that team's page. The caller says so with
     tick_note(). `footer=False` leaves the source line to the caller, for a grid of small
@@ -88,7 +90,7 @@ def show_table(
     if not rows:
         st.info("No rows for this choice.")
         return
-    shown = views.columns(rows, layout, stat, hide, headers=headers)
+    shown = views.columns(rows, layout, stat, hide, headers=headers, first=first)
     config = {}
     for column in shown:
         width: Any = "medium" if column.name in WIDE_COLUMNS else None
@@ -669,7 +671,10 @@ def top_players(period: Period) -> None:
 
 
 def player_card(period: Period, lines: dict, player_id: str, label: str) -> None:
-    """Headline numbers, then the Standard, Advanced and Statcast tables, one under another."""
+    """Headline numbers, then the Standard, Advanced and Statcast tables, one under another.
+
+    Every table starts with the season, like the back of a baseball card.
+    """
     mine = views.lines_for(lines, player_id)
     role = run("roles", season=period.season).get(player_id, "batter")
     team_lines = run("team_lines", period=period)
@@ -698,15 +703,17 @@ def player_card(period: Period, lines: dict, player_id: str, label: str) -> None
             continue
         hide = ("player_name",) if len(rows) > 1 else ("player_name", "teams")
         layout = views.LAYOUTS["lines", side, category]
-        show_table(rows, layout, hide=hide, headers=views.SIDE_HEADERS)
+        rows = views.with_season(rows, period)
+        show_table(rows, layout, hide=hide, headers=views.SIDE_HEADERS, first=("season",))
     other = [s for s in SIDES if s not in sides and (s, "Standard") in mine]
     for other_side in other:
         did = "batted" if other_side == "Batting" else "pitched"
         with st.expander(f"Also {did}"):
             show_table(
-                mine[other_side, "Standard"],
+                views.with_season(mine[other_side, "Standard"], period),
                 views.LAYOUTS["lines", other_side, "Standard"],
                 hide=("player_name", "teams"),
+                first=("season",),
             )
 
 

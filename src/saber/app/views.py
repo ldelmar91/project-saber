@@ -557,6 +557,11 @@ def card_rows(
     ]
 
 
+def with_season(rows: Rows, period: Period) -> Rows:
+    """Rows that each name their season, for a player card, over a date range too."""
+    return [{**row, "season": period.season} for row in rows]
+
+
 VOLUME = {
     ("Batting", "Standard"): "plate_appearances",
     ("Pitching", "Standard"): "outs_pitched",
@@ -638,6 +643,7 @@ PERCENT = "%.1f%%"  # values are already percentages: 58.2
 
 # Header and format for each column.
 COLUMNS: dict[str, tuple[str, str | None]] = {
+    "season": ("Season", "%d"),  # a year, so never "2,025"
     "rank": ("Rank", None),
     "status": ("", None),
     "player_name": ("Player", None),
@@ -811,16 +817,18 @@ def columns(
     hide: tuple[str, ...] = (),
     *,
     headers: dict[str, str] | None = None,
+    first: tuple[str, ...] = (),
 ) -> list[Column]:
     """The columns to show: names, then the ranked stat, then the layout's columns in order.
 
-    A column is left out when it's hidden or empty in every row. The ranked stat's header
+    `first` goes before the names, such as the season on a player card. A column is left out
+    when it's hidden or empty in every row. The ranked stat's header
     says which way it's ranked: ▼ highest first, ▲ lowest first. `headers` renames columns
     for one kind of table, such as SIDE_HEADERS.
     """
     if not rows:
         return []
-    wanted = [*NAMES, *([stat] if stat else []), *(name for name in layout if name != stat)]
+    wanted = [*first, *NAMES, *([stat] if stat else []), *(name for name in layout if name != stat)]
     names = [
         name
         for name in dict.fromkeys(wanted)

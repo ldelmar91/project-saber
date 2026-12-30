@@ -31,7 +31,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 3. A website that replaces Streamlit, with career player pages, a season picker and charts, in the chat too.
 4. An agent that improves from people's feedback, handles cause-and-effect questions honestly, and gives better answers than Google's AI Mode where Saber's data or context should matter.
 5. A public version that costs $0 a month if possible and never more than $5: a website, plus a connector for asking Saber questions from a person's own Claude account.
-6. Original insights that aren't widely published, starting with why a hitter is slumping or improving: what changed in his swing decisions, contact and swing, and what is probably luck.
+6. Original insights that aren't widely published, starting with why a hitter is slumping or improving: what changed in his swing decisions, contact and swing, and what is probably luck. This is an experiment: S1 decides whether it continues, and the goal is dropped if the approach score doesn't hold up.
 
 **Non-goals (next phase):** making money, paid data feeds, open sign-up, postseason games, predictions (except odds attached to a player label, once they pass a test on a season not used to build them).
 

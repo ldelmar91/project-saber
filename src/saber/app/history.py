@@ -209,10 +209,12 @@ def delete_chat(chat_id: str, folder: Path | None = None) -> None:
 
 
 def group_label(updated: datetime, today: date) -> str:
-    """The heading a chat goes under: Today, Yesterday or Earlier (in local time)."""
+    """The heading a chat goes under: Today, Yesterday, Last 7 days or Earlier."""
     day = updated.astimezone().date()
     if day >= today:
         return "Today"
     if day == today - timedelta(days=1):
         return "Yesterday"
+    if day >= today - timedelta(days=7):
+        return "Last 7 days"
     return "Earlier"

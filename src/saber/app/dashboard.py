@@ -758,9 +758,8 @@ STARTERS = (
 
 
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
-FITS_IN_LIST = 6  # past chats shown without scrolling
-LIST_HEIGHT = 290  # pixels, for a longer list: it fits under the button on a small laptop
-LIST_WIDTH = 420  # pixels, or the screen's width when that is less
+FITS_IN_LIST = 10  # saved chats shown without scrolling
+LIST_HEIGHT = 480  # pixels, for a longer list, which scrolls inside the panel
 
 
 def ask_tab() -> None:
@@ -771,9 +770,28 @@ def ask_tab() -> None:
             "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "
             "`saber dashboard` to use the chat."
         )
+    # On a phone, columns stack in this order, so the history goes under the conversation.
+    if on_phone():
+        talk, past = st.columns([7, 3], gap="medium", divider=True)
+    else:
+        past, talk = st.columns([3, 7], gap="medium", divider=True)
+    with past:
+        chat_history(history_files.list_chats())
+    with talk:
+        conversation()
+
+
+def on_phone() -> bool:
+    return chat.is_phone(st.context.headers.get("User-Agent"))
+
+
+def conversation() -> None:
+    """New chat, then the open chat: its turns, the question box and any answer being looked up."""
+    st.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
+    if st.session_state.pop("ask_open_failed", False):
+        st.error("This chat couldn't be opened.")
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
-    chat_bar()
     follow_ups = st.empty()  # filled as soon as a question is asked, so the page doesn't shift
 
     answers = 0
@@ -900,10 +918,9 @@ def start_new_chat() -> None:
 def open_chat(chat_id: str) -> None:
     """Reopen a saved chat: its turns to show and its history, so follow-ups work.
 
-    The list closes either way. If the file can't be read, the chat that was open stays.
+    If the file can't be read, the chat that was open stays.
     """
     state = st.session_state
-    state["ask_past_chats"] = False
     try:
         saved = history_files.load_chat(chat_id)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -925,7 +942,6 @@ def delete_chat(chat_id: str) -> None:
     if st.session_state.get("ask_chat_id") == chat_id:
         start_new_chat()
     st.session_state["ask_confirm_delete"] = None
-    st.session_state["ask_past_chats"] = True  # stay open, to delete another
 
 
 def ask_to_delete(chat_id: str | None) -> None:
@@ -943,30 +959,13 @@ def forget_chat_display() -> None:
     forget_state("ask_details_", "ask_rating_outcome_")
 
 
-def chat_bar() -> None:
-    """The row at the top of Ask: New chat, and Past chats, which opens the list of them."""
-    chats = history_files.list_chats()
-    row = st.container(horizontal=True, gap="small")
-    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
-    # on_change="rerun" keeps whether the list is open in the session state, so that open_chat
-    # can close it.
-    past = row.popover(
-        f"Past chats ({len(chats)})" if chats else "Past chats",
-        key="ask_past_chats",
-        on_change="rerun",
-    )
-    with past:
-        past_chats(chats)
-    if st.session_state.pop("ask_open_failed", False):
-        st.error("This chat couldn't be opened.")
-
-
-def past_chats(chats: list[dict[str, Any]]) -> None:
-    """Saved chats, newest first, under Today, Yesterday and Earlier.
+def chat_history(chats: list[dict[str, Any]]) -> None:
+    """Saved chats, newest first, under a heading for each group of dates.
 
     The open chat's button is highlighted. Delete asks first, then moves the file to
     data/chats/deleted/.
     """
+    st.markdown("##### Chat history")
     if not chats:
         st.caption("Your chats are saved here after each answer.")
         return
@@ -977,7 +976,7 @@ def past_chats(chats: list[dict[str, Any]]) -> None:
     group = None
     # A long list scrolls; a short one is only as tall as it needs to be.
     height = LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content"
-    with st.container(height=height, width=LIST_WIDTH, border=False, gap="xxsmall"):
+    with st.container(height=height, border=False, gap="xxsmall"):
         for saved in shown:
             label = history_files.group_label(saved["updated"], today)
             if label != group:

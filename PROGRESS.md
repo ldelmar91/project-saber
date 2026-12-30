@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); Cleanup 2 (simpler controls) is built on `m6-simpler-controls`, then Cleanup 3 and 4 |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); Cleanup 3 (the chat panel) is built on `m6-chat-panel`, then Cleanup 4 |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,40 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: Cleanup 3, saved chats in a side panel inside Ask
+Cleanup 2 is merged (#81). This is Cleanup 3 (C6) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored). The owner saw a rough version, then simplified it.
+
+**Done**
+- "Chat history" is at the left of Ask, with a dividing line between it and the open chat. It stays in view when a chat is opened or deleted, and a long list scrolls inside it.
+- "New chat" is above the open chat.
+- There is a "Last 7 days" group between Yesterday and Earlier.
+- On a phone, the history is under the open chat, so the question box is still on the first screen. The page knows a phone by "Mobi" in the browser's User-Agent.
+- The README's Ask screenshot shows the new layout.
+
+**Decisions made (owner)**
+1. The panel replaces the "Past chats" popover from the UX review's PR 2 (2a, #73). It is inside the Ask tab, not Streamlit's sidebar, so the title and tabs don't move.
+2. The panel can't be hidden. This reverses the "collapses" part of C6: the Streamlit version doesn't need it. More improvements wait for the website (M10).
+3. The history scrolls away with the page in a long chat. Pinning it would need custom CSS.
+
+**Choice to confirm (owner)**
+1. The history under the open chat on a phone. Without a way to hide it, it would push the question box off the first screen.
+
+**Checked**
+- All tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In the browser pane with made-up chats and a fake agent, on the dark theme, at 1024 px and 375 px: the layout and opening a chat. Asking and deleting were checked in the version before the owner's changes, and by the tests since.
+- The screenshot repeats the answer from the earlier one. Its numbers match `analytics.fct_plays`. The other chat titles are examples.
+
+**Not done or not checked**
+- On a phone, opening a chat from the history leaves the page scrolled down, so the reader scrolls up to see it.
+- The light theme, a real phone, and a window confirmed to be visible. A tablet or a narrow desktop window may show the history above the open chat.
+
+**Next**
+1. Cleanup 4: season as the first column on player cards.
+2. M6's private connector trial. Ask the owner before adding the MCP Python SDK.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: Cleanup 2, fewer pickers and dropdowns instead of radio buttons
 Cleanup 1 is merged (#80). This is Cleanup 2 (C4 and C5) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored).

@@ -125,5 +125,7 @@ def test_chats_group_under_today_yesterday_and_earlier():
     noon = datetime(today.year, today.month, today.day, 12).astimezone()
     assert history.group_label(noon, today) == "Today"
     assert history.group_label(noon - timedelta(days=1), today) == "Yesterday"
-    assert history.group_label(noon - timedelta(days=9), today) == "Earlier"
+    assert history.group_label(noon - timedelta(days=2), today) == "Last 7 days"
+    assert history.group_label(noon - timedelta(days=7), today) == "Last 7 days"
+    assert history.group_label(noon - timedelta(days=8), today) == "Earlier"
     assert history.group_label(noon, date(2000, 1, 1)) == "Today"

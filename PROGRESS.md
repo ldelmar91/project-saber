@@ -23,29 +23,31 @@ _Updated at the end of every session. Newest session first._
 ## Session log
 
 ### 2026-12-29: Cleanup 3, saved chats in a side panel inside Ask
-Cleanup 2 is merged (#81). This is Cleanup 3 (C6) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored). The owner saw a rough version before it was finished.
+Cleanup 2 is merged (#81). This is Cleanup 3 (C6) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored). The owner saw a rough version, then simplified it.
 
 **Done**
-- Saved chats are in a panel at the left of Ask, with the conversation beside it. The panel stays open when a chat is opened or deleted, and a long list scrolls inside it.
-- "Hide chats" and "New chat" are in a row above both. Hiding the panel gives the conversation the full width, and lasts through a visit to Explore or Glossary. A half-typed question is kept.
+- "Chat history" is at the left of Ask, with a dividing line between it and the open chat. It stays in view when a chat is opened or deleted, and a long list scrolls inside it.
+- "New chat" is above the open chat.
 - There is a "Last 7 days" group between Yesterday and Earlier.
-- The README's Ask screenshot shows the panel.
+- On a phone, the history is under the open chat, so the question box is still on the first screen. The page knows a phone by "Mobi" in the browser's User-Agent.
+- The README's Ask screenshot shows the new layout.
 
 **Decisions made (owner)**
 1. The panel replaces the "Past chats" popover from the UX review's PR 2 (2a, #73). It is inside the Ask tab, not Streamlit's sidebar, so the title and tabs don't move.
-2. The panel starts open, and reloading the page opens it again.
-3. On a phone it starts hidden and closes when a chat is chosen, because it sits above the conversation there and pushed the question box about 550 px down. The page knows a phone by "Mobi" in the browser's User-Agent.
-4. The panel scrolls away with the page in a long chat. Pinning it would need custom CSS.
+2. The panel can't be hidden. This reverses the "collapses" part of C6: the Streamlit version doesn't need it. More improvements wait for the website (M10).
+3. The history scrolls away with the page in a long chat. Pinning it would need custom CSS.
+
+**Choice to confirm (owner)**
+1. The history under the open chat on a phone. Without a way to hide it, it would push the question box off the first screen.
 
 **Checked**
 - All tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
-- In the browser pane with made-up chats and a fake agent, on the dark theme. At 1024 px: opening, asking, deleting, hiding, and a visit to Explore. At 375 px: the panel starts hidden and closes on a choice.
+- In the browser pane with made-up chats and a fake agent, on the dark theme, at 1024 px and 375 px: the layout and opening a chat. Asking and deleting were checked in the version before the owner's changes, and by the tests since.
 - The screenshot repeats the answer from the earlier one. Its numbers match `analytics.fct_plays`. The other chat titles are examples.
 
 **Not done or not checked**
-- The pane may have been hidden during these checks, so nobody has watched it in a visible window yet.
-- The light theme and a real phone. A tablet, or a narrow desktop window, starts with the panel open.
-- Hiding or showing the panel while an answer loads stops the answer, as every control does.
+- On a phone, opening a chat from the history leaves the page scrolled down, so the reader scrolls up to see it.
+- The light theme, a real phone, and a window confirmed to be visible. A tablet or a narrow desktop window may show the history above the open chat.
 
 **Next**
 1. Cleanup 4: season as the first column on player cards.

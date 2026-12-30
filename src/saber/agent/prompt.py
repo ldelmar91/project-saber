@@ -7,6 +7,8 @@ in that order. Nothing in it changes between questions, so the API can cache it.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from saber.config import REPO_DIR
 
 CONTEXT_DIR = REPO_DIR / "context"
@@ -14,13 +16,17 @@ REFERENCE_FILES = ("glossary.md", "metrics.md", "schema.md", "examples.md")
 SEPARATOR = "\n\n---\n\n"
 
 
-def agent_instructions() -> str:
-    """The part of agent.md written to the agent: everything after its first `---` line."""
-    text = (CONTEXT_DIR / "agent.md").read_text(encoding="utf-8")
-    lines = text.splitlines()
+def text_after_rule(path: Path) -> str:
+    """A context file's text for the model: everything after its first `---` line."""
+    lines = path.read_text(encoding="utf-8").splitlines()
     if "---" not in lines:
-        raise ValueError("context/agent.md needs a '---' line before the agent's instructions")
+        raise ValueError(f"context/{path.name} needs a '---' line before its instructions")
     return "\n".join(lines[lines.index("---") + 1 :]).strip()
+
+
+def agent_instructions() -> str:
+    """The part of agent.md written to the agent."""
+    return text_after_rule(CONTEXT_DIR / "agent.md")
 
 
 def system_prompt() -> str:

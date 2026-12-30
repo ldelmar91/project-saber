@@ -173,6 +173,19 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         return 0
 
 
+def cmd_mcp(_args: argparse.Namespace) -> int:
+    """Serve the tools to a Claude app. Never print to standard output: it carries the protocol."""
+    # Imported here: only this command needs the MCP SDK, which takes seconds to import.
+    from saber import mcp_server
+
+    db_path = get_settings().db_path
+    if not db_path.exists():
+        print(f"error: {db_path} does not exist. Run `saber load` first", file=sys.stderr)
+        return 1
+    mcp_server.serve(db_path)
+    return 0
+
+
 def _valid_range(args: argparse.Namespace) -> bool:
     if SEASON_START <= args.start <= args.end <= SEASON_END:
         return True
@@ -376,6 +389,9 @@ def build_parser() -> argparse.ArgumentParser:
     board.add_argument("--port", type=int, default=8501, help="default: 8501")
     board.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     board.set_defaults(func=cmd_dashboard)
+    sub.add_parser(
+        "mcp", help="serve the agent's tools to a Claude app on this computer (docs/CONNECTOR.md)"
+    ).set_defaults(func=cmd_mcp)
     evals = sub.add_parser("eval", help="ask the agent the golden questions and score it")
     evals.add_argument("--model", help="the agent's model (default: SABER_AGENT_MODEL or Sonnet)")
     evals.add_argument("--kind", help="only this kind of question, such as trap")

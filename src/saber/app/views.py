@@ -132,7 +132,7 @@ def make_period(kind: str, season: int, first: date, last: date, start: date, en
 def quick_periods(
     first: date, last: date, all_star_break: tuple[date, date] | None = None
 ) -> dict[str, tuple[date, date]]:
-    """The "Quick period" choices: label -> (start, end), all inside the loaded games.
+    """The "Quick dates" choices: label -> (start, end), all inside the loaded games.
 
     Each month with games, the halves split at the All-Star break (when the schedule shows
     one), and the last 7, 14 and 30 days counted back from the last loaded game, never today.

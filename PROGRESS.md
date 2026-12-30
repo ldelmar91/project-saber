@@ -11,7 +11,7 @@ _Updated at the end of every session. Newest session first._
 | M3 Leaderboards, remaining Tier 1 metrics and small dashboard | ✅ Done (Dec 27, 2026): every Tier 1 metric and the Streamlit dashboard, merged in PRs #32 and #33; dashboard round 3 in #36, #37 and #38 |
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
-| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), Cleanup 1 (Glossary and tooltips) is built on `m6-glossary-tab`, then Cleanup 2 to 4 |
+| M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | 🚧 In progress: answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); Cleanup 2 (simpler controls) is built on `m6-simpler-controls`, then Cleanup 3 and 4 |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | M9 Website decision | Not started; research can start any time |
@@ -21,6 +21,36 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-29: Cleanup 2, fewer pickers and dropdowns instead of radio buttons
+Cleanup 1 is merged (#80). This is Cleanup 2 (C4 and C5) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored).
+
+**Done**
+- "Open a team's page" (Standings) and "Open a player's card" (Leaders and Teams) are gone. Ticking a row still opens the team or player, and a line above the tables says so.
+- Stats, Type and Period are dropdowns. On Leaders, all five choices fit in one row on a desktop screen and stack on a phone. A two-way player's card keeps its buttons.
+- A "?" beside Type explains Standard, Advanced and Statcast.
+- The README's Explore screenshot shows the new page.
+
+**Decisions made (owner)**
+1. The extra pickers go. This reverses 4b from the UX review's PR 4 (#76), which added the team picker for keyboard users.
+2. The "Tick the box" line is above the tables on every view, because under a Top 100 table nobody would see it.
+3. "Quick period" is now "Quick dates", since it sits beside Period.
+
+**Checked**
+- All tests pass. The data tests (`-m data`) were not run: no SQL or metric changed.
+- In a visible window with the real 2025 data on the dark theme, at 1024 px and 375 px. On a phone, the table's toolbar covered the "Tick the box" line, so the line is above the heading.
+- With only the keyboard: Tab into a table, the arrow keys, then Shift+Space opened a team from Standings and a player from Leaders. On Teams, only moving between rows was checked.
+
+**Not done or not checked**
+- Nothing on the page mentions Shift+Space. After opening a table's own "Show/hide columns" menu by keyboard, the arrow keys stopped working in that table until the page was reloaded. The Team and Player pickers still work from the keyboard.
+- The light theme and a real phone.
+
+**Next**
+1. Cleanup 3: past chats in a side panel inside Ask. Try a rough version first and show the owner.
+2. Cleanup 4, then M6's private connector trial. Ask the owner before adding the MCP Python SDK.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-29: Cleanup 1, Glossary as a main tab and shorter tooltips
 The league tabs are merged (#79). This is Cleanup 1 (C1 to C3) in `ux-reviews/2026-12-29-thorough/cleanup-notes.md` (gitignored).

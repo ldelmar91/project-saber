@@ -80,11 +80,10 @@ def show_table(
 
     Every header has a tooltip; the Glossary tab says more.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
-    (with `came_from` for its Back button) or that team's page. A player table also gets an
-    "Open a player's card" picker under it, which works from the keyboard. `footer=False`
-    leaves the source line to the caller, for a grid of small tables. `widths` sets the
-    column widths in pixels ("*" for the rest), as NARROW_WIDTHS does. A `height` in
-    pixels makes a long table scroll inside, with its headers in view.
+    (with `came_from` for its Back button) or that team's page. The caller says so with
+    tick_note(). `footer=False` leaves the source line to the caller, for a grid of small
+    tables. `widths` sets the column widths in pixels ("*" for the rest), as NARROW_WIDTHS
+    does. A `height` in pixels makes a long table scroll inside, with its headers in view.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -130,15 +129,17 @@ def show_table(
         selection_mode="single-row",
     )
     names = tuple(column.name for column in shown)
-    if clickable and opens == "player":
-        note = views.join_caption(note, TICK_NOTE)
     if footer:
         st.caption(views.join_caption(views.caption(rows, names), note))
-    if clickable and opens == "player":
-        _player_picker(f"{key}|picker", rows, came_from)
 
 
-TICK_NOTE = "Tick the box at the left of a row to open that player's card"
+def tick_note(opens: str) -> str:
+    """How to open a row: a click on a name does nothing, so people need telling.
+
+    It goes above a table's heading: right above the table, its toolbar would cover the line
+    on a phone.
+    """
+    return f"Tick the box at the left of a row to open that {opens}."
 
 
 def _open_row(
@@ -154,34 +155,18 @@ def _open_row(
         _show_player(ids[row], names[row], came_from)
 
 
-def _player_picker(key: str, rows: Rows, came_from: tuple[str, str] | None) -> None:
-    """An "Open a player's card" box listing the table's players, in the table's order."""
-    names = {row["player_id"]: row.get("player_name") or row["player_id"] for row in rows}
-    st.selectbox(
-        "Open a player's card",
-        list(names),
-        index=None,
-        format_func=names.get,
-        placeholder="Pick a player from this table",
-        key=key,
-        on_change=_pick_player,
-        args=(key, names, came_from),
-        filter_mode="contains",
-    )
-
-
-def _pick_player(key: str, names: dict[str, str], came_from: tuple[str, str] | None) -> None:
-    """Open the picked player's card, and empty the box for next time (a widget callback)."""
-    state = st.session_state
-    if player_id := state[key]:
-        state[key] = None
-        _show_player(player_id, names.get(player_id, player_id), came_from)
-
-
 def _show_player(player_id: str, name: str, came_from: tuple[str, str] | None) -> None:
     """Open a player's card, with a note while the Players tab draws it."""
     views.show_player(st.session_state, player_id, came_from)
     st.toast(f"Opening {name}'s card...")
+
+
+def dropdown(place: Any, label: str, options: tuple[str, ...], key: str, **kwargs: Any) -> str:
+    """A short dropdown, kept while hidden. It starts on a choice, so it can't be emptied, and a
+    phone doesn't open its keyboard, since there is no typing."""
+    return place.selectbox(
+        label, options, key=key, persist_state="page", filter_mode=None, **kwargs
+    )
 
 
 # ---- The period bar -----------------------------------------------------------------------
@@ -190,7 +175,7 @@ def _show_player(player_id: str, name: str, came_from: tuple[str, str] | None) -
 def _sync_dates(source: str) -> None:
     """Keep the date sliders and date boxes showing the same dates (a widget callback).
 
-    A date picked by hand no longer matches the Quick period, so that box is emptied.
+    A date picked by hand no longer matches Quick dates, so that box is emptied.
     """
     state = st.session_state
     state.quick_period = None
@@ -229,7 +214,7 @@ def _remember_dates(season: int, first: Any, last: Any) -> None:
 
 
 def _use_quick_period(choices: dict[str, tuple[Any, Any]]) -> None:
-    """Fill the date range from the Quick period box and switch to it (a widget callback)."""
+    """Fill the date range from the Quick dates box and switch to it (a widget callback)."""
     state = st.session_state
     if (label := state.quick_period) in choices:
         state.period_kind = "Date range"
@@ -238,7 +223,7 @@ def _use_quick_period(choices: dict[str, tuple[Any, Any]]) -> None:
 
 
 def _clear_quick_period() -> None:
-    """Another Period choice no longer matches the Quick period (a widget callback)."""
+    """Another Period choice no longer matches Quick dates (a widget callback)."""
     st.session_state.quick_period = None
 
 
@@ -277,13 +262,13 @@ def choose_period() -> Period:
     # they stack, so the button never squeezes the bar.
     bar_column, button_column = st.columns([4, 1])
     bar = bar_column.expander(bar_label(seasons), expanded=False, key="period_bar")
-    season_column, kind_column, quick_column = bar.columns([1, 2, 1])
+    season_column, kind_column, quick_column = bar.columns(3)
     season = season_column.selectbox("Season", seasons, key="season", persist_state="page")
     first, last = run("season_dates", season=season)
     _remember_dates(season, first, last)
     quick = views.quick_periods(first, last, run("all_star_break", season=season))
     quick_column.selectbox(
-        "Quick period",
+        "Quick dates",
         list(quick),
         index=None,
         placeholder="Pick one",
@@ -294,13 +279,8 @@ def choose_period() -> Period:
         help="Sets the date range. The halves split at the All-Star break in the schedule; "
         "recent days count back from the last game loaded.",
     )
-    kind = kind_column.radio(
-        "Period",
-        PERIOD_KINDS,
-        horizontal=True,
-        key="period_kind",
-        persist_state="page",
-        on_change=_clear_quick_period,
+    kind = dropdown(
+        kind_column, "Period", PERIOD_KINDS, "period_kind", on_change=_clear_quick_period
     )
     limits = {"min_value": first, "max_value": last}
     state = st.session_state
@@ -377,7 +357,7 @@ MLB_HEIGHT = 600  # pixels: 30 teams scroll inside, so the column names stay in 
 
 
 def standings_tab(period: Period) -> None:
-    """Division, League and MLB standings; picking a team or ticking its row opens it on Teams."""
+    """Division, League and MLB standings; ticking a team's row opens it on Teams."""
     state = st.session_state
     race = period.is_race
     rows = views.add_standings_columns(run("standings", period=period, group_by="division"))
@@ -387,7 +367,7 @@ def standings_tab(period: Period) -> None:
         note.info(f"Records for {period.describe()} only, not the season standings.")
     elif early := views.early_season(rows):
         note.info(early)
-    team_picker(rows)
+    st.caption(tick_note("team's page"))
     daily = run("standings_by_date", period=period) if race else []
     no_chart = views.no_season_chart(period, daily)
     division, league, mlb = st.tabs(["Division", "League", "MLB"])
@@ -508,31 +488,6 @@ def draw_chart(name: str, spec: dict[str, Any], sentence: str) -> None:
     st.caption(sentence)
 
 
-def team_picker(rows: Rows) -> None:
-    """An "Open a team's page" box above the standings, which works from the keyboard."""
-    names = dict(views.teams(rows))
-    box, note = st.columns(2, vertical_alignment="bottom")
-    box.selectbox(
-        "Open a team's page",
-        list(names),
-        index=None,
-        format_func=names.get,
-        placeholder="Pick a team",
-        key="standings_team",
-        on_change=_pick_team,
-        filter_mode="contains",
-    )
-    note.caption("Or tick the box at the left of a team's row.")
-
-
-def _pick_team() -> None:
-    """Open the picked team's page, and empty the box for next time (a widget callback)."""
-    state = st.session_state
-    if team_id := state.standings_team:
-        state.standings_team = None
-        views.show_team(state, team_id)
-
-
 def standings_table(
     rows: Rows,
     hide: tuple[str, ...],
@@ -558,35 +513,27 @@ def standings_footer(rows: Rows, *notes: str) -> None:
     st.caption(views.join_caption(views.caption(rows), *notes, MORE_ON_MLB))
 
 
-CATEGORY_CAPTIONS = (
-    "Box-score counts",
-    "Overall value and rates, such as WAR and wRC+",
-    "Ball tracking: how hard it was hit",
-)
+CATEGORY_HELP = """\
+- **Standard:** box-score counts
+- **Advanced:** overall value and rates, such as WAR and wRC+
+- **Statcast:** ball tracking, such as how hard it was hit
+"""
 
 
-def side_and_category(prefix: str, sides: tuple[str, ...] = SIDES) -> tuple[str, str]:
-    """Batting or Pitching, then Standard, Advanced or Statcast, as two rows of buttons."""
-    left, right = st.columns([1, 2])
-    side = sides[0]
-    if len(sides) > 1:
-        side = left.radio(
-            "Stats", sides, horizontal=True, key=f"{prefix}_side", persist_state="page"
-        )
-    category = right.radio(
-        "Type",
-        CATEGORIES,
-        captions=CATEGORY_CAPTIONS,
-        horizontal=True,
-        key=f"{prefix}_category",
-        persist_state="page",
+def side_and_category(prefix: str, side_place: Any, category_place: Any) -> tuple[str, str]:
+    """Batting or Pitching, then Standard, Advanced or Statcast, as a dropdown in each place."""
+    side = dropdown(side_place, "Stats", SIDES, f"{prefix}_side")
+    category = dropdown(
+        category_place, "Type", CATEGORIES, f"{prefix}_category", help=CATEGORY_HELP
     )
     return side, category
 
 
 def leaders_tab(period: Period) -> None:
-    side, category = side_and_category("leaders")
-    stat_column, league_column, top_column = st.columns([2, 1, 1])
+    side_column, category_column, stat_column, league_column, top_column = st.columns(
+        [1.1, 1.1, 1.6, 0.8, 0.8]
+    )
+    side, category = side_and_category("leaders", side_column, category_column)
     stat = stat_column.selectbox(
         "Stat",
         views.LEADER_STATS[side, category],
@@ -598,7 +545,6 @@ def leaders_tab(period: Period) -> None:
     limit = top_column.selectbox(
         "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
-    st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(
         "leaders",
         side=side,
@@ -608,6 +554,9 @@ def leaders_tab(period: Period) -> None:
         league=league,
         limit=int(limit),
     )
+    if rows:
+        st.caption(tick_note("player's card"))
+    st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     if line := views.qualifier_line(rows, run("team_qualifiers", period=period)):
         st.caption(line)
     role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
@@ -644,11 +593,13 @@ def teams_tab(period: Period) -> None:
             column.metric(label, value, help=views.stat_help(label))
         ranked = "" if race else " Place and GB rank these dates only."
         st.caption(f"Source: Retrosheet. {views.sentence(period.describe())}.{ranked}")
-    side, category = side_and_category("team")
+    side, category = side_and_category("team", *st.columns(2))
     if team_id is None:
         return
     team_lines = run("team_lines", period=period)
     rows = views.for_team(team_lines, team_id, side, category)
+    if rows:
+        st.caption(tick_note("player's card"))
     st.markdown(f"**{choices[team_id]}: {side.lower()}, {category}, {period.describe()}**")
     minimum = views.team_minimum(run("team_qualifiers", period=period), team_id, side)
     if minimum and st.toggle(

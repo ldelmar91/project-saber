@@ -227,7 +227,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    """Run, resume or show a golden-set eval. Only --yes lets it spend API money."""
+    """Run, resume or show a golden-set eval. Only --yes lets it send anything."""
     # Imported here: only this command needs the agent and the judge.
     from saber.agent.loop import agent_model
     from saber.evals import runner
@@ -247,31 +247,47 @@ def cmd_eval(args: argparse.Namespace) -> int:
         return 0
     if args.resume:
         path, run = args.resume, runner.load_run(args.resume)
-        if run["context"] != runner.context_version():
-            print("error: context/ changed since this run; start a new one", file=sys.stderr)
+        if run["context"] != runner.version_for(run.get("connector", False)):
+            print(
+                "error: what the model is told changed since this run; start a new one",
+                file=sys.stderr,
+            )
             return 1
     else:
-        chosen = [q for q in questions if args.kind in (None, q.kind)]
+        unknown = set(args.only or []) - {q.id for q in questions}
+        if unknown:
+            print(f"error: no question called {', '.join(sorted(unknown))}", file=sys.stderr)
+            return 2
+        chosen = [
+            q
+            for q in questions
+            if args.kind in (None, q.kind) and (not args.only or q.id in args.only)
+        ]
         if not chosen or args.repeats < 1:
             kinds = ", ".join(sorted({q.kind for q in questions}))
             print(f"error: --kind is one of {kinds}; --repeats is 1 or more", file=sys.stderr)
             return 2
-        path, run = runner.new_run(args.model or agent_model(), chosen, args.repeats)
+        path, run = runner.new_run(
+            args.model or agent_model(), chosen, args.repeats, connector=args.connector
+        )
     asks = runner.unanswered(run)
-    print(f"{run['model']}: {asks} answers to ask for, on the Claude API")
+    where = "through the connector on your Claude plan" if run.get("connector") else "on the API"
+    print(f"{run['model']}: {asks} answers to ask for, {where}")
     if os.environ.get("SABER_JUDGE") == "api":
         print("SABER_JUDGE=api: the judge will spend API money too")
     if asks and not args.yes:
-        print("Nothing was sent. Add --yes to spend API money on this run.")
+        spend = "use your Claude plan" if run.get("connector") else "spend API money"
+        print(f"Nothing was sent. Add --yes to {spend} on this run.")
         return 0
     stopped = runner.execute(path, run, questions)
     if not run["answers"]:
-        print(f"error: {stopped}", file=sys.stderr)
+        print(f"error: {stopped or 'every question failed'}", file=sys.stderr)
         return 1
     print(runner.summarize(run, questions))
     print(f"Saved in {path}")
-    if stopped:
-        print(f"Stopped early. {stopped}\nContinue with: saber eval --resume {path}")
+    if stopped or runner.unanswered(run):
+        why = f"Stopped early. {stopped}" if stopped else "Some questions got no answer."
+        print(f"{why}\nContinue with: saber eval --resume {path}")
         return 1
     return 0
 
@@ -395,8 +411,16 @@ def build_parser() -> argparse.ArgumentParser:
     evals = sub.add_parser("eval", help="ask the agent the golden questions and score it")
     evals.add_argument("--model", help="the agent's model (default: SABER_AGENT_MODEL or Sonnet)")
     evals.add_argument("--kind", help="only this kind of question, such as trap")
+    evals.add_argument("--only", nargs="+", metavar="ID", help="only these questions, by id")
+    evals.add_argument(
+        "--connector",
+        action="store_true",
+        help="ask through the Claude connector, on your Claude plan instead of the API",
+    )
     evals.add_argument("--repeats", type=int, default=3, help="times to ask each (default: 3)")
-    evals.add_argument("--yes", action="store_true", help="spend API money; without it, nothing is")
+    evals.add_argument(
+        "--yes", action="store_true", help="send the questions; without it, nothing is"
+    )
     which = evals.add_mutually_exclusive_group()
     which.add_argument("--resume", type=Path, metavar="FILE", help="finish a stopped run")
     which.add_argument("--show", type=Path, metavar="FILE", help="print a saved run's scores")

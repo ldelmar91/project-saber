@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | Not started; follows M6 |
+| S1 Approach study on 2025 | In progress: plan approved (Dec 30, 2026); Stage 1 is next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,31 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-30: S1, the approach study's plan
+No score or result was calculated: only rows were counted.
+
+**Done**
+- [studies/approach/PLAN.md](studies/approach/PLAN.md): the method, what counts as normal, the held-back half and the pass marks.
+- Read the earlier research. Approach scores exist, and most apparent changes within a season are noise. We found no public study that compares a hitter with his own normal and tests the order of changes against shuffled seasons.
+- Drafted the `/study` skill and `tests/test_studies.py`, which fails if a data file or notebook is under `studies/`. They wait for the owner's OK.
+
+**Decisions made (owner)**
+1. The plan and its pass marks are approved.
+2. In S1, labels may use league averages from other hitters' whole 2025 season. A hitter's own data still stops before that day.
+3. Six example hitters, found by a web search, go in the building half. They are illustrations, not evidence.
+
+**Not done or not checked**
+- SEAGER's article and the closest earlier study (March 2026) are paywalled, so we can't claim to be first. Some other sources were read only in part.
+- The examples' figures are unchecked.
+- The data tests (`-m data`) were not run: no SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: split the hitters, build the three parts, do the dry run on planted data, then run the stage's checks.
+
+**Open questions**
+- Stage 3 may end in "can't tell": each half has only about 43 useful cases if the labels are noise.
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: replan, original insights about players
 Planning docs only.

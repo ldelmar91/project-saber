@@ -12,8 +12,10 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
+| S1 Approach study on 2025 | Not started; follows M6 |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
+| S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
 | M11 Harder questions | Not started |
@@ -21,6 +23,33 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-30: replan, original insights about players
+Planning docs only.
+
+**Decisions made (owner)**
+1. Saber aims for insights that aren't widely published, starting with why a hitter is slumping or improving. Reason: that is value a generic AI can't give.
+2. The analysis covers swing quality as well as decisions, because injuries and mechanics affect results too.
+3. Players get labels at points in time. A label says what is happening now, and gives odds only if they pass a test on unseen data.
+4. A small 2025 study (S1) follows M6. S2 tests it on 2026 after M8.
+5. The study's method and findings are public. Data stays out of git.
+6. Saber is compared with Google's AI Mode in M11.
+
+Rejected: keeping the plan as it was (the idea stays untested until M11); growing the evals now (few saved chats to review); a three-way test with a version of Saber without context (the owner wants the Google comparison); waiting for M8 (older seasons load before we know if the idea works); a private repo (not needed).
+
+**Found**
+- `fct_pitches` already has expected batting average, pitch location and run value for 2025, and bat speed for most swings.
+- Public approach stats exist (SEAGER, Process+), so the score alone wouldn't be new.
+
+**Not done or not checked**
+- The search for earlier research was quick. S1 starts with a fuller one.
+
+**Next**
+1. S1: a `/study` skill, then the study plan for the owner's approval.
+
+**Open questions**
+- Design doc §12.23.
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: M6 finished, full team names in answers
 The connector trial's write-up is merged (#87). This settles its two open questions.

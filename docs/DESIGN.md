@@ -1,6 +1,6 @@
 # Design Doc: Project Saber (MVP)
 
-_Version 11, Dec 29, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
+_Version 12, Dec 30, 2026. Companion to [PROJECT_BRIEF.md](../PROJECT_BRIEF.md): the brief says **what and why**, this doc says **how**. Keep it short; update it when a design choice changes._
 
 ## 1. Goals recap
 Build a DuckDB warehouse of the 2025 regular season from Lahman, Retrosheet, Baseball Savant and FanGraphs (done), then extend it to 2015–2026. Serve standings, leaders and player stats for the season or a date range, and let a chat agent explore the data with visible SQL. See the brief for non-goals.
@@ -50,6 +50,7 @@ reference/           small hand-made CSVs, such as ID matches that need a person
 context/             context library: schema docs, glossary, metrics, examples, agent instructions
 tests/               pytest; fixtures are tiny hand-made files, never real bulk data
 evals/               golden questions, reference SQL and summary scores (M5); `saber eval` runs them
+studies/             one folder per study: plan, SQL, scripts, attempt log and report; never data (S1)
 data/                gitignored: raw cache and saber.duckdb
 docs/                this doc, the download checklist (M2) and later design notes
 ```
@@ -307,7 +308,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 - **Tier 2 tool:** `run_sql(query)`. Its own read-only DuckDB connection with external access off and configuration locked (so it can't read files such as `.env`); DuckDB's parser must find exactly one `SELECT` whose tables are all in `analytics`; at most 200 rows; stopped after about 10 seconds.
 - **System prompt:** `context/agent.md`, then `glossary.md`, `metrics.md`, `schema.md` and `examples.md`, word for word, in that order, cached. Improving answers means editing markdown, not code.
 - **Answers** name the source, state assumptions, give sample sizes beside rates, mention data gaps that affect the result, and ask when a term is not in the glossary. The app shows the SQL behind each answer.
-- **Conversation memory:** the browser session only; nothing is saved.
+- **Conversation memory:** each answered chat is saved as a JSON file in `data/chats/` (gitignored), with its steps, SQL, model and any rating, and can be reopened for follow-ups. Stopped and failed questions aren't saved.
 - **Cost:** tool-call and answer-length caps per question, plus a spend limit in the Anthropic Console. The key is `ANTHROPIC_API_KEY` in `.env`.
 - **Tests:** unit tests use a fake client, so `uv run pytest` makes no API calls; guard tests try every way around `run_sql`'s limits; a few real questions are run by hand, with the owner's OK, before merging.
 - **Delivery:** three PRs: the context library, then the SQL guard and tools, then the loop and the Ask tab.
@@ -362,6 +363,14 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
   Run them first without a rule about comparing like with like. If one fails, propose a fix to `context/`, then rerun the traps and some plain questions, to check that simple answers haven't started to hedge.
 
   Changed Dec 28, 2026 (owner): in the first full run the leader changed between runs in all three traps, because the agent chose its own definitions and minimums. `context/metrics.md` decision 18 now sets them, and the references and checks follow it, so a trap answer must name the reference's leader. The traps now mostly test whether the agent follows those rules, and less whether it notices the problem by itself.
+- **Google comparison** (M11): the same wording goes to Google's AI Mode and to Saber as it normally runs. Each question states the season and any special definition, and both answers are graded against the same reference. It shows which gives better answers, not why, because the models and tools differ. Full answers stay in `data/evals/`; only summary scores are committed.
+- **Studies** (S1 and S2):
+  - **Score:** four parts, kept separate and also combined: decisions, contact, swing, and luck as a check. Each hitter is compared with his own normal. Exit velocity and expected stats are partly results, so they feed only the luck check.
+  - **Labels, draft:** results and approach are each above, at or below the hitter's normal, which gives nine labels, plus "Too soon to tell". The study decides which survive. Each label gives its reason and uses only data from before that day.
+  - **Stages:** (1) the score is stable from month to month; (2) it explains results in the same period without seeing them; (3) labels appear in a meaningful order more often than when each hitter's games are shuffled. Stop for the owner after each.
+  - **Rules:** the owner approves a written plan, with pass marks, before any results. Every attempt is logged, failures included. Half the hitters are held back and checked once. A fresh AI reviewer tries to disprove the result.
+  - **Tools:** DuckDB, pandas and Altair. scikit-learn needs the owner's approval, in a separate dependency group the app doesn't use. No notebooks, because they save data inside the file.
+  - **Privacy:** the method and summary findings are public. Data and per-player results stay in `data/`, and a test fails if a data file or notebook is committed under `studies/`.
 
 ## 11. Configuration and secrets
 `.env` (gitignored) holds `ANTHROPIC_API_KEY`, plus optional overrides such as `SABER_DATA_DIR`, `SABER_DB_PATH`, `SABER_AGENT_MODEL` and `SABER_JUDGE`. `.env.example` documents every variable with no real values.
@@ -397,3 +406,4 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
     - **Quality:** the golden set tested our prompt, model and 8-call limit. How do we deliver the `context/` rules (about 100 KB) when the person's app may not follow a connector's instructions, and how do we test the answers? Trial result, Dec 30, 2026 ([CONNECTOR_TRIAL.md](CONNECTOR_TRIAL.md)): short instructions plus a `guide` tool passed 17 of 18 questions and 3 of 3 traps, against 18 and 3 for our own agent. Eight questions used `run_sql`, so test again once the public set of tools is settled.
     - **Hosting and abuse:** Saber still pays for hosting and queries, within the $5 a month limit. Requests come from Anthropic's servers, so limits by IP address won't separate people. Is a login or an overall cap needed?
     - **Audience:** do the first people the owner wants to try Saber already use Claude? If so, the public connector could move earlier, once data rights are settled.
+23. What should Saber do with the approach study? Settle after S1: which labels survive, their names, and whether the score becomes a Saber stat with a glossary entry. After S2: whether any odds are shown, which would also change the "Predictions" rule in `context/agent.md`.

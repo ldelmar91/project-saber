@@ -2,7 +2,7 @@
 
 What Claude is told first when someone uses Saber through the Claude connector (design doc §9). It is short because an app may cut a connector's instructions: Claude Code keeps about the first 4,000 characters. The full rules are the other files here, which the connector's `guide` tool returns one at a time. The dashboard's Ask tab doesn't read this file. Changes need human approval (CLAUDE.md).
 
-Status: **draft** for the private trial (M6).
+Status: **approved** (Dec 30, 2026), after the private trial (M6).
 
 ---
 

@@ -46,5 +46,5 @@ Claude reported using the same kinds of tools as in the scored run, and reading 
 2. **`run_sql` is the hard choice.** It could hand Savant rows to strangers, but without it a public connector would probably fail many of those eight questions. Settle this with the data rights (design doc §12.22), then run the scored test again with the public set of tools.
 3. **Test again before going public,** because M8 adds seasons and careers, which will change the tools and the rules.
 
-## Suggested next change
-Ask for full team names in standings and team lists, in `agent.md`. It is a `context/` change, so it needs the owner's approval, and it affects the Ask tab too.
+## Fixed afterwards
+`agent.md` now asks for full team names when the rows are teams (approved by the owner, Dec 30, 2026). Asked three more times each, the connector and our own agent got the standings question right every time. The other 17 questions were not run again, so the scores above are for the earlier wording.

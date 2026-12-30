@@ -124,6 +124,7 @@ This project isn't affiliated with or endorsed by MLB or any of these sources.
 ## Find your way around
 - [PROJECT_BRIEF.md](PROJECT_BRIEF.md): what this is for, and the key decisions
 - [docs/DESIGN.md](docs/DESIGN.md): how it's built
+- [docs/CONNECTOR_TRIAL.md](docs/CONNECTOR_TRIAL.md): how well Claude answers with Saber's tools in its own app
 - [docs/WAR_STUDY.md](docs/WAR_STUDY.md): how Saber's WAR compares with FanGraphs'
 - [context/](context/README.md): what the agent reads
 - [PROGRESS.md](PROGRESS.md): the work log, newest first

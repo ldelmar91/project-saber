@@ -4,8 +4,8 @@ Markdown that grounds the chat agent (M4). The agent's system prompt is assemble
 
 | File | Contents | Status |
 |---|---|---|
-| `agent.md` | Agent instructions: how to answer, what every answer includes, what to decline. Only the text after its first `---` line goes into the prompt | draft |
-| `connector.md` | The short instructions a Claude app gets from the Claude connector. Only the text after its first `---` line is sent. The Ask tab doesn't read it | draft |
+| `agent.md` | Agent instructions: how to answer, what every answer includes, what to decline. Only the text after its first `---` line goes into the prompt | approved |
+| `connector.md` | The short instructions a Claude app gets from the Claude connector. Only the text after its first `---` line is sent. The Ask tab doesn't read it | approved |
 | `glossary.md` | What every stat and term means, with benchmarks, sources and other names. The one home of stat definitions: the dashboard and the agent both read it | approved |
 | `metrics.md` | Tier 1 metric definitions, formulas and qualifying rules | approved |
 | `schema.md` | Every `analytics.*` table and column, with grain, key, source and join rules | draft |

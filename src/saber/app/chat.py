@@ -109,3 +109,8 @@ def rating_entry(number: int, rating: dict[str, Any]) -> str:
             lines.append(f"```sql\n{step.sql}\n```")
     lines.append(f"Model: {turn.get('model') or 'unknown'} · Chat: {rating['chat_id']}")
     return "\n\n".join(lines)
+
+
+def is_phone(user_agent: str | None) -> bool:
+    """Whether a browser says it is on a phone. Browsers on phones put "Mobi" in their name."""
+    return "Mobi" in (user_agent or "")

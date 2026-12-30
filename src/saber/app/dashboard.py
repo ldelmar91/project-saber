@@ -758,9 +758,9 @@ STARTERS = (
 
 
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
-FITS_IN_LIST = 6  # past chats shown without scrolling
-LIST_HEIGHT = 290  # pixels, for a longer list: it fits under the button on a small laptop
-LIST_WIDTH = 420  # pixels, or the screen's width when that is less
+FITS_IN_LIST = 10  # saved chats shown without scrolling
+LIST_HEIGHT = 480  # pixels, for a longer list, which scrolls inside the panel
+PANEL_WIDTH = 270  # pixels
 
 
 def ask_tab() -> None:
@@ -771,9 +771,25 @@ def ask_tab() -> None:
             "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "
             "`saber dashboard` to use the chat."
         )
+    chats = history_files.list_chats()
+    chat_bar(chats)
+    # Both places are drawn whether or not the panel is open, so the question box stays the same
+    # one and keeps a half-typed question.
+    beside = st.container(horizontal=True, gap="medium")
+    panel = beside.container(width=PANEL_WIDTH if panel_is_open() else "content")
+    if panel_is_open():
+        with panel:
+            chat_panel(chats)
+    with beside.container():
+        conversation()
+
+
+def conversation() -> None:
+    """The open chat: its turns, the question box and any answer being looked up."""
+    if st.session_state.pop("ask_open_failed", False):
+        st.error("This chat couldn't be opened.")
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
     history: list[dict[str, Any]] = st.session_state.setdefault("ask_history", [])
-    chat_bar()
     follow_ups = st.empty()  # filled as soon as a question is asked, so the page doesn't shift
 
     answers = 0
@@ -900,10 +916,12 @@ def start_new_chat() -> None:
 def open_chat(chat_id: str) -> None:
     """Reopen a saved chat: its turns to show and its history, so follow-ups work.
 
-    The list closes either way. If the file can't be read, the chat that was open stays.
+    If the file can't be read, the chat that was open stays. On a phone the list closes either
+    way, because the chat, or the message that it couldn't be opened, is under it.
     """
     state = st.session_state
-    state["ask_past_chats"] = False
+    if on_phone():
+        state["ask_panel_open"] = False
     try:
         saved = history_files.load_chat(chat_id)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -925,7 +943,6 @@ def delete_chat(chat_id: str) -> None:
     if st.session_state.get("ask_chat_id") == chat_id:
         start_new_chat()
     st.session_state["ask_confirm_delete"] = None
-    st.session_state["ask_past_chats"] = True  # stay open, to delete another
 
 
 def ask_to_delete(chat_id: str | None) -> None:
@@ -943,26 +960,34 @@ def forget_chat_display() -> None:
     forget_state("ask_details_", "ask_rating_outcome_")
 
 
-def chat_bar() -> None:
-    """The row at the top of Ask: New chat, and Past chats, which opens the list of them."""
-    chats = history_files.list_chats()
+def panel_is_open() -> bool:
+    """Whether the list of saved chats is showing. It starts open, except on a phone, where it
+    would push the question box off the first screen."""
+    return st.session_state.setdefault("ask_panel_open", not on_phone())
+
+
+def on_phone() -> bool:
+    return chat.is_phone(st.context.headers.get("User-Agent"))
+
+
+def toggle_panel() -> None:
+    st.session_state["ask_panel_open"] = not panel_is_open()
+
+
+def chat_bar(chats: list[dict[str, Any]]) -> None:
+    """The row at the top of Ask: hide or show the saved chats, and New chat."""
     row = st.container(horizontal=True, gap="small")
-    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
-    # on_change="rerun" keeps whether the list is open in the session state, so that open_chat
-    # can close it.
-    past = row.popover(
-        f"Past chats ({len(chats)})" if chats else "Past chats",
-        key="ask_past_chats",
-        on_change="rerun",
+    row.button(
+        "Hide chats" if panel_is_open() else f"Show chats ({len(chats)})",
+        key="ask_toggle_panel",
+        icon=":material/left_panel_close:" if panel_is_open() else ":material/left_panel_open:",
+        on_click=toggle_panel,
     )
-    with past:
-        past_chats(chats)
-    if st.session_state.pop("ask_open_failed", False):
-        st.error("This chat couldn't be opened.")
+    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
 
 
-def past_chats(chats: list[dict[str, Any]]) -> None:
-    """Saved chats, newest first, under Today, Yesterday and Earlier.
+def chat_panel(chats: list[dict[str, Any]]) -> None:
+    """Saved chats, newest first, under a heading for each group of dates.
 
     The open chat's button is highlighted. Delete asks first, then moves the file to
     data/chats/deleted/.
@@ -977,7 +1002,7 @@ def past_chats(chats: list[dict[str, Any]]) -> None:
     group = None
     # A long list scrolls; a short one is only as tall as it needs to be.
     height = LIST_HEIGHT if len(shown) > FITS_IN_LIST else "content"
-    with st.container(height=height, width=LIST_WIDTH, border=False, gap="xxsmall"):
+    with st.container(height=height, border=False, gap="xxsmall"):
         for saved in shown:
             label = history_files.group_label(saved["updated"], today)
             if label != group:

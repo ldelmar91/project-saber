@@ -2006,7 +2006,6 @@ def replies(app: AppTest) -> list[str]:
 def test_each_answer_saves_the_chat_titled_from_its_first_question(db_path, fake_agent):
     app = page("Ask")
     assert "Your chats are saved here after each answer." in [c.value for c in app.caption]
-    assert past_chats_label(app) == "Past chats"
     app.chat_input[0].set_value("First?").run()
     app.chat_input[0].set_value("Second?").run()
     chats = saved_chats(db_path)
@@ -2237,58 +2236,109 @@ def add_chat(db_path, question: str, days_ago: int = 0) -> str:
     return chat_id
 
 
-def past_chats_label(app: AppTest) -> str:
-    """The label of the button that opens the list of chats."""
-    popover = next(b for b in app.main if b.type == "popover")
-    return popover.proto.popover.label
+def listed_chats(app: AppTest) -> list[str]:
+    """The titles in the chat panel, or nothing when it is hidden."""
+    return [b.label for b in app.button if (b.key or "").startswith("ask_open_")]
 
 
-def test_past_chats_are_grouped_and_older_ones_wait_for_a_toggle(db_path, fake_agent):
+def panel_button(app: AppTest) -> str:
+    return app.button(key="ask_toggle_panel").label
+
+
+@pytest.fixture
+def phone(monkeypatch):
+    """Make the page's browser say it is on a phone."""
+    from streamlit.runtime.context import ContextProxy
+
+    agent = "Mozilla/5.0 (Linux; Android 15) Chrome/140.0.0.0 Mobile Safari/537.36"
+    monkeypatch.setattr(ContextProxy, "headers", {"User-Agent": agent})
+
+
+def test_the_chat_panel_groups_chats_and_older_ones_wait_for_a_toggle(db_path, fake_agent):
     add_chat(db_path, "Today?")
     add_chat(db_path, "Yesterday?", days_ago=1)
     for number in range(20):
         add_chat(db_path, f"Old {number}?", days_ago=5 + number)
     app = page("Ask")
-    assert past_chats_label(app) == "Past chats (22)"
-    groups = [c.value for c in app.caption if c.value in ("Today", "Yesterday", "Earlier")]
-    assert groups == ["Today", "Yesterday", "Earlier"]
-    titles = [b.label for b in app.button if (b.key or "").startswith("ask_open_")]
-    assert titles[:3] == ["Today?", "Yesterday?", "Old 0?"] and len(titles) == 20
+    names = ("Today", "Yesterday", "Last 7 days", "Earlier")
+    assert [c.value for c in app.caption if c.value in names] == list(names)
+    assert listed_chats(app)[:3] == ["Today?", "Yesterday?", "Old 0?"]
+    assert len(listed_chats(app)) == 20
     assert app.toggle(key="ask_show_older").label == "Show older chats (2)"
     app.toggle(key="ask_show_older").set_value(True).run()
-    assert len([b for b in app.button if (b.key or "").startswith("ask_open_")]) == 22
+    assert len(listed_chats(app)) == 22
     assert not app.exception
 
 
-def test_opening_a_chat_closes_the_list_and_deleting_keeps_it_open(db_path, fake_agent):
+def test_the_chat_panel_stays_open_when_a_chat_is_opened_or_deleted(db_path, fake_agent):
     first, second = add_chat(db_path, "First?"), add_chat(db_path, "Second?")
     app = page("Ask")
-    app.session_state["ask_past_chats"] = True
-    app.run()
+    assert panel_button(app) == "Hide chats"  # it starts open
     app.button(key=f"ask_open_{first}").click().run()
-    assert app.session_state["ask_past_chats"] is False
+    assert sorted(listed_chats(app)) == ["First?", "Second?"]
     assert replies(app) == ["Answer to: First?"]
-    app.session_state["ask_past_chats"] = True
-    app.run()
     app.button(key=f"ask_delete_{second}").click().run()
     app.button(key=f"ask_delete_yes_{second}").click().run()
-    assert app.session_state["ask_past_chats"] is True
-    assert past_chats_label(app) == "Past chats (1)"
+    assert listed_chats(app) == ["First?"]
     assert replies(app) == ["Answer to: First?"]  # another chat was deleted, not the open one
     assert not app.exception
+
+
+def test_a_hidden_chat_panel_stays_hidden_after_a_visit_to_explore(db_path, fake_agent):
+    chat_id = add_chat(db_path, "First?")
+    app = page("Ask")
+    app.button(key=f"ask_open_{chat_id}").click().run()
+    app.button(key="ask_toggle_panel").click().run()
+    assert listed_chats(app) == []
+    assert panel_button(app) == "Show chats (1)"
+    assert replies(app) == ["Answer to: First?"]  # hiding the list keeps the chat
+    open_tab(app, "Standings")
+    open_tab(app, "Ask")
+    assert listed_chats(app) == []
+    app.chat_input[0].set_value("More?").run()  # and it stays hidden after an answer
+    assert replies(app) == ["Answer to: First?", "Answer to: More?"]
+    assert listed_chats(app) == []
+    app.button(key="ask_new_chat").click().run()  # New chat doesn't need the panel
+    assert replies(app) == []
+    app.button(key="ask_toggle_panel").click().run()
+    assert listed_chats(app) == ["First?"]
+    assert not app.exception
+
+
+def test_on_a_phone_the_chat_panel_starts_hidden_and_closes_on_a_choice(db_path, fake_agent, phone):
+    chat_id = add_chat(db_path, "First?")
+    app = page("Ask")
+    assert listed_chats(app) == []
+    app.button(key="ask_toggle_panel").click().run()
+    assert listed_chats(app) == ["First?"]
+    app.button(key=f"ask_open_{chat_id}").click().run()
+    assert listed_chats(app) == []
+    assert replies(app) == ["Answer to: First?"]
+    assert not app.exception
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "expected"),
+    [
+        ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1", True),
+        ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0 Safari/537.36", False),
+        (None, False),
+    ],
+)
+def test_a_phone_is_known_by_what_its_browser_says(user_agent, expected):
+    from saber.app import chat
+
+    assert chat.is_phone(user_agent) is expected
 
 
 def test_a_chat_that_cant_be_opened_keeps_the_current_one(db_path, fake_agent):
     broken = add_chat(db_path, "Broken?")
     app = page("Ask")
     app.chat_input[0].set_value("Current?").run()
-    app.session_state["ask_past_chats"] = True
-    app.run()
     path = db_path.parent / "data" / "chats" / f"{broken}.json"
     path.write_text("{", encoding="utf-8")  # it broke after the list was drawn
     app.button(key=f"ask_open_{broken}").click().run()
     assert [error.value for error in app.error] == ["This chat couldn't be opened."]
-    assert app.session_state["ask_past_chats"] is False  # so the message isn't covered
     assert replies(app) == ["Answer to: Current?"]
     app.chat_input[0].set_value("More?").run()
     assert not app.error

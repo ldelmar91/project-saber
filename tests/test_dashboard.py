@@ -1,9 +1,11 @@
 """Tests for the dashboard: which metric each view calls, how rows are shown, and the page."""
 
+import json
 import os
 import sys
 import types
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -693,6 +695,55 @@ def test_a_player_card_stacks_its_tables(db_path):
         "**Standard**", "**Advanced**", "**Statcast**"
     ]  # fmt: skip
     assert not app.exception
+
+
+def full_lines(con, period, *, by_team=False):
+    """Every table for one pitcher who also batted, split between two teams when by_team.
+
+    Like the metrics, only a whole season's rows have a season of their own.
+    """
+    stats = {
+        ("Pitching", "Standard"): {"outs_pitched": 30, "innings_pitched": "10", "games": 2},
+        ("Pitching", "Advanced"): {"outs_pitched": 30, "fip": 3.1, "pitcher_war": 0.4},
+        ("Pitching", "Statcast"): {"pitches": 90, "xwoba": 0.3},
+        ("Batting", "Standard"): {"plate_appearances": 4, "home_runs": 1},
+    }
+    who = {"player_id": "batta001", "player_name": "Ann Batter", "source": "lahman"}
+    if not period.by_dates:
+        who["season"] = period.season
+    teams = [("AAA", "Alphas"), ("BBB", "Betas")] if by_team else [(None, "Alphas, Betas")]
+    return {
+        kind: [who | line | {"team_id": code, "teams": name} for code, name in teams]
+        for kind, line in stats.items()
+    }
+
+
+@pytest.mark.parametrize("by_dates", [False, True])
+def test_every_table_on_a_player_card_starts_with_the_season(db_path, monkeypatch, by_dates):
+    monkeypatch.setattr(views, "player_lines", full_lines)
+    monkeypatch.setattr(views, "team_lines", partial(full_lines, by_team=True))
+    monkeypatch.setattr(views, "roles", lambda con, season: {"batta001": "pitcher"})
+    app = page("Players")
+    if by_dates:
+        app = pick_dates(app, date(2025, 4, 1), date(2025, 4, 30))
+    app.selectbox(key="player").select("batta001").run()
+    assert not app.exception
+    assert [e.label for e in app.expander if e.label.startswith("Also")] == ["Also batted"]
+    assert [list(frame.proto.column_order)[0] for frame in app.dataframe] == ["season"] * 4
+    # A traded player's season repeats on each team's row and the total.
+    assert [list(frame.value["season"]) for frame in app.dataframe] == [[2025] * 3] * 3 + [[2025]]
+    for frame in app.dataframe:  # reads 2025, not 2,025
+        season = json.loads(frame.proto.columns)["season"]
+        assert (season["label"], season["type_config"]["format"]) == ("Season", "%d")
+
+
+def test_team_and_leader_tables_have_no_season_column(db_path):
+    app = page("Teams")
+    app.selectbox(key="team").select("AAA").run()
+    shown = [list(frame.proto.column_order) for frame in app.dataframe]
+    shown += [list(frame.proto.column_order) for frame in open_tab(app, "Leaders").dataframe]
+    assert len(shown) >= 2
+    assert not any("season" in names for names in shown)
 
 
 def test_a_date_range_has_no_division_or_wild_card_labels(db_path):

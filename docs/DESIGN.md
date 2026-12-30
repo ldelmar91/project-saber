@@ -35,7 +35,7 @@ src/saber/           Python package (installed in editable mode by uv)
   sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2), ...
   raw_load.py        loads one CSV file into its raw table; shared by the sources
   load.py            loads cached MLB Stats API games; unused until live data
-  ingest/            MLB Stats API client + raw cache (M1); only its schedule is used, for game IDs
+  ingest/            MLB Stats API client + raw cache (M1); only its schedule is used, for game IDs; M7's rehearsal
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
   app/               Streamlit pages (M3)
@@ -110,9 +110,9 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 
 **Cache layout:** `data/raw/<source>/`, with a season folder where files are split by season, such as `data/raw/savant/2025/2025-04-02_2025-04-06.csv`. [DOWNLOADS.md](DOWNLOADS.md) lists each download: the page, filters, file name and expected rows.
 
-**MLB Stats API.** Not used until live data is needed, apart from M7's test (below) and one exception approved Dec 15, 2026: the cached 2025 schedule matches Savant's `game_pk` to Retrosheet's `gid`. It supplies IDs, and scores only to check each match, never a stat. Adding 2015–2024 needs those seasons' schedules (not box scores), so recheck MLB's terms first (§12.5). The fallback is matching Savant's own date, home team and final score.
+**MLB Stats API.** Not used until live data is needed, apart from M7's test (below) and one exception approved Dec 15, 2026: the cached 2025 schedule matches Savant's `game_pk` to Retrosheet's `gid`. It supplies IDs, and scores only to check each match, never a stat. Adding 2015–2024 needs those seasons' schedules (not box scores), which the owner's decision of Dec 30, 2026 allows (see the brief's terms section). The fallback is matching Savant's own date, home team and final score.
 
-**A season in progress (to be designed in M7).** Starting point, not yet approved: the MLB Stats API for games and box scores, that API or Savant for plays, Savant for pitches and fielding, and FanGraphs' constants refreshed on a schedule with a dated copy kept each time. These numbers would be marked provisional and replaced by Retrosheet and Lahman after the season. M7 checks MLB's current terms first. It then replays the cached 2025 schedules and box scores day by day, and compares up to 10 game feeds with Savant's pitches. Until the owner approves the result, the API supplies no stat.
+**A season in progress.** [INGEST_DESIGN.md](INGEST_DESIGN.md) has the proposal and the results of replaying 2025 and 2026 day by day. It is a draft until the owner approves it; until then the API supplies no stat.
 
 **Savant downloads (M8).** Keep the CSV export: no official Savant API was found (Dec 28, 2026). Before adding seasons, take dates from each season's schedule, split a request that nears the row limit, and check each game's plate appearances against Retrosheet. Downloading recent days again belongs to M12.
 
@@ -380,7 +380,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
 2. ~~Boxscore vs live feed~~ Decided in M1: boxscore is enough. In four sampled games, its W/L/SV matched the live feed and its player lines summed to the team totals.
 3. ~~Retrosheet fallback~~ Decided Dec 12, 2026: not needed for 2025. Changed Dec 14, 2026: Retrosheet is one of four sources and owns game and play data (see §4).
 4. ~~Should `advance` also fetch?~~ Decided Dec 12, 2026: no. `advance` was dropped on Dec 14, 2026; `load` follows the same rule (see §6).
-5. Live data (post-MVP): recheck MLB's terms, which prohibit automated scripts, before using the MLB Stats API again. Player and game matching can reuse the Savant rules (§5). `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
+5. Live data: MLB's terms were read on Dec 30, 2026. They prohibit automated scripts, and the owner chose to script daily pulls for private use anyway. Player and game matching can reuse the Savant rules (§5). `backfill` never re-downloads a cached file, so live mode must re-fetch recent days.
 6. ~~Lahman 2025 files~~ Changed Dec 14, 2026: Lahman owns season stats (see §4). Closed Dec 14, 2026: the license is CC BY-SA 3.0, and the 2025 files have the columns we need except PA, which is calculated (see §5).
 7. ~~How far back should the history go?~~ Decided Dec 14, 2026: 2025 first, then back to 2015. Timing decided Dec 15, 2026: not until cloud hosting has been explored. Changed Dec 29, 2026: load 2015 to 2026 locally in M8, without waiting for hosting.
 8. Is Retrosheet's 2026 file complete? It was listed on Dec 28, 2026; check it in M8. Lahman's 2026 release is due in early 2027 with a new structure, so its loader may need changes.
@@ -398,7 +398,7 @@ Plan approved Dec 27, 2026. Code goes in `src/saber/agent/`; the chat is an **As
     - **Savant:** pitches, fielding runs and baserunning runs.
     - **FanGraphs:** whatever our own stats need, which is the yearly constants and the park factors. During a season these change, and early on they may be missing.
 
-    Settle: a supported or licensed source for each input, and MLB's and FanGraphs' terms on automated scripts; which inputs we could calculate ourselves instead (constants and park factors come from play data); how to fetch recent days again after corrections, because a cached file is never replaced; season dates for every season, not only 2025; what to show when an input is late; and what runs it on a schedule. Added Dec 29, 2026: M7 designs this, M8 covers past seasons and M12 covers a season in progress. FanGraphs stays the source of constants and park factors.
+    Settle: a supported or licensed source for each input, and MLB's and FanGraphs' terms on automated scripts; which inputs we could calculate ourselves instead (constants and park factors come from play data); how to fetch recent days again after corrections, because a cached file is never replaced; season dates for every season, not only 2025; what to show when an input is late; and what runs it on a schedule. Added Dec 29, 2026: M7 designs this, M8 covers past seasons and M12 covers a season in progress. M7's proposal is in [INGEST_DESIGN.md](INGEST_DESIGN.md). FanGraphs stays the source of constants and park factors.
 20. ~~Does the agent need a rule to compare like with like before calling a change real?~~ Settled Dec 28, 2026: yes, for changes in spin or speed (`context/metrics.md` decision 18). Without one, Sonnet 5.5 did compare like with like, but it picked different pitch types and minimums each time, so the leader changed.
 21. Which website framework replaces Streamlit? Decide in M9 by building the same small page, such as a player card, in the top two. Compare free hosting, charts, phone support, how much Python is reused and how easy it is to maintain.
 22. How should the public Claude connector work? Checked Dec 29, 2026: custom connectors work on every Claude plan, and Free allows one. ChatGPT's rules were unclear. Settle:

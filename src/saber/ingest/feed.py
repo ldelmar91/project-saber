@@ -15,8 +15,8 @@ from saber.download import write_cache_file
 from saber.ingest.client import StatsApiClient
 
 FEED_URL = "https://statsapi.mlb.com/api/v1.1/game/{}/feed/live"
-# Ten 2025 games: the opener, a doubleheader, three suspended games, two that ran 13 innings, two
-# where Retrosheet and the box score disagree on interference, and one suspended into the 10th.
+# Ten 2025 games: the opener, a doubleheader, three suspended games, two that ran 13 innings, and
+# two where Retrosheet and the box score disagree on interference.
 GAMES = (
     778563, 778431, 776819, 777861, 777294, 777623, 778389, 777808, 776474, 776272,
 )  # fmt: skip
@@ -94,7 +94,7 @@ def appearances(game_pk: int, plays: list[dict[str, Any]]) -> list[dict[str, Any
                 "event": play["result"].get("eventType"),
                 "bases": HITS.get(play["result"].get("eventType"), 0),
                 "outs_before": 0 if first else before["outs"],
-                "bases_before": "---" if first else before["bases"],
+                "bases_before": "___" if first else before["bases"],
                 "is_known": not (first and about["inning"] > 9),
             }
         )
@@ -102,7 +102,7 @@ def appearances(game_pk: int, plays: list[dict[str, Any]]) -> list[dict[str, Any
             "half": half,
             "outs": play["count"]["outs"],
             "bases": "".join(
-                str(n) if f"postOn{base}" in matchup else "-"
+                str(n) if f"postOn{base}" in matchup else "_"
                 for n, base in enumerate(("First", "Second", "Third"), 1)
             ),
         }

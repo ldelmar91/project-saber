@@ -39,11 +39,11 @@ def test_the_situation_comes_from_the_play_before():
         ],
     )
     assert [(r["outs_before"], r["bases_before"], r["bases"]) for r in rows] == [
-        (0, "---", 2),
-        (0, "-2-", 0),
-        (1, "-2-", 0),
-        (0, "---", 1),
-        (0, "---", 0),
+        (0, "___", 2),
+        (0, "_2_", 0),
+        (1, "_2_", 0),
+        (0, "___", 1),
+        (0, "___", 0),
     ]
     assert [r["is_known"] for r in rows] == [True, True, True, True, False]
 

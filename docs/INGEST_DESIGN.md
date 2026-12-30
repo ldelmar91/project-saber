@@ -1,0 +1,95 @@
+# Ingest design: a season in progress (M7)
+
+_Draft, Dec 30, 2026. Waiting for the owner's approval. M12 builds it. Until then the MLB Stats API still supplies no stat._
+
+## The problem
+Lahman is published once a year, months after the season, and Retrosheet also publishes after it. During 2027 neither will have the season being played. 2026 has the same gap today: Retrosheet has it and Lahman doesn't. So M7 replayed 2026 as if it were in progress, using only what would have existed, and checked it against Retrosheet. 2025 was replayed the same way.
+
+The common public answer is the one proposed here: finished seasons from Lahman, and the current one refreshed daily from the MLB Stats API ([example](https://baseballdatahub.com/about/data-sources)).
+
+## What the rehearsal found
+`uv run saber rehearse --season 2026` repeats everything in this section except the game feeds, the July register and the run of today's pipeline.
+
+| | 2025 | 2026 |
+|---|---|---|
+| Games | 2,430 | 2,429 |
+| Batting lines in both sources | 50,887 | 51,708 |
+| Pitching lines in both sources | 20,868 | 20,800 |
+| Stats the same in every line | 41 of 42 | 40 of 42 |
+| Lines that differ | 2 (catcher's interference) | 2 (interference), 1 (double plays) |
+| Team records that differ on some day | 10 team-days, 4 suspended games | 2 team-days, 1 suspended game |
+
+- **Lines on one side only:** Retrosheet also lists pitchers who never batted (about 20,600 a season, all without a plate appearance). The API lists two pitchers a season with no line in Retrosheet, none of whom faced a batter.
+- **Suspended games:** our records lag until the game is finished, then agree. Retrosheet dates the game by the day it started.
+
+**Without Lahman, today's pipeline leaves 2026 with no team names.** 347 of its 1,472 players, with 10.4% of plate appearances, have no name either.
+
+**Rookies have no Retrosheet ID during the season.** In the Chadwick Register of July 1, 2026, 1 of the 152 players who had debuted had one. All 152 had an MLB ID. By October 2 everyone had both. The register is updated about once a month. In a replay to July 1, players without an ID had 6.4% of plate appearances and 5.8% of outs pitched.
+
+**Two traps that raise no error:**
+- The Athletics' Retrosheet code changed from OAK to ATH in 2025. Using the last Lahman season's codes dropped every one of their games.
+- MLB labels a game "1 of a doubleheader" even when the other one was postponed. Retrosheet then numbers it as a single game, so a game ID built during the season can change.
+
+**Last season's constants are close enough.** Average error, against the number the season's final constants give:
+
+| Stat | 2025, last season's | 2026, last season's | Our own league averages to date |
+|---|---|---|---|
+| wOBA | 0.0002 | 0.003 | the same: the weights need play-by-play |
+| FIP | 0.03 | 0.04 | 0.02 to 0.06 through May, 0.05 or less by mid-July |
+| wRC+ (without the park) | 2.1 | 0.6 | 0.3 to 2.6 through May, 0.5 to 0.8 by mid-July |
+
+Our own averages aren't reliably better, even in mid-July: by then wRC+ is as good or better in both years, but 2025's FIP is still worse.
+
+**Game feeds can supply plays.** In ten 2025 games chosen to be awkward (a doubleheader, three suspended games, two of 13 innings):
+- Hits by type, walks, strikeouts, steals, caught stealing and plate appearances all equal Retrosheet's.
+- Outs and runners at the start of a plate appearance match Savant in all 768 compared. The first batter of an extra half inning was left out, because the feed doesn't list the free runner the same way.
+- Pitch type differs on 9 of 3,093 pitches, and speed, spin and location on 6. Exit velocity and launch angle match on all 522 balls in play.
+- Hit distance differs by more than a foot on 240 of 522. The feed has no exit velocity for foul balls and lacks 38 of Savant's rows, 36 of them automatic balls.
+
+## Proposed sources
+
+| Input | During the season | After it | If it's late |
+|---|---|---|---|
+| Schedule, scores, standings | MLB schedule | Retrosheet | Show "through" the last complete day |
+| Batting and pitching lines, team totals | MLB box scores | Retrosheet, then Lahman for season totals | Same |
+| Plays (WPA, splits, wOBA by situation) | MLB game feeds | Retrosheet | Leave those stats out; the rest still work |
+| Pitches, expected stats, bat speed | Savant | Savant | Leave Statcast stats out |
+| Fielding and baserunning runs (WAR) | Savant | Savant | WAR stops at the last complete day |
+| Constants and park factors | FanGraphs, weekly, with a dated copy each time | FanGraphs' final ones | Last season's, labeled |
+| Team names, leagues, divisions, codes | MLB box scores, plus a small hand-checked list of codes in `reference/` | Lahman | Stop if a code is new or changed |
+| Player names and IDs | MLB box scores, plus the Chadwick Register monthly | Lahman and the Register | Temporary ID |
+
+Not available during a season: Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
+
+## Proposed rules
+1. **One source per season, as now.** `analytics.season_sources` gets a third value, `mlb`, for a season Retrosheet doesn't have. One season never mixes sources, and every answer names its source and calls the numbers provisional.
+2. **Key in-season games on `game_pk`,** which never changes. The Retrosheet-style ID is a label until Retrosheet publishes. This is an exception to hard rule 5 and needs approval.
+3. **Temporary player IDs.** A player with no Retrosheet ID gets `mlb:` and the MLB ID, and is never dropped. Each run looks for a real ID, and swaps it in everywhere in one transaction.
+4. **Fetch the last seven days again, every day.** MLB's scorer can change a call for 24 hours, and a change can be [requested for 72](https://www.mlb.com/glossary/rules/official-scorer). Seven days adds a margin, at about 105 box scores a night. Today a cached file is never fetched again, so this needs a refresh option.
+5. **A day counts once it is complete:** every scheduled game is final or postponed, and each box score agrees with the score. Otherwise the day before stays the latest.
+6. **Check for traps on every run:** team codes against last season's, players without an ID, and games without a match. A new or changed team code stops the load.
+7. **The switch after the season:** when Retrosheet publishes, compare first with this same rehearsal, then replace the season. Lahman takes over season totals when it arrives, as now.
+8. **The clock never chooses data.** The daily command takes its dates from the schedule and the last loaded day, so hard rule 1 stands.
+
+## Build order for M12
+1. Schedule, box scores, temporary IDs and standard stats. This alone gives standings, leaders, wOBA, FIP and wRC+.
+2. Savant pitches by day.
+3. Game feeds, then WPA.
+4. WAR last, because it needs all of the above.
+
+M8 can use two parts sooner: 2026 needs team and player names without Lahman, and its schedule is now cached.
+
+## Terms and risk
+- The API's notice allows individual, non-commercial, non-bulk use. MLB's website terms (last updated March 11, 2025) prohibit automated scripts. Neither names the API and scripts together, but the terms cover all of MLB Advanced Media's services. The owner accepted this for private use on Dec 30, 2026.
+- One full season was about 2,600 requests. A day in season is about 15 games, plus the last week again.
+- If MLB blocks the script, stop (hard rule 6). Finished seasons don't depend on the API.
+- Whether API data can appear on a public site isn't settled. Decide it with the rest of M13's data rights.
+
+## What this can't tell us
+- The files were downloaded after the seasons ended, so they hold corrected numbers. How often MLB changes a box score, and how late, is unknown until a season is live.
+- Early-season WPA and WAR weren't tested.
+- The feed test is ten games.
+
+## Decisions for the owner
+1. Approve the sources and rules above, including rule 2's exception.
+2. FanGraphs' constants: weekly in season is the recommendation, since last season's are already close.

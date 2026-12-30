@@ -1090,6 +1090,9 @@ def test_tables_say_truthfully_how_to_open_a_player_or_team(db_path):
     assert {frame.key.split("|")[0] for frame in app.dataframe} == {"leaders_table"}
     ticks = [c.value for c in app.caption if "Tick the box" in c.value]
     assert ticks == ["Tick the box at the left of a row to open that player's card."]
+    # Above the heading: right above the table, its toolbar covers the line on a phone.
+    drawn = [getattr(item, "value", "") for item in app.main]
+    assert drawn.index(ticks[0]) < drawn.index("**MLB batters, HR, 2025 season**")
     app = open_tab(app, "Standings")
     assert {frame.key.split("|")[0] for frame in app.dataframe} == {"standings"}
     ticks = [c.value for c in app.caption if "Tick the box" in c.value]
@@ -1165,7 +1168,9 @@ def test_the_choices_are_dropdowns_that_cannot_be_emptied(db_path):
         ("leaders_category", "Standard"),
     ):
         box = app.selectbox(key=key)
-        assert (box.value, box.proto.required) == (first, True)
+        # A dropdown that starts on a choice has no clear button; `required` would add a label.
+        assert (box.value, box.proto.HasField("default")) == (first, True)
+        assert not box.proto.required
     help_text = app.selectbox(key="leaders_category").help
     assert all(f"**{category}:**" in help_text for category in views.CATEGORIES)
     assert not app.exception

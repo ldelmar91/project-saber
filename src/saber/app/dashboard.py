@@ -80,11 +80,10 @@ def show_table(
 
     Every header has a tooltip; the Glossary tab says more.
     With a `key` and `opens` ("player" or "team"), ticking a row opens that player's card
-    (with `came_from` for its Back button) or that team's page. A line above a player table
-    says so; Standings says it once, above all its tables. `footer=False` leaves the source
-    line to the caller, for a grid of small tables. `widths` sets the column widths in pixels
-    ("*" for the rest), as NARROW_WIDTHS does. A `height` in pixels makes a long table scroll
-    inside, with its headers in view.
+    (with `came_from` for its Back button) or that team's page. The caller says so with
+    tick_note(). `footer=False` leaves the source line to the caller, for a grid of small
+    tables. `widths` sets the column widths in pixels ("*" for the rest), as NARROW_WIDTHS
+    does. A `height` in pixels makes a long table scroll inside, with its headers in view.
     """
     if not rows:
         st.info("No rows for this choice.")
@@ -118,8 +117,6 @@ def show_table(
     clickable = key is not None and opens is not None and id_column in rows[0]
     ids = [row[id_column] for row in rows] if clickable else []
     labels = [row.get(f"{opens}_name") or row.get(id_column) for row in rows] if clickable else []
-    if clickable and opens == "player":
-        st.caption(tick_note("player's card"))
     st.dataframe(
         views.display_rows(rows, shown),
         column_order=[column.name for column in shown],
@@ -137,7 +134,11 @@ def show_table(
 
 
 def tick_note(opens: str) -> str:
-    """How to open a row: a click on a name does nothing, so people need telling."""
+    """How to open a row: a click on a name does nothing, so people need telling.
+
+    It goes above a table's heading: right above the table, its toolbar would cover the line
+    on a phone.
+    """
     return f"Tick the box at the left of a row to open that {opens}."
 
 
@@ -161,10 +162,10 @@ def _show_player(player_id: str, name: str, came_from: tuple[str, str] | None) -
 
 
 def dropdown(place: Any, label: str, options: tuple[str, ...], key: str, **kwargs: Any) -> str:
-    """A short dropdown that always has a choice, kept while hidden. It has no typing, so a
-    phone doesn't open its keyboard."""
+    """A short dropdown, kept while hidden. It starts on a choice, so it can't be emptied, and a
+    phone doesn't open its keyboard, since there is no typing."""
     return place.selectbox(
-        label, options, key=key, persist_state="page", required=True, filter_mode=None, **kwargs
+        label, options, key=key, persist_state="page", filter_mode=None, **kwargs
     )
 
 
@@ -544,7 +545,6 @@ def leaders_tab(period: Period) -> None:
     limit = top_column.selectbox(
         "Top", views.TOP_CHOICES, index=1, key="leaders_top", persist_state="page"
     )
-    st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     rows = run(
         "leaders",
         side=side,
@@ -554,6 +554,9 @@ def leaders_tab(period: Period) -> None:
         league=league,
         limit=int(limit),
     )
+    if rows:
+        st.caption(tick_note("player's card"))
+    st.markdown(f"**{views.describe_leaders(side, category, stat, league, period)}**")
     if line := views.qualifier_line(rows, run("team_qualifiers", period=period)):
         st.caption(line)
     role = views.ROLE_OF_SIDE[side] if category == "Statcast" else None
@@ -595,6 +598,8 @@ def teams_tab(period: Period) -> None:
         return
     team_lines = run("team_lines", period=period)
     rows = views.for_team(team_lines, team_id, side, category)
+    if rows:
+        st.caption(tick_note("player's card"))
     st.markdown(f"**{choices[team_id]}: {side.lower()}, {category}, {period.describe()}**")
     minimum = views.team_minimum(run("team_qualifiers", period=period), team_id, side)
     if minimum and st.toggle(

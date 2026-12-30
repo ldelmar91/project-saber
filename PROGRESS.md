@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: plan approved and hitters split (Dec 30, 2026); Stage 1's three parts are next |
+| S1 Approach study on 2025 | In progress: plan approved and hitters split, and Stage 1's three parts built (Dec 30, 2026); the dry run is next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,33 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-30: S1 Stage 1, decisions, contact and swing
+The three parts are built. None of Stage 1's checks has been run, and nobody's score has been looked at.
+
+**Done**
+- `studies/approach/score.py` runs `sql/02` to `04` and writes one row per hitter and game to `data/studies/approach/approach.duckdb` (private). It takes a few seconds.
+- Building half: 154 hitters, 19,171 hitter-games and 293,563 pitches. The counts match the warehouse. 0.8% of their pitches are left out, by the plan's rules.
+- 21 tests on made-up pitches check each part against answers worked out by hand. They also check that a hitter's own results never change his score, and that held-back hitters set no average.
+
+**Choices the plan left open (for the owner to confirm)**
+1. Hitters with under 1,000 pitches get no score but help set the averages.
+2. A miss costs the difference between a swing that touches the ball and one that misses, in the same count.
+3. The value of 1 mph of bat speed (about 0.004 runs a swing) compares misses with misses and contact with contact, so a miss isn't charged for twice.
+4. A swing with no bat speed, or under 50 mph, counts as average in the swing part.
+5. Shrinkage goes from pitch type, to all pitch types, to the wider area in that count, to that area in any count. The areas are rings: middle, rest of the zone, just outside, farther out.
+6. Eephus, knuckleball and unknown pitches (0.3%) are a fourth pitch group.
+
+**Not done or not checked**
+- Luck and wOBA aren't built yet. Stage 1 needs wOBA for its second check.
+- Subtracting each month's league average belongs to "normal" (PLAN.md §5), so it isn't in these scores.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: the owner confirms the choices above, then the dry run on planted data. Stop for the owner before the real checks.
+
+**Open questions**
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: S1 Stage 1, the hitters are split
 Only the split. No score or result was calculated.

@@ -760,7 +760,6 @@ STARTERS = (
 THUMBS = ("down", "up")  # in the order st.feedback numbers them
 FITS_IN_LIST = 10  # saved chats shown without scrolling
 LIST_HEIGHT = 480  # pixels, for a longer list, which scrolls inside the panel
-PANEL_WIDTH = 270  # pixels
 
 
 def ask_tab() -> None:
@@ -771,21 +770,24 @@ def ask_tab() -> None:
             "No ANTHROPIC_API_KEY is set. Add one to .env (see .env.example) and restart "
             "`saber dashboard` to use the chat."
         )
-    chats = history_files.list_chats()
-    chat_bar(chats)
-    # Both places are drawn whether or not the panel is open, so the question box stays the same
-    # one and keeps a half-typed question.
-    beside = st.container(horizontal=True, gap="medium")
-    panel = beside.container(width=PANEL_WIDTH if panel_is_open() else "content")
-    if panel_is_open():
-        with panel:
-            chat_panel(chats)
-    with beside.container():
+    # On a phone, columns stack in this order, so the history goes under the conversation.
+    if on_phone():
+        talk, past = st.columns([7, 3], gap="medium", divider=True)
+    else:
+        past, talk = st.columns([3, 7], gap="medium", divider=True)
+    with past:
+        chat_history(history_files.list_chats())
+    with talk:
         conversation()
 
 
+def on_phone() -> bool:
+    return chat.is_phone(st.context.headers.get("User-Agent"))
+
+
 def conversation() -> None:
-    """The open chat: its turns, the question box and any answer being looked up."""
+    """New chat, then the open chat: its turns, the question box and any answer being looked up."""
+    st.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
     if st.session_state.pop("ask_open_failed", False):
         st.error("This chat couldn't be opened.")
     turns: list[dict[str, Any]] = st.session_state.setdefault("ask_turns", [])
@@ -916,12 +918,9 @@ def start_new_chat() -> None:
 def open_chat(chat_id: str) -> None:
     """Reopen a saved chat: its turns to show and its history, so follow-ups work.
 
-    If the file can't be read, the chat that was open stays. On a phone the list closes either
-    way, because the chat, or the message that it couldn't be opened, is under it.
+    If the file can't be read, the chat that was open stays.
     """
     state = st.session_state
-    if on_phone():
-        state["ask_panel_open"] = False
     try:
         saved = history_files.load_chat(chat_id)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -960,38 +959,13 @@ def forget_chat_display() -> None:
     forget_state("ask_details_", "ask_rating_outcome_")
 
 
-def panel_is_open() -> bool:
-    """Whether the list of saved chats is showing. It starts open, except on a phone, where it
-    would push the question box off the first screen."""
-    return st.session_state.setdefault("ask_panel_open", not on_phone())
-
-
-def on_phone() -> bool:
-    return chat.is_phone(st.context.headers.get("User-Agent"))
-
-
-def toggle_panel() -> None:
-    st.session_state["ask_panel_open"] = not panel_is_open()
-
-
-def chat_bar(chats: list[dict[str, Any]]) -> None:
-    """The row at the top of Ask: hide or show the saved chats, and New chat."""
-    row = st.container(horizontal=True, gap="small")
-    row.button(
-        "Hide chats" if panel_is_open() else f"Show chats ({len(chats)})",
-        key="ask_toggle_panel",
-        icon=":material/left_panel_close:" if panel_is_open() else ":material/left_panel_open:",
-        on_click=toggle_panel,
-    )
-    row.button("New chat", key="ask_new_chat", icon=":material/add:", on_click=start_new_chat)
-
-
-def chat_panel(chats: list[dict[str, Any]]) -> None:
+def chat_history(chats: list[dict[str, Any]]) -> None:
     """Saved chats, newest first, under a heading for each group of dates.
 
     The open chat's button is highlighted. Delete asks first, then moves the file to
     data/chats/deleted/.
     """
+    st.markdown("##### Chat history")
     if not chats:
         st.caption("Your chats are saved here after each answer.")
         return

@@ -2237,12 +2237,8 @@ def add_chat(db_path, question: str, days_ago: int = 0) -> str:
 
 
 def listed_chats(app: AppTest) -> list[str]:
-    """The titles in the chat panel, or nothing when it is hidden."""
+    """The titles under Chat history."""
     return [b.label for b in app.button if (b.key or "").startswith("ask_open_")]
-
-
-def panel_button(app: AppTest) -> str:
-    return app.button(key="ask_toggle_panel").label
 
 
 @pytest.fixture
@@ -2254,7 +2250,7 @@ def phone(monkeypatch):
     monkeypatch.setattr(ContextProxy, "headers", {"User-Agent": agent})
 
 
-def test_the_chat_panel_groups_chats_and_older_ones_wait_for_a_toggle(db_path, fake_agent):
+def test_the_chat_history_groups_chats_and_older_ones_wait_for_a_toggle(db_path, fake_agent):
     add_chat(db_path, "Today?")
     add_chat(db_path, "Yesterday?", days_ago=1)
     for number in range(20):
@@ -2270,10 +2266,9 @@ def test_the_chat_panel_groups_chats_and_older_ones_wait_for_a_toggle(db_path, f
     assert not app.exception
 
 
-def test_the_chat_panel_stays_open_when_a_chat_is_opened_or_deleted(db_path, fake_agent):
+def test_the_chat_history_stays_when_a_chat_is_opened_or_deleted(db_path, fake_agent):
     first, second = add_chat(db_path, "First?"), add_chat(db_path, "Second?")
     app = page("Ask")
-    assert panel_button(app) == "Hide chats"  # it starts open
     app.button(key=f"ask_open_{first}").click().run()
     assert sorted(listed_chats(app)) == ["First?", "Second?"]
     assert replies(app) == ["Answer to: First?"]
@@ -2284,35 +2279,26 @@ def test_the_chat_panel_stays_open_when_a_chat_is_opened_or_deleted(db_path, fak
     assert not app.exception
 
 
-def test_a_hidden_chat_panel_stays_hidden_after_a_visit_to_explore(db_path, fake_agent):
-    chat_id = add_chat(db_path, "First?")
-    app = page("Ask")
-    app.button(key=f"ask_open_{chat_id}").click().run()
-    app.button(key="ask_toggle_panel").click().run()
-    assert listed_chats(app) == []
-    assert panel_button(app) == "Show chats (1)"
-    assert replies(app) == ["Answer to: First?"]  # hiding the list keeps the chat
-    open_tab(app, "Standings")
-    open_tab(app, "Ask")
-    assert listed_chats(app) == []
-    app.chat_input[0].set_value("More?").run()  # and it stays hidden after an answer
-    assert replies(app) == ["Answer to: First?", "Answer to: More?"]
-    assert listed_chats(app) == []
-    app.button(key="ask_new_chat").click().run()  # New chat doesn't need the panel
-    assert replies(app) == []
-    app.button(key="ask_toggle_panel").click().run()
-    assert listed_chats(app) == ["First?"]
-    assert not app.exception
+def ask_columns(app: AppTest) -> list[str]:
+    """What is in each column of Ask, from left to right (top to bottom on a phone)."""
+    names = []
+    for column in app.columns:
+        if "##### Chat history" in [text.value for text in column.markdown]:
+            names.append("history")
+        elif "ask_new_chat" in [button.key for button in column.button]:
+            names.append("conversation")
+    return names
 
 
-def test_on_a_phone_the_chat_panel_starts_hidden_and_closes_on_a_choice(db_path, fake_agent, phone):
+def test_the_chat_history_is_left_of_the_conversation(db_path, fake_agent):
+    assert ask_columns(page("Ask")) == ["history", "conversation"]
+
+
+def test_on_a_phone_the_chat_history_is_under_the_conversation(db_path, fake_agent, phone):
     chat_id = add_chat(db_path, "First?")
     app = page("Ask")
-    assert listed_chats(app) == []
-    app.button(key="ask_toggle_panel").click().run()
-    assert listed_chats(app) == ["First?"]
+    assert ask_columns(app) == ["conversation", "history"]
     app.button(key=f"ask_open_{chat_id}").click().run()
-    assert listed_chats(app) == []
     assert replies(app) == ["Answer to: First?"]
     assert not app.exception
 

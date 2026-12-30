@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -21,7 +22,7 @@ from saber.agent.prompt import system_prompt
 from saber.app import history
 from saber.config import get_settings
 from saber.evals.golden import Question, missing_facts, reference_rows
-from saber.evals.judge import JudgeError, JudgePaused, judge_answer
+from saber.evals.judge import AnswerError, JudgeError, JudgePaused, judge_answer
 
 REPEATS = 3
 WORKERS = 3
@@ -46,18 +47,32 @@ def context_version() -> str:
     return hashlib.sha256(system_prompt().encode()).hexdigest()[:12]
 
 
-def new_run(model: str, questions: list[Question], repeats: int = REPEATS) -> tuple[Path, Run]:
+def version_for(connector: bool) -> str:
+    """The fingerprint of what the model is told, asked through the connector or not."""
+    if connector:
+        # Imported here: only connector runs need the MCP SDK, which takes seconds to import.
+        from saber.evals.connector import connector_version
+
+        return connector_version()
+    return context_version()
+
+
+def new_run(
+    model: str, questions: list[Question], repeats: int = REPEATS, *, connector: bool = False
+) -> tuple[Path, Run]:
     """A new run and the file it will be saved in."""
     started = history.now()
     run = {
         "model": model,
-        "context": context_version(),
+        "connector": connector,
+        "context": version_for(connector),
         "started_at": started.isoformat(),
         "repeats": repeats,
         "questions": [q.id for q in questions],
         "answers": {},
     }
-    return evals_dir() / f"{history.new_chat_id(started)}-{model}.json", run
+    label = f"{model}-connector" if connector else model
+    return evals_dir() / f"{history.new_chat_id(started)}-{label}.json", run
 
 
 def save_run(path: Path, run: Run) -> None:
@@ -93,7 +108,7 @@ def execute(
 ) -> str | None:
     """Fill in the run's missing answers and grades. Returns why it stopped early, or None."""
     db_path = get_settings().db_path
-    make_agent = make_agent or (lambda: Agent(db_path, model=run["model"]))
+    ask = asker(run, db_path, make_agent)
     by_id = {q.id: q for q in questions}
     references = {qid: reference_rows(db_path, qid) for qid in run["questions"]}
     lock = threading.Lock()
@@ -107,7 +122,13 @@ def execute(
             return
         if record is None:
             try:
-                record = ask_question(make_agent(), question)
+                record = ask(question)
+            except JudgePaused as error:
+                stopped.append(f"Asking paused: {error}")
+                return
+            except AnswerError as error:  # this answer only; a resumed run tries it again
+                report(f"  {key}: no answer, {error}")
+                return
             except Exception as error:  # an API failure would repeat, so stop the whole run
                 stopped.append(describe_api_error(error))
                 return
@@ -137,6 +158,18 @@ def execute(
     return stopped[0] if stopped else None
 
 
+def asker(
+    run: Run, db_path: Path, make_agent: Callable[[], Any] | None = None
+) -> Callable[[Question], dict[str, Any]]:
+    """How this run gets an answer: through the connector on the plan, or our own agent."""
+    if run.get("connector"):
+        from saber.evals import connector
+
+        return lambda question: connector.ask_question(db_path, run["model"], question)
+    make_agent = make_agent or (lambda: Agent(db_path, model=run["model"]))
+    return lambda question: ask_question(make_agent(), question)
+
+
 def ask_question(agent: Any, question: Question) -> dict[str, Any]:
     """Ask every turn in one chat; keep the last answer and the usage of all of them."""
     messages: list[dict[str, Any]] = []
@@ -158,8 +191,8 @@ def is_correct(record: dict[str, Any]) -> bool:
 
 
 def cost(run: Run) -> float | None:
-    """What the run's answers cost at list prices, or None for a model with no price here."""
-    if run["model"] not in PRICES:
+    """The answers' API cost at list prices; None on the Claude plan or without a price here."""
+    if run.get("connector") or run["model"] not in PRICES:
         return None
     names = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
     return sum(
@@ -198,9 +231,34 @@ def summarize(run: Run, questions: list[Question]) -> str:
     dollars = cost(run)
     if dollars is not None:
         lines.append(f"API cost of the answers: ${dollars:.2f} at list prices")
+    if run.get("connector"):
+        lines += connector_notes(run, chosen)
     if failures:
         lines += ["Why answers failed:", *failures]
     return "\n".join(lines)
+
+
+def connector_notes(run: Run, questions: list[Question]) -> list[str]:
+    """What the trial records besides scores: guide reads, and answers that needed run_sql."""
+    records = list(run["answers"].values())
+    used = [{(s["tool"], s["arguments"].get("topic")) for s in r["steps"]} for r in records]
+    topics = Counter(topic for steps in used for tool, topic in steps if tool == "guide")
+    read = ", ".join(f"{topic} {count}" for topic, count in topics.most_common()) or "none"
+    with_sql = [
+        q.id
+        for q in questions
+        if any(
+            step["tool"] == "run_sql"
+            for key, record in run["answers"].items()
+            if key.startswith(f"{q.id}/")
+            for step in record["steps"]
+        )
+    ]
+    return [
+        "Asked through the connector, on the Claude plan: no API cost",
+        f"Guide topics read, in {len(records)} answers: {read}",
+        f"Questions where run_sql was used: {', '.join(with_sql) or 'none'}",
+    ]
 
 
 def ungraded_by_owner(run: Run) -> list[tuple[str, str]]:

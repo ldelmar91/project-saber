@@ -101,7 +101,7 @@ Other commands:
 | `uv run saber ratings` | Prints the answers you rated in the Ask tab, with your reasons and their SQL |
 | `uv run pytest` | Runs the tests |
 | `uv run pytest -m data` | Runs the checks that need the loaded database |
-| `uv run saber eval` | Describes the agent's test; add `--yes` to run it, which spends API money (the judge needs Claude Code) |
+| `uv run saber eval` | Describes the agent's test; add `--yes` to run it, which spends API money (the judge needs Claude Code). `--connector` asks through the Claude connector on your Claude plan instead |
 
 ## Limits
 - Only the 2025 regular season is loaded: no postseason, no career totals and no live games.

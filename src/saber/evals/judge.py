@@ -60,6 +60,10 @@ class JudgePaused(JudgeError):
     """Judging has to stop for now: the plan's limit is reached, or a call isn't on the plan."""
 
 
+class AnswerError(RuntimeError):
+    """One answer asked through Claude Code failed; the rest of the run can go on."""
+
+
 def judge_answer(
     question: Question,
     rows: list[dict[str, Any]],
@@ -150,6 +154,18 @@ def ask_plan(prompt: str) -> dict[str, Any]:
     return read_reply(done.stdout, done.stderr)
 
 
+def check_plan_pays(message: dict[str, Any]) -> None:
+    """Stop if one of Claude Code's messages shows the plan isn't paying, or can't any more."""
+    if message.get("subtype") == "init" and message.get("apiKeySource") != "none":
+        raise JudgePaused("Claude Code used an API key, not the plan; stopped to save money")
+    if message.get("type") == "rate_limit_event":
+        limit = message.get("rate_limit_info", {})
+        if limit.get("isUsingOverage"):
+            raise JudgePaused("the plan's limit is used up and extra usage costs money")
+        if limit.get("status") == "rejected":
+            raise JudgePaused("the Claude plan's usage limit is reached")
+
+
 def read_reply(output: str, errors: str = "") -> dict[str, Any]:
     """The judge's grades from Claude Code's JSON lines, or why there are none."""
     messages = []
@@ -160,14 +176,7 @@ def read_reply(output: str, errors: str = "") -> dict[str, Any]:
             continue
     result: dict[str, Any] = {}
     for message in messages:
-        if message.get("subtype") == "init" and message.get("apiKeySource") != "none":
-            raise JudgePaused("Claude Code used an API key, not the plan; stopped to save money")
-        if message.get("type") == "rate_limit_event":
-            limit = message.get("rate_limit_info", {})
-            if limit.get("isUsingOverage"):
-                raise JudgePaused("the plan's limit is used up and extra usage costs money")
-            if limit.get("status") == "rejected":
-                raise JudgePaused("the Claude plan's usage limit is reached")
+        check_plan_pays(message)
         if message.get("type") == "result":
             result = message
     if result.get("is_error") or not result:

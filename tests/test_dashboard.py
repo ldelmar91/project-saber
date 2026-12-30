@@ -698,7 +698,7 @@ def test_a_player_card_stacks_its_tables(db_path):
 def test_a_date_range_has_no_division_or_wild_card_labels(db_path):
     app = page()
     assert any(caption.value == "Division leaders" for caption in app.caption)
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()
     assert not any(caption.value == "Division leaders" for caption in app.caption)
     assert not app.exception
@@ -706,12 +706,12 @@ def test_a_date_range_has_no_division_or_wild_card_labels(db_path):
 
 def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
     app = page()
-    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
     app.slider(key="as_of_slider").set_value(date(2025, 6, 1)).run()
     assert app.date_input(key="as_of_box").value == date(2025, 6, 1)
     assert period_bar(app).startswith("2025 season through Jun 1")
 
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
     assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 9, 28))
     app.date_input(key="end_box").set_value(date(2025, 4, 20)).run()  # before the start
@@ -722,12 +722,12 @@ def test_the_date_slider_and_date_boxes_stay_in_sync(db_path):
 def test_changing_the_period_keeps_the_leaderboard_choices(db_path):
     # Regression: picking dates used to stop the page, which reset the tabs and the controls.
     app = page("Leaders")
-    app.radio(key="leaders_side").set_value("Pitching").run()
+    app.selectbox(key="leaders_side").set_value("Pitching").run()
     app.selectbox(key="leaders_league").select("AL").run()
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
     assert not app.exception
-    assert app.radio(key="leaders_side").value == "Pitching"
+    assert app.selectbox(key="leaders_side").value == "Pitching"
     assert app.selectbox(key="leaders_league").value == "AL"
     assert any("AL pitchers, ERA, May 1 to Sep 28, 2025" in t.value for t in app.markdown)
 
@@ -736,17 +736,17 @@ def test_dates_survive_switching_to_another_period_and_back(db_path):
     # Regression: a hidden date control lost its value, so the slider and boxes went back to
     # the whole season while the heading and the data still used the picked dates.
     app = page()
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
     app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
-    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
     app.slider(key="as_of_slider").set_value(date(2025, 7, 31)).run()
-    app.radio(key="period_kind").set_value("Whole season").run()
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Whole season").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     assert app.slider(key="range_slider").value == (date(2025, 5, 1), date(2025, 5, 2))
     assert app.date_input(key="start_box").value == date(2025, 5, 1)
     assert period_bar(app).startswith("May 1 to May 2, 2025")
-    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
     assert app.slider(key="as_of_slider").value == date(2025, 7, 31)
     assert app.date_input(key="as_of_box").value == date(2025, 7, 31)
     assert not app.exception
@@ -756,24 +756,24 @@ def test_choices_survive_while_their_control_is_hidden(db_path):
     # Regression: picking Advanced hid the League box, which reset it to MLB.
     app = page("Leaders")
     app.selectbox(key="leaders_league").select("NL").run()
-    app.radio(key="leaders_category").set_value("Advanced").run()
-    app.radio(key="leaders_category").set_value("Standard").run()
+    app.selectbox(key="leaders_category").set_value("Advanced").run()
+    app.selectbox(key="leaders_category").set_value("Standard").run()
     assert app.selectbox(key="leaders_league").value == "NL"
     # A period with no games hides the team picker; coming back reset the team and the type.
     open_tab(app, "Teams").selectbox(key="team").select("BBB").run()
-    app.radio(key="team_category").set_value("Advanced").run()
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="team_category").set_value("Advanced").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(date(2025, 5, 1)).run()
     app.date_input(key="end_box").set_value(date(2025, 5, 2)).run()
     assert any("No games were played" in info.value for info in app.info)
-    app.radio(key="period_kind").set_value("Whole season").run()
+    app.selectbox(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="team").value == "BBB"
-    assert app.radio(key="team_category").value == "Advanced"
+    assert app.selectbox(key="team_category").value == "Advanced"
     assert not app.exception
 
 
 def pick_dates(app: AppTest, start: date, end: date) -> AppTest:
-    app.radio(key="period_kind").set_value("Date range").run()
+    app.selectbox(key="period_kind").set_value("Date range").run()
     app.date_input(key="start_box").set_value(start).run()
     return app.date_input(key="end_box").set_value(end).run()
 
@@ -787,7 +787,7 @@ def test_every_view_says_the_same_when_no_games_were_played(db_path, view):
     ]
     assert not app.dataframe
     assert not [b for b in app.button if b.key.startswith("top_player|")]
-    assert not {"standings_team", "team", "player"} & {box.key for box in app.selectbox}
+    assert not {"team", "player"} & {box.key for box in app.selectbox}
     app.date_input(key="start_box").set_value(date(2025, 4, 1)).run()  # the bar still works
     assert not any("No games were played" in info.value for info in app.info)
     assert not app.exception
@@ -805,7 +805,7 @@ def test_standings_for_a_date_range_say_they_are_not_the_season_standings(db_pat
     assert only not in [info.value for info in app.info]
     open_tab(app, "Standings")
     assert only in [info.value for info in app.info]
-    app.radio(key="period_kind").set_value("Season as of").run()  # these are real standings
+    app.selectbox(key="period_kind").set_value("Season as of").run()  # these are real standings
     assert not any("not the season standings" in info.value for info in app.info)
     assert any(info.value.startswith("Early season") for info in app.info)  # 2 games each
     assert app.button(key="whole_season")
@@ -819,7 +819,7 @@ def test_one_click_goes_back_to_the_whole_season(db_path, view):
     app.selectbox(key="quick_period").select("April").run()
     app.button(key="whole_season").click().run()
     assert period_bar(app).startswith("2025 season ·")
-    assert app.radio(key="period_kind").value == "Whole season"
+    assert app.selectbox(key="period_kind").value == "Whole season"
     assert app.selectbox(key="quick_period").value is None
     assert not [b for b in app.button if b.key == "whole_season"]
     assert not app.exception
@@ -876,7 +876,7 @@ def test_the_top_box_offers_only_valid_sizes(db_path):
 
 def test_war_leaders_take_a_league(db_path):
     app = page("Leaders")
-    app.radio(key="leaders_category").set_value("Advanced").run()
+    app.selectbox(key="leaders_category").set_value("Advanced").run()
     assert app.selectbox(key="leaders_stat_Batting_Advanced").value == "war"
     app.selectbox(key="leaders_league").select("AL").run()
     assert not app.exception
@@ -1088,43 +1088,86 @@ def test_a_cards_team_buttons_list_its_teams_busiest_first():
 def test_tables_say_truthfully_how_to_open_a_player_or_team(db_path):
     app = page("Leaders")
     assert {frame.key.split("|")[0] for frame in app.dataframe} == {"leaders_table"}
-    assert any("Tick the box at the left of a row to open that player's card" in c.value
-               for c in app.caption)  # fmt: skip
-    assert not any("Click a row" in c.value for c in app.caption)
+    ticks = [c.value for c in app.caption if "Tick the box" in c.value]
+    assert ticks == ["Tick the box at the left of a row to open that player's card."]
     app = open_tab(app, "Standings")
     assert {frame.key.split("|")[0] for frame in app.dataframe} == {"standings"}
-    ticks = [c.value for c in app.caption if "tick the box" in c.value.lower()]
-    assert ticks == ["Or tick the box at the left of a team's row."]  # above the tables, once
+    ticks = [c.value for c in app.caption if "Tick the box" in c.value]
+    assert ticks == ["Tick the box at the left of a row to open that team's page."]  # once
     assert not app.exception
 
 
-def test_the_picker_above_the_standings_opens_a_team_for_the_same_dates(db_path):
+@pytest.fixture
+def tickable(monkeypatch):
+    """Draw each table that opens something as a button that ticks its first row.
+
+    AppTest can't tick a row, so the button stores the tick and calls the table's own callback.
+    """
+
+    def dataframe(*args, key=None, on_select="ignore", **kwargs):
+        def tick():
+            st.session_state[key] = {"selection": {"rows": [0], "columns": []}}
+            on_select()
+
+        if callable(on_select):
+            st.button("Tick the first row", key=f"tick|{key}", on_click=tick)
+
+    monkeypatch.setattr(st, "dataframe", dataframe)
+
+
+def tick_first_row(app: AppTest) -> AppTest:
+    return next(b for b in app.button if b.key.startswith("tick|")).click().run()
+
+
+def test_ticking_a_standings_row_opens_the_team_for_the_same_dates(db_path, tickable):
     app = page()
     app.selectbox(key="quick_period").select("April").run()
-    picker = app.selectbox(key="standings_team")
-    assert (picker.label, picker.value) == ("Open a team's page", None)
-    assert list(picker.options) == ["Alphas", "Betas"]
-    picker.select("BBB").run()
+    tick_first_row(app)
     assert app.session_state["explore_view"] == "Teams"
-    assert app.selectbox(key="team").value == "BBB"
+    assert app.selectbox(key="team").value == "AAA"  # won April's only game
     assert period_bar(app).startswith("Apr 1 to Apr 30, 2025")
-    open_tab(app, "Standings")
-    assert app.selectbox(key="standings_team").value is None  # emptied for next time
     assert not app.exception
 
 
-def test_the_picker_under_a_table_opens_the_card_and_back_returns(db_path):
-    app = page("Leaders")
-    picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
-    assert picker.label == "Open a player's card"
-    picker.select("batta001").run()
+@pytest.mark.parametrize("view", ["Leaders", "Teams"])
+def test_ticking_a_player_opens_the_card_and_back_returns(db_path, tickable, view):
+    app = page(view)
+    if view == "Teams":
+        app.selectbox(key="team").select("AAA").run()
+    tick_first_row(app)
     assert app.session_state["explore_view"] == "Players"
     assert app.selectbox(key="player").value == "batta001"
     assert any("Ann Batter" in text.value for text in app.markdown)
     app.button(key="card_back").click().run()
-    assert app.session_state["explore_view"] == "Leaders"
-    picker = next(box for box in app.selectbox if box.key.startswith("leaders_table|"))
-    assert picker.value is None  # emptied for next time
+    assert app.session_state["explore_view"] == view
+    assert not app.exception
+
+
+def test_tables_have_no_extra_pickers(db_path):
+    period = {"season", "period_kind", "quick_period"}
+    app = page()
+    assert {box.key for box in app.selectbox} == period
+    app = open_tab(app, "Teams")
+    app.selectbox(key="team").select("AAA").run()
+    assert app.dataframe
+    assert {box.key for box in app.selectbox} == period | {"team", "team_side", "team_category"}
+
+
+def test_the_choices_are_dropdowns_that_cannot_be_emptied(db_path):
+    app = page("Leaders")
+    assert not app.radio
+    assert [box.label for box in app.selectbox] == [
+        "Season", "Period", "Quick dates", "Stats", "Type", "Stat", "League", "Top"
+    ]  # fmt: skip
+    for key, first in (
+        ("period_kind", "Whole season"),
+        ("leaders_side", "Batting"),
+        ("leaders_category", "Standard"),
+    ):
+        box = app.selectbox(key=key)
+        assert (box.value, box.proto.required) == (first, True)
+    help_text = app.selectbox(key="leaders_category").help
+    assert all(f"**{category}:**" in help_text for category in views.CATEGORIES)
     assert not app.exception
 
 
@@ -1133,14 +1176,14 @@ def test_a_quick_period_fills_the_date_range_until_dates_are_changed_by_hand(db_
     quick = app.selectbox(key="quick_period")
     assert "April" in quick.options and not any("half" in o for o in quick.options)
     quick.select("April").run()
-    assert app.radio(key="period_kind").value == "Date range"
+    assert app.selectbox(key="period_kind").value == "Date range"
     assert app.slider(key="range_slider").value == (date(2025, 4, 1), date(2025, 4, 30))
     assert any("Apr 1 to Apr 30, 2025" in text.value for text in app.markdown)
     assert any("press Escape or click away" in c.value for c in app.caption)
     app.date_input(key="end_box").set_value(date(2025, 4, 20)).run()
     assert app.selectbox(key="quick_period").value is None  # no longer April
     app.selectbox(key="quick_period").select("Last 7 days").run()
-    app.radio(key="period_kind").set_value("Whole season").run()
+    app.selectbox(key="period_kind").set_value("Whole season").run()
     assert app.selectbox(key="quick_period").value is None
     assert not app.exception
 
@@ -1277,8 +1320,8 @@ def test_the_page_says_what_it_is_and_how_current(db_path):
 
 def test_advanced_over_dates_offers_the_same_stats_as_a_season(db_path):
     app = page("Leaders")
-    app.radio(key="period_kind").set_value("Season as of").run()
-    app.radio(key="leaders_category").set_value("Advanced").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="leaders_category").set_value("Advanced").run()
     assert app.selectbox(key="leaders_top").value == 10
     stats = app.selectbox(key="leaders_stat_Batting_Advanced")
     assert (stats.value, stats.options[:3], stats.options[-1]) == (
@@ -1289,9 +1332,9 @@ def test_advanced_over_dates_offers_the_same_stats_as_a_season(db_path):
 
 def test_the_team_page_draws_advanced_over_dates(db_path):
     app = page("Teams")
-    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
     app.selectbox(key="team").select("AAA").run()
-    app.radio(key="team_category").set_value("Advanced").run()
+    app.selectbox(key="team_category").set_value("Advanced").run()
     assert not app.exception
 
 
@@ -1468,7 +1511,7 @@ def test_the_season_chart_ends_on_the_date_viewed(db_path, charts):
     play_ten_games(db_path)
     app = page()
     charts.clear()
-    app.radio(key="period_kind").set_value("Season as of").run()
+    app.selectbox(key="period_kind").set_value("Season as of").run()
     app.date_input(key="as_of_box").set_value(date(2025, 6, 9)).run()
     east = [alt for key, alt in charts if key == "season_chart|AL East"]
     assert "Through Jun 9: AAA leads at 10-0, BBB 10 back." in east[-1]

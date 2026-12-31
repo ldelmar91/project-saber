@@ -318,3 +318,20 @@ def test_a_series_is_games_in_a_row_against_one_team_in_one_ballpark():
     con, _ = scores([*LEAGUE, *pitches], plays=plays, opponents=opponents)
     found = con.execute("select series_number from games order by game_date").fetchall()
     assert [number for (number,) in found] == [1, 1, 2, 3, 4]
+
+
+def test_chases_are_swings_outside_the_zone():
+    outside, edge = {"plate_x_feet": 0.85}, {"plate_x_feet": 0.8}
+    his = [
+        take("h1"),
+        take("h1", **outside),
+        swing("h1", "foul", **outside),
+        swing("h1", "swinging_strike", **outside),
+        swing("h1", "foul_tip", **edge),
+    ]
+    league = [{**pitch, **spot} for pitch in LEAGUE for spot in ({}, outside, edge)]
+    con, _ = scores([*league, *his, take("h1", game_id="G2")])
+    found = con.execute(
+        "select game_id, outside_pitches, chases, swings, misses from discipline order by game_id"
+    ).fetchall()
+    assert found == [("G1", 3, 2, 3, 2), ("G2", 0, 0, 0, 0)]

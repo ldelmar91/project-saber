@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: Stage 1 passed (Dec 31, 2026), on bat speed alone; the owner decides on Stage 2 |
+| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone, and Stage 2's tests are built (Dec 31, 2026); its dry run is next |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,34 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 Stage 2, the two tests are built
+Neither test has been run on real results. On the real data, only periods were counted.
+
+**Done**
+- `studies/approach/stage2.py` holds the "who" and "when" tests, and `sql/06_discipline.sql` adds chase and whiff by game. Stage 1's scores are unchanged.
+- Made-up seasons with known answers show that both tests find real effects, and that "when" isn't fooled by luck shared within a game or by good hitters staying good.
+- The building half has 645 periods from 154 hitters, close to the plan's 650.
+
+**Choices the plan left open (for the owner to confirm)**
+1. A hitter's normal comes from his other odd games on one side and his other even games on the other. Otherwise both sides would share games, and their luck.
+2. Chase and whiff are combined with the best weights for these hitters, which makes them a little harder to beat.
+3. A chase is a swing outside the zone on the study's own 7 by 7 grid.
+
+**Found**
+- Splitting a 400-pitch period into odd and even games leaves about 52 plate appearances of wOBA on each side, not the 100 the plan mentions. The dry run will show whether that is enough.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the open question below.
+2. Stage 2's dry run on planted data, then stop before the real run.
+
+**Open questions**
+- PLAN.md §5 pulls a hitter's normal toward the league average. Leave that out of the "when" test? Recommended: yes. On made-up seasons where nobody changes, pulling adds a false correlation of up to about 0.035, against a mark of 0.10. Labels would still use it.
+- The open questions in the entries below still stand, apart from whether to go on to Stage 2.
 
 ### 2026-12-31: S1 Stage 1, the result
 **Stage 1 passes its marks, but only bat speed was shown to move.** Details, every variation and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).

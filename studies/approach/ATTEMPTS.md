@@ -106,3 +106,63 @@ With no change planted, r averages 0.00 and usually varies by 0.034. These figur
 1. **"Who" works if the link is strong.** It passes at least 80% of the time only when the true link is about 0.65 or more.
 2. **"When" would almost surely miss a real effect.** Stage 1 saw the approach score's months change 1.07 times as much as shuffled ones. A monthly drift of 0.15 would have looked larger than that 93% of the time, so real changes are probably smaller. At 0.15, this test passes 2% of the time.
 3. **So a failure on "when" couldn't tell "approach doesn't matter" from "too small to see in one season".** Only a pass would mean something: chance alone reaches the mark in about 0% of tries.
+
+## Stage 2, main run (Dec 31, 2026)
+Code at commit `40861e7`, run once with `run_stage2.py`. Building half only. Each r is against wOBA in games the explainer didn't see. Brackets hold 95% intervals.
+
+| Test | Mark | Result | |
+|---|---|---|---|
+| Who is good? (154 hitters) | 0.3, and above chase and whiff together | 0.225 (0.098 to 0.340), against 0.227 (0.117 to 0.376) | **Fail**, on both |
+| When is he better? (645 periods) | 0.10, with the interval above zero | 0.009 (-0.059 to 0.080) | **Can't tell** |
+
+The parts, from the same run. They don't decide anything.
+
+| Explainer | Who | When |
+|---|---|---|
+| Decisions | 0.149 (0.020 to 0.270) | -0.026 (-0.085 to 0.035) |
+| Contact | -0.147 (-0.283 to -0.009) | 0.026 (-0.038 to 0.093) |
+| Swing | 0.203 (0.048 to 0.351) | 0.029 (-0.029 to 0.081) |
+| Chase rate | -0.132 (-0.251 to -0.008) | -0.003 (-0.065 to 0.057) |
+| Whiff rate | 0.152 (0.005 to 0.296) | -0.058 (-0.120 to 0.005) |
+| Chase and whiff together | 0.227 (0.117 to 0.376) | 0.083 (0.047 to 0.150) |
+
+Chase and whiff together get the best weights for these same hitters, so their r can't fall below zero and sits above zero even by luck. On games dealt out at random it came to 0.110 for "who" and 0.091 for "when".
+
+## Stage 2, variations (Dec 31, 2026)
+Same run. These can't replace the main result. Two of Stage 2's five are used.
+
+| "When" with periods of | Periods | Approach score | Swing alone |
+|---|---|---|---|
+| 300 pitches | 872 | 0.028 (-0.025 to 0.080) | 0.015 (-0.036 to 0.063) |
+| 500 pitches | 510 | 0.046 (-0.029 to 0.122) | 0.059 (-0.017 to 0.134) |
+
+The other rows that the variations printed:
+
+| Explainer | 300 pitches | 500 pitches |
+|---|---|---|
+| Decisions | 0.000 (-0.050 to 0.053) | 0.022 (-0.051 to 0.095) |
+| Contact | 0.035 (-0.018 to 0.088) | 0.020 (-0.053 to 0.095) |
+| Chase rate | -0.008 (-0.063 to 0.045) | -0.043 (-0.111 to 0.021) |
+| Whiff rate | -0.045 (-0.095 to 0.001) | -0.040 (-0.114 to 0.035) |
+| Chase and whiff together | 0.047 (0.025 to 0.108) | 0.071 (0.037 to 0.151) |
+
+## Stage 2, review (Dec 31, 2026)
+A fresh AI reviewer looked for bugs that could hide a real effect, and for ways the numbers flatter the score. It found no bug, and a separate rebuild matched every main number. Its tests were chosen after seeing the result, so they explain it and can't replace it. Building half only.
+
+**Verdict: both results stand. "Who" is a real, moderate link that fell short of the mark, not the absence of a link.**
+
+**Correction to the main run's entry above.** It gives chase and whiff's chance level as 0.110 for "who" and 0.091 for "when". Those came from a single random deal. Over 300 deals the averages are 0.104 and 0.057. So the real 0.083 for "when" beats about 88% of shuffled seasons, which is still not a finding.
+
+| Objection | Evidence | Settled |
+|---|---|---|
+| The 0.3 mark was hard to reach | wOBA in half a season is so noisy that a perfect link would show an r of about 0.48. Reaching 0.3 needs a true link of about 0.63. If the score's run values were exactly right, it would reach 0.3 in about 44% of tries | Accepted. Rechecked, except the 44%. The mark was set in advance, so the fail stands |
+| 0.225 isn't "no link" | It implies a true link of about 0.47 (0.24 to 0.70) | Accepted. The estimate was rechecked, its range was not |
+| "Fail, on both" is too strong | On hitters not used to fit the weights, chase and whiff get 0.13 to 0.19. The fitted weights also reward more misses, probably as a stand-in for power | Accepted. The second half of the mark is a tie with a flattered rival. The fail rests on the first half |
+| A miss is probably overcharged when comparing hitters | At equal bat speed, hitters who make more contact get less from each ball they touch. Leaving contact out gives 0.279. No reweighting tried reaches 0.3 | A diagnosis only. New weights would need unseen data |
+| "When" had almost no signal to test | A period's change in approach barely agrees between odd and even games (r of 0.06; swing alone 0.52) | Accepted. Rechecked. It supports "can't tell" |
+| What "when" does rule out | Only usual changes above about 0.28 runs per 100 pitches, larger than any we expect | Added here |
+| Rows missing from this log | The variations' other explainers | Added above |
+
+Adjusting for opponent, ballpark and platoon side gives 0.21 for "who" and 0.015 for "when". Splitting games at random, not odd and even, never reached either mark in 200 and 300 tries.
+
+The reviewer first ran two of its scripts with part-time hitters included, against its instructions, and reran them without. It computed nothing about the held-back hitters.

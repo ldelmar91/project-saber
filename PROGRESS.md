@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone; Stage 2's dry run is done and the plan is updated (Dec 31, 2026); its real tests are next |
+| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone; Stage 2 did not pass (Dec 31, 2026), so Stage 3 doesn't open; the owner decides how to end the study |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,34 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 Stage 2, the result
+**Stage 2 did not pass: "who" fails and "when" is "can't tell".** Details, variations and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Done**
+- Both real tests, run once on the building half with code frozen at `40861e7`. "Who": r of 0.225, where 0.3 was needed; chase and whiff rate together got 0.227. "When": r of 0.009, where 0.10 was needed.
+- A fresh AI review. It found no bug, and both results stand.
+
+**Found**
+- Approach does go with better results in unseen games, but only moderately. The true link is about 0.47 (0.24 to 0.70).
+- The 0.3 mark was hard to reach: half a season of wOBA is so noisy that a perfect link would show about 0.48.
+- Contact may be overcharged when comparing hitters. New weights would need unseen data.
+- "When" had almost no signal to work with in one season.
+
+**Corrected**
+- The log first gave a chance level from a single shuffle. A dated correction gives the right figures.
+
+**Not done or not checked**
+- The held-back hitters haven't been opened.
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides how to end S1. By the plan, Stage 3 doesn't open. Recommended: run Stage 1's checks once on the held-back hitters, write `REPORT.md`, and come back to "when" after M8 loads more seasons.
+
+**Open questions**
+- PLAN.md says Saber should use chase and whiff rate if they do as well as the score. Recommended: don't. Their fitted weights reward missing more, and they do worse on hitters not used to fit them.
+- The open questions in the entries below still stand.
 
 ### 2026-12-31: S1 Stage 2, two changes to the plan
 Planning docs only. Neither of Stage 2's tests has been run on real results.

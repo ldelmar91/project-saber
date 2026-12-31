@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | Not started; follows M6 |
+| S1 Approach study on 2025 | ✅ Done (Dec 31, 2026): approach can be measured, but one season couldn't show that its changes explain slumps. Labels weren't tested. Written up in studies/approach/REPORT.md |
 | M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
 | M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026, and the standard stats, which match too (Dec 31, 2026); Savant by day is next |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,263 @@ _Updated at the end of every session. Newest session first._
 | M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 finished
+The report is [studies/approach/REPORT.md](studies/approach/REPORT.md). **We couldn't show, with one season, that changes in approach explain slumps.**
+
+**Done**
+- Stage 1's checks, run once on the held-back hitters with frozen code (`1f18205`). They agree with the building half on every check: approach is measured well and stable, and only bat speed was shown to move.
+- The public report.
+
+**Decisions made (owner)**
+1. Finish S1 after Stage 2: run the held-back check for Stage 1 only, and write the report. Stage 3 (labels) was not run.
+
+**Not done or not checked**
+- The held-back hitters were not used for Stage 2, so their link between approach and results is still unseen.
+- The luck check was never built. It would have been needed for labels.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. Carry on with M8 step (a): see the M8 entries below.
+
+**Open questions**
+- Design doc §12.23, what Saber should do with the study. Recommended: nothing yet. No label was tested, and the approach score didn't pass as an explanation of results.
+- S2 was planned as a test of S1's labels on 2026. With no labels, what should it be? Recommended: after M8, repeat the "when" test on more seasons first, and keep 2026 unseen until that passes. This would change the brief and the design doc.
+- PLAN.md says Saber should use chase and whiff rate if they do as well as the score. Recommended: don't, for the reasons in the entry below.
+- The open questions in the entries below still stand, apart from how to end S1.
+
+### 2026-12-31: S1 Stage 2, the result
+**Stage 2 did not pass: "who" fails and "when" is "can't tell".** Details, variations and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Done**
+- Both real tests, run once on the building half with code frozen at `40861e7`. "Who": r of 0.225, where 0.3 was needed; chase and whiff rate together got 0.227. "When": r of 0.009, where 0.10 was needed.
+- A fresh AI review. It found no bug, and both results stand.
+
+**Found**
+- Approach does go with better results in unseen games, but only moderately. The true link is about 0.47 (0.24 to 0.70).
+- The 0.3 mark was hard to reach: half a season of wOBA is so noisy that a perfect link would show about 0.48.
+- Contact may be overcharged when comparing hitters. New weights would need unseen data.
+- "When" had almost no signal to work with in one season.
+
+**Corrected**
+- The log first gave a chance level from a single shuffle. A dated correction gives the right figures.
+
+**Not done or not checked**
+- The held-back hitters haven't been opened.
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides how to end S1. By the plan, Stage 3 doesn't open. Recommended: run Stage 1's checks once on the held-back hitters, write `REPORT.md`, and come back to "when" after M8 loads more seasons.
+
+**Open questions**
+- PLAN.md says Saber should use chase and whiff rate if they do as well as the score. Recommended: don't. Their fitted weights reward missing more, and they do worse on hitters not used to fit them.
+- The open questions in the entries below still stand.
+
+### 2026-12-31: S1 Stage 2, two changes to the plan
+Planning docs only. Neither of Stage 2's tests has been run on real results.
+
+**Decisions made (owner), now in PLAN.md**
+1. If the "when" test misses its 0.10 mark, the result is "can't tell" (§7). The "who" test still passes or fails.
+2. A hitter's normal isn't pulled toward the league average in the "when" test (§5). Labels still use the pull.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no SQL or metric changed.
+
+**Next**
+1. Stage 2's real tests, once, then a fresh review. Stop for the owner.
+
+**Open questions**
+- If "when" ends in "can't tell", does the study wait for M8's extra seasons before Stage 3? Recommended: yes. Bat speed isn't available for the older seasons.
+- The open questions in the entries below still stand, apart from what a failed "when" test means.
+
+### 2026-12-31: S1 Stage 2, the dry run
+Neither test has been run on real results.
+
+**Done**
+- `studies/approach/dry_run_stage2.py` measures what Stage 2's tests can detect, on shuffled games with planted effects. It takes about 25 seconds. Results are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Found**
+- The "who" test passes at least 80% of the time if the true link between approach and wOBA is about 0.65 or more.
+- The "when" test would almost surely miss a real effect. Stage 1 suggests monthly changes in approach are under about 0.15 runs per 100 pitches, worth about 7 points of wOBA. The test would find that 2% of the time.
+
+**Decisions made (owner)**
+1. A hitter's normal is not pulled toward the league average in the "when" test. PLAN.md §5 doesn't say so yet.
+2. The three smaller choices in the entry below.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the open question below. Then PLAN.md records it and the unpulled normal, before anything is run.
+2. Stage 2's real tests, once, then a fresh review.
+
+**Open questions**
+- What should a failed "when" test mean? Recommended: add a "can't tell" outcome, as Stage 3 has, keep the 0.10 mark, run both tests once, and hold Stage 3 until M8 loads more seasons unless "when" passes. Bat speed isn't available for the older seasons.
+- The open questions in the entries below still stand, apart from the pulled normal.
+
+### 2026-12-31: S1 Stage 2, the two tests are built
+Neither test has been run on real results. On the real data, only periods were counted.
+
+**Done**
+- `studies/approach/stage2.py` holds the "who" and "when" tests, and `sql/06_discipline.sql` adds chase and whiff by game. Stage 1's scores are unchanged.
+- Made-up seasons with known answers show that both tests find real effects, and that "when" isn't fooled by luck shared within a game or by good hitters staying good.
+- The building half has 645 periods from 154 hitters, close to the plan's 650.
+
+**Choices the plan left open (for the owner to confirm)**
+1. A hitter's normal comes from his other odd games on one side and his other even games on the other. Otherwise both sides would share games, and their luck.
+2. Chase and whiff are combined with the best weights for these hitters, which makes them a little harder to beat.
+3. A chase is a swing outside the zone on the study's own 7 by 7 grid.
+
+**Found**
+- Splitting a 400-pitch period into odd and even games leaves about 52 plate appearances of wOBA on each side, not the 100 the plan mentions. The dry run will show whether that is enough.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the open question below.
+2. Stage 2's dry run on planted data, then stop before the real run.
+
+**Open questions**
+- PLAN.md §5 pulls a hitter's normal toward the league average. Leave that out of the "when" test? Recommended: yes. On made-up seasons where nobody changes, pulling adds a false correlation of up to about 0.035, against a mark of 0.10. Labels would still use it.
+- The open questions in the entries below still stand, apart from whether to go on to Stage 2.
+
+### 2026-12-31: S1 Stage 1, the result
+**Stage 1 passes its marks, but only bat speed was shown to move.** Details, every variation and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Done**
+- The real checks, run once on the building half with code frozen at `2ee9d19`. Measured well: 0.66 decisions, 0.63 contact, 0.98 bat speed. Stable: 0.45 for the approach score, against 0.20 for wOBA. Moves: swing beat 100% of shuffles, decisions 69% and contact 25%.
+- A fresh AI review. The pass stands. Its main objections were accepted, and three key numbers were rechecked separately.
+
+**Found**
+- Bat speed's movement is small (about 0.3 mph a month), comes from some hitters, and fades within about 25 games.
+- No movement was detected in decisions, contact or the combined score. Small or short changes could still be there.
+
+**Decisions made (owner)**
+1. Check 3's mark went from 95% to 98.3% of shuffles, before the run. PLAN.md records it.
+2. A variation that shuffles whole series was added.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The individual pitchers a hitter faced weren't tested as an explanation.
+- The held-back hitters haven't been opened.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides whether to go on to Stage 2. If yes: build its tests, then its dry run, and stop before the real run.
+
+**Open questions**
+- Should labels use bat speed separately from the combined score? Decide before Stage 3.
+- The open questions in the entries below still stand, apart from the dry run's two, which are settled above.
+
+### 2026-12-30: S1 Stage 1, the dry run
+No check has been run on the real order of games.
+
+**Done**
+- `studies/approach/stage1.py` holds Stage 1's three checks, and `sql/05_games.sql` adds wOBA by game.
+- `studies/approach/dry_run.py` measures what the checks can detect, on shuffled games with planted changes. It takes about 30 seconds. Results are in `studies/approach/ATTEMPTS.md`.
+
+**Found**
+- Checks 1 and 2 work: a true correlation about 0.05 above the mark passes at least 80% of the time.
+- Check 3 finds a small drift in every hitter, but misses short slumps in a few hitters unless they are large.
+- Check 3 passes 15.6% of the time when nothing has changed, because any one of three parts can pass it.
+
+**Decisions made (owner)**
+1. Go on with the six scoring choices in the entry below.
+
+**Choices the plan left open (for the owner to confirm)**
+1. Check 1 uses every stretch of a season with 400 pitches in both odd and even games, not one stretch per hitter.
+2. Check 3 measures the average squared change, and counts well-measured months for more.
+
+**Not done or not checked**
+- The luck check isn't built. Stage 2 or later needs it.
+- One plate appearance in 75,234 is missing from wOBA by game, because none of that game's pitches to the hitter was scored.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the two open questions below.
+2. S1 Stage 1: run the three checks once, log them, then a fresh review.
+
+**Open questions**
+- Raise check 3's mark from 95% to 98.3% of shuffles, so chance alone passes about 5% of the time? Recommended: yes.
+- Add a logged variation that shuffles whole series instead of single games, to see whether parks and opponents explain a pass? Recommended: yes.
+- The open questions in the entries below still stand.
+
+### 2026-12-30: S1 Stage 1, decisions, contact and swing
+The three parts are built. None of Stage 1's checks has been run, and nobody's score has been looked at.
+
+**Done**
+- `studies/approach/score.py` runs `sql/02` to `04` and writes one row per hitter and game to `data/studies/approach/approach.duckdb` (private). It takes a few seconds.
+- Building half: 154 hitters, 19,171 hitter-games and 293,563 pitches. The counts match the warehouse. 0.8% of their pitches are left out, by the plan's rules.
+- 21 tests on made-up pitches check each part against answers worked out by hand. They also check that a hitter's own results never change his score, and that held-back hitters set no average.
+
+**Choices the plan left open (for the owner to confirm)**
+1. Hitters with under 1,000 pitches get no score but help set the averages.
+2. A miss costs the difference between a swing that touches the ball and one that misses, in the same count.
+3. The value of 1 mph of bat speed (about 0.004 runs a swing) compares misses with misses and contact with contact, so a miss isn't charged for twice.
+4. A swing with no bat speed, or under 50 mph, counts as average in the swing part.
+5. Shrinkage goes from pitch type, to all pitch types, to the wider area in that count, to that area in any count. The areas are rings: middle, rest of the zone, just outside, farther out.
+6. Eephus, knuckleball and unknown pitches (0.3%) are a fourth pitch group.
+
+**Not done or not checked**
+- Luck and wOBA aren't built yet. Stage 1 needs wOBA for its second check.
+- Subtracting each month's league average belongs to "normal" (PLAN.md §5), so it isn't in these scores.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: the owner confirms the choices above, then the dry run on planted data. Stop for the owner before the real checks.
+
+**Open questions**
+- The open questions in the entries below still stand.
+
+### 2026-12-30: S1 Stage 1, the hitters are split
+Only the split. No score or result was calculated.
+
+**Done**
+- `studies/approach/split.py` and `sql/01_split.sql` choose the held-back hitters as PLAN.md §6 says. The list is private, in `data/studies/approach/split.csv`. The script never replaces it: a later run only checks that it comes out the same.
+- 154 hitters in each half, with all six examples in the building half. Every group of batting side and pitches seen is even to within one hitter.
+
+**Choices the plan left open**
+1. Low, middle and high pitches seen are thirds of all 308 hitters, not of each batting side.
+2. The 1,000-pitch minimum counts every pitch, including the few kinds that scoring leaves out. That is how the plan's 308 was counted.
+3. When a group has an odd number, the extra place alternates between the halves.
+
+**Not done or not checked**
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: build decisions, contact and swing, tested on made-up rows. Then the dry run on planted data, and stop for the owner before the real checks.
+
+**Open questions**
+- The open questions in the entries below still stand.
+
+### 2026-12-30: S1, the approach study's plan
+No score or result was calculated: only rows were counted.
+
+**Done**
+- [studies/approach/PLAN.md](studies/approach/PLAN.md): the method, what counts as normal, the held-back half and the pass marks.
+- Read the earlier research. Approach scores exist, and most apparent changes within a season are noise. We found no public study that compares a hitter with his own normal and tests the order of changes against shuffled seasons.
+- Added the `/study` skill, approved by the owner, and `tests/test_studies.py`, which fails if a data file or notebook is under `studies/`.
+
+**Decisions made (owner)**
+1. The plan and its pass marks are approved.
+2. In S1, labels may use league averages from other hitters' whole 2025 season. A hitter's own data still stops before that day.
+3. Six example hitters, found by a web search, go in the building half. They are illustrations, not evidence.
+
+**Not done or not checked**
+- SEAGER's article and the closest earlier study (March 2026) are paywalled, so we can't claim to be first. Some other sources were read only in part.
+- The examples' figures are unchecked.
+- The data tests (`-m data`) were not run: no SQL or metric changed.
+
+**Next**
+1. S1 Stage 1: split the hitters, build the three parts, do the dry run on planted data, then run the stage's checks.
+
+**Open questions**
+- Stage 3 may end in "can't tell": each half has only about 43 useful cases if the labels are noise.
 
 ### 2026-12-31: M8 step (a), standard stats for 2026
 On branch `m8-standard-stats`. No downloads.

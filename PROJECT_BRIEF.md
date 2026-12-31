@@ -1,9 +1,9 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 13, Dec 30, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 14, Dec 31, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
-A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The MVP put learning ahead of polish. The next phase also aims for a finished site that other people can use. Budget: about 40 hours over the 2026 holidays for the MVP (done Dec 28, 2026), then an ongoing project that costs as close to nothing as possible to run.
+A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The MVP put learning ahead of polish. The next phase also aims for a finished site that runs beyond the owner's laptop, for people the owner invites. Budget: about 40 hours over the 2026 holidays for the MVP (done Dec 28, 2026), then an ongoing project that costs as close to nothing as possible to run.
 
 ## Problem statement
 Public baseball data is rich but scattered, and exploring it usually means knowing both where the data lives and how to query it. Build a local warehouse that joins four public sources (season stats, game and play records, pitch tracking and advanced metrics) and an agent you can chat with to explore it, grounded in tested metrics and a context library. Prove it on the 2025 season (done), then extend it to 2015–2026 and share it as a website.
@@ -30,7 +30,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 2. A documented way to get data during a season as well as after it, tested on 2025 before it is needed.
 3. A website that replaces Streamlit, with career player pages, a season picker and charts, in the chat too.
 4. An agent that improves from people's feedback, handles cause-and-effect questions honestly, and gives better answers than Google's AI Mode where Saber's data or context should matter.
-5. A public version that costs $0 a month if possible and never more than $5: a website, plus a connector for asking Saber questions from a person's own Claude account.
+5. An online version for people the owner invites, to learn how to build and run an application beyond one laptop. Strangers can't use the paid chat. It costs $0 a month if possible and never more than $5, and has a website, plus a connector for asking Saber questions from a person's own Claude account.
 6. Original insights that aren't widely published, starting with why a hitter is slumping or improving: what changed in his swing decisions, contact and swing, and what is probably luck. This is an experiment: S1 decides whether it continues, and the goal is dropped if the approach score doesn't hold up.
 
 **Non-goals (next phase):** making money, paid data feeds, open sign-up, postseason games, predictions (except odds attached to a player label, once they pass a test on a season not used to build them).
@@ -43,7 +43,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Agent, two tiers:** Tier 1 tools run tested metric SQL (standings, leaderboards, player stats). Tier 2 writes read-only SQL against the analytics layer only, guided by the context library. SQL is always shown; assumptions are stated; it asks when a term is undefined.
 - **Context library (markdown in the repo):** schema docs, glossary and business rules ("slump," "qualified"), metric definitions, worked question-to-SQL examples, agent instructions. Good logic from chats gets promoted into the library with human approval.
 - **Built to grow:** nothing hardcodes "today" or 2025; "this season" means the latest loaded season. Adding a season means adding its files and running the same load.
-- **MLB Stats API:** not used until live data is needed, with two exceptions: the cached schedule matches Savant's game IDs to Retrosheet's, and M7 tests whether the API could cover a season in progress. It never supplies a stat. The rest of the M1 code and cache stays in place, unused.
+- **MLB Stats API:** not used until live data is needed, with two exceptions: the cached schedule matches Savant's game IDs to Retrosheet's, and M7 tests on 2025 and 2026 whether the API could cover a season in progress. It never supplies a stat. The rest of the M1 code and cache stays in place, unused.
 
 ## Key decisions
 | Decision | Choice | Why / alternative |
@@ -57,7 +57,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 | Running cost | Free first, $5 a month at most, and no subscription needed to keep the project alive | Saber earns nothing. One-time fees are fine. Code stays in git and the original files stay on a drive the owner keeps, so anything online can be rebuilt. |
 | Claude connector | An extra way in, using MCP (a standard way for an AI app to call another program's tools). Private trial in M6, public in M13 | The person's own Claude plan pays for the model, not Saber's API credits. The website's chat stays, with a hard spending cap. Rejected: signing in with Claude on our site, which Anthropic doesn't permit for third-party apps, and asking people for an API key, which few fans have and which means handling their secrets. |
 | Original analysis | Studies run in Claude Code and are published in `studies/`; Saber uses only what passes. SQL first, and a machine learning model only if it clearly beats the SQL | A generic AI can't copy an insight nobody has published. Similar approach stats exist (SEAGER, Process+), so the new part is testing whether approach changes before results do. |
-| Season in progress | Design it in M7 and build it in M12 | Retrosheet and Lahman publish after the season, and the 2027 season may start late because of the lockout. Cached 2025 files allow a rehearsal now. |
+| Season in progress | Design it in M7 and build it in M12 | Retrosheet and Lahman publish after the season, and the 2027 season may start late because of the lockout. M7 rehearses on 2025 and on 2026, which Lahman doesn't cover yet, so it has the same gap 2027 will have (owner, Dec 30, 2026). |
 | FanGraphs' constants and park factors | Keep importing them; refresh on a schedule during a season | About 13 requests cover 2015 to 2026. Calculating our own is the backup if FanGraphs blocks us or its terms rule out public use. |
 | Savant and FanGraphs access | Script, with a hand download as the fallback | Changed Dec 14, 2026: the owner chose to script private, low-volume pulls, because Savant for 2015 to 2025 would be at least 300 files by hand. MLB's terms prohibit automated scripts and FanGraphs supports only its member export, so the owner accepts the risk of losing access. Scripts never work around a block. |
 | WAR | Calculate it ourselves, for any dates; FanGraphs' WAR only checks it | The study (`docs/WAR_STUDY.md`) came within 0.02 wins of FanGraphs on average for pitchers. Batters come within 0.05, using Savant's fielding. A player's total adds the two. FanGraphs' WAR is not shown. |
@@ -74,7 +74,7 @@ Files from four sources (scripted where the site allows it, otherwise downloaded
 - **Baseball Savant:** MLB's terms allow private, non-commercial use and prohibit automated scripts. The owner chose to script it anyway for private use (see Key decisions). Never commit or republish the data.
 - **FanGraphs:** the only supported export is the one-click export for members. Its terms (section 17) say to access the service only through the interface it provides. Scraping and APIs are unsupported, and users of public scraping tools report being blocked since April 2026. Our script worked on Dec 14, 2026; use the member export if it is blocked. Never commit or republish the data.
 - **Chadwick Register (player ID matching):** open license that requires attribution.
-- **MLB Stats API:** MLBAM notice allows individual, non-commercial, non-bulk use. In the MVP, only the 2025 schedule cached in M1 is used, to match game IDs. Recheck the terms before any new download.
+- **MLB Stats API (terms read Dec 30, 2026):** the notice in every response allows individual, non-commercial, non-bulk use. MLB's website terms (last updated March 11, 2025) also prohibit automated scripts, and they cover all of MLB Advanced Media's services. The owner decided on Dec 30, 2026 to script daily pulls anyway, because Saber is a personal project that will never make money. Never commit or republish the data.
 - **Baseball Reference:** restricts automated access, and its `robots.txt` sets a 3-second crawl delay and closes some pages. A few spot checks are simplest by hand.
 
 ## Risks
@@ -95,14 +95,14 @@ M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; un
 | M10 New site, run locally | It replaces Streamlit, with new navigation, a season picker, career player pages and charts, and a "What changed?" report on hitters' pages if S1 supports it |
 | M11 Harder questions | The golden set covers cause-and-effect questions, including why a hitter is slumping. Answers separate evidence from opinion. Saved chats are reviewed for new questions. The same questions are asked of Google's AI Mode and Saber, and the comparison is written up |
 | M12 Daily updates | A season in progress updates on a schedule, picks up corrections and shows how current it is |
-| M13 Public version | The site is online with a capped live chat. The Claude connector is online beside it and gets at least 15 of the 18 golden questions and 2 of the 3 traps right. Together they stay within the cost limit and share only data their sources allow |
+| M13 Online version, by invitation | The site is online, and only invited people can use its capped live chat. The Claude connector is online beside it and gets at least 15 of the 18 golden questions and 2 of the 3 traps right. Together they stay within the cost limit and share only data their sources allow |
 
 M9's research can start any time. M12 can move earlier once the 2027 season has a start date.
 
 ## Roadmap
 **Next:** milestones M6 to M13, S1 and S2 above.
 **Later:** platoon splits and runners in scoring position · CI · token cost tracking · our own run expectancy and wOBA weights, checked against FanGraphs · season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · play and pitch data before 2015 · postseason · dbt · Mariners daily briefing · orchestrator · retrieval over articles.
-**Idea, not decided:** a login so only invited people can use the public chat.
+**Leaning, to decide in M13:** a login key the owner gives to each invited person (Dec 31, 2026). Compare one key per person, which can be switched off, with a free sign-in service. The hard spending cap stays either way.
 
 ## Tooling plan
 - **Context lives in files, not chat:** CLAUDE.md (how to work in the repo), this brief (what and why), PROGRESS.md (done, next, open questions; updated and committed at the end of every session), plus `.claude/` and `.mcp.json`.

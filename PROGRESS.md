@@ -46,11 +46,14 @@ On branch `m8-standard-stats`. No downloads.
 - `context/metrics.md` still says these stats come from `fct_plays`. The numbers are the same, but change it with the next approved context edit.
 
 **Next**
-1. Owner: approve the four-line change to `context/schema.md` (its own commit), which describes the new columns and `mlb`.
+1. After merging, run `uv run saber transform` in the main checkout: the metrics need the new columns.
 2. M8 step (a), Savant pitches by day. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
 
 **Open questions**
-- The open questions in the entries below still stand, apart from adding `mlb` to `context/schema.md`, which is item 1 above.
+- The open questions in the entries below still stand, apart from adding `mlb` to `context/schema.md`, now done.
+
+**Decisions made (owner)**
+- Approved the `context/schema.md` change: the new columns, and `mlb` numbers are called provisional.
 
 ### 2026-12-31: M8 step (a), schedule, box scores and temporary IDs
 Built in the `m8-in-season` worktree while S1 runs in the main checkout. No downloads.

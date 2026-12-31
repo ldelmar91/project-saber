@@ -14,7 +14,7 @@ _Updated at the end of every session. Newest session first._
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | Not started; follows M6 |
 | M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
-| M8 2026 as a season in progress, then history back to 2015, and careers | Not started; step (a) is next |
+| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026 (Dec 31, 2026); standard stats are next |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
@@ -23,6 +23,41 @@ _Updated at the end of every session. Newest session first._
 | M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: M8 step (a), schedule, box scores and temporary IDs
+Built in the `m8-in-season` worktree while S1 runs in the main checkout. No downloads.
+
+**Done**
+- Copied M7's 2,662 new files into the main checkout's `data/raw/`, checked byte for byte. M7's originals are still in its worktree.
+- `saber in-season` builds a season in its own database (`data/in_season/`) from MLB's schedule and box scores, last season's Lahman and a dated Chadwick Register. `--check` compares every line with Retrosheet, which stays in a second database.
+- Seven staging models hold MLB's lines under the warehouse's column names. The game tables, players, teams and season totals use them only for a season Retrosheet hasn't published, labeled `mlb`.
+- Games are keyed `mlb:` plus `game_pk`, and players without a Retrosheet ID `mlb:` plus their MLB ID. `staging.unmatched_ids` lists those players.
+- A day loads only when it is complete, each score agrees, and every team code is the one in `reference/mlb_team_codes.csv`. The register stops the load if an ID has two links.
+
+**Checked**
+- 2026, with the July register: all 2,429 games, 72,295 batting lines and 20,800 pitching lines are in both. Three batting lines differ, the ones M7 found (two interference, one double play). 255 players had a temporary ID; December's register replaces them all. Nobody lacks a name.
+- 2025 the same way: two interference lines differ, and nothing else.
+- Loading two days of 2026 again changes no row in any table.
+- The 2025 warehouse, rebuilt with this code: all 28 analytics tables are the same as before (to 7 decimals).
+- All default tests pass, and the data tests pass on that rebuilt copy.
+
+**Found**
+- MLB's team "left on base" isn't the team's: it adds up each batter's. It is left blank.
+- "Faced no batter" would have dropped four real pitching lines. The rule is now "no games played".
+
+**Not done or not checked**
+- The metrics still say `retrosheet` as the source for date ranges, standings and advanced stats. Fix that with the standard stats, before `mlb` rows can reach an answer.
+- Fetching the last seven days again (rule 4) isn't built.
+- How a suspended game looks before it resumes is a guess: the cached files only show finished ones.
+- A newcomer has no batting or throwing side, height or debut date.
+
+**Next**
+1. M8 step (a): standard stats for 2026 (wOBA, FIP, wRC+) with 2025's constants, and the source labels above.
+2. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- `context/schema.md` says `season_totals_source` is `lahman` or `retrosheet`. Add `mlb` when 2026 gets near the app? It needs the owner's approval. Recommended: yes, with the standard stats.
+- The open questions in the entries below still stand.
 
 ### 2026-12-31: replan, prove 2026 without Retrosheet and Lahman first
 Planning docs only.

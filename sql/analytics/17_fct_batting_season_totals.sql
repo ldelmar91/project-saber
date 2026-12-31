@@ -27,10 +27,10 @@ with lahman as (
     group by b.season, b.player_id, b.team_id
 ),
 
-retrosheet as (
+game_lines as (  -- Retrosheet's, or MLB's for a season Retrosheet hasn't published
     select
         b.season, b.player_id, b.team_id, any_value(t.league) as league,
-        min(b.game_date) as first_game, 'retrosheet' as source,
+        min(b.game_date) as first_game, any_value(s.season_totals_source) as source,
         count(*) as games, sum(b.plate_appearances) as plate_appearances,
         sum(b.at_bats) as at_bats, sum(b.runs) as runs, sum(b.hits) as hits,
         sum(b.doubles) as doubles, sum(b.triples) as triples, sum(b.home_runs) as home_runs,
@@ -42,7 +42,7 @@ retrosheet as (
         sum(b.grounded_into_double_plays) as grounded_into_double_plays
     from analytics.fct_batting_game as b
     inner join analytics.season_sources as s
-        on s.season = b.season and s.season_totals_source = 'retrosheet'
+        on s.season = b.season and s.season_totals_source <> 'lahman'
     left join analytics.dim_teams as t on t.season = b.season and t.team_id = b.team_id
     group by b.season, b.player_id, b.team_id
 ),
@@ -57,7 +57,7 @@ both_sources as (
         * exclude (first_game),
         row_number() over (partition by season, player_id order by first_game, team_id)
             as team_order
-    from retrosheet
+    from game_lines
 )
 
 select

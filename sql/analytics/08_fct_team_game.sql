@@ -4,6 +4,7 @@
 -- team_earned_runs can be lower than the sum of the team's pitchers, so it doesn't match
 -- fct_team_season.pitcher_earned_runs (design doc section 5). For a team ERA, add up
 -- earned_runs in fct_pitching_game. Counts only. Source: Retrosheet.
+-- A season Retrosheet hasn't published comes from the MLB Stats API instead, never both.
 -- reached_with_no_out_made counts every time a batter reached without a hit, walk, hit by pitch
 -- or interference and no out was made: errors, but also some fielder's choices and dropped third
 -- strikes. For errors only, use fct_plays.batter_reached_on_error.
@@ -63,4 +64,8 @@ select
     double_plays,
     triple_plays,
     passed_balls
-from staging.retrosheet_team_games;
+from staging.retrosheet_team_games
+union all by name
+select *
+from staging.mlb_team_games
+where season not in (select season from staging.retrosheet_games);

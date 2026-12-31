@@ -19,7 +19,7 @@ from saber import __version__
 from saber.config import SEASON, SEASON_END, SEASON_START, SEASON_WINDOWS, get_settings
 from saber.db import connect, create_raw_tables
 from saber.download import FetchError, FetchResult, PoliteClient, fetch_files
-from saber.ingest import rehearsal
+from saber.ingest import in_season, rehearsal
 from saber.ingest.backfill import backfill
 from saber.ingest.client import StatsApiClient
 from saber.ingest.verify import verify
@@ -255,6 +255,34 @@ def cmd_rehearse(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_in_season(args: argparse.Namespace) -> int:
+    """Build a season from in-season sources only, in its own database (M8, step a)."""
+    s = get_settings()
+    folder = s.data_dir / "in_season"
+    db_path, truth_path = folder / f"{args.season}.duckdb", folder / f"{args.season}_truth.duckdb"
+    try:
+        db_path.unlink(missing_ok=True)  # only ever this command's own files, rebuilt every time
+        with connect(db_path) as con:
+            counts = in_season.build(con, s.raw_dir, args.season, args.register)
+            for table in ("fct_games", "fct_batting_game", "fct_pitching_game", "dim_players"):
+                print(f"built   analytics.{table}  {counts[f'analytics.{table}']:,} rows")
+            players, share = in_season.unmatched(con)
+            if players:
+                print(
+                    f"warning: {players} players have a temporary ID, with {share:.1%} of plate "
+                    "appearances (staging.unmatched_ids)"
+                )
+            if args.check:
+                truth_path.unlink(missing_ok=True)
+                with connect(truth_path) as truth:
+                    in_season.build_truth(truth, s.raw_dir, args.season)
+                print(f"\n{in_season.report(in_season.prove(con, truth_path))}")
+    except (LoadError, OSError, duckdb.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     """Run, resume or show a golden-set eval. Only --yes lets it send anything."""
     # Imported here: only this command needs the agent and the judge.
@@ -478,6 +506,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--season", type=int, choices=SEASON_WINDOWS, default=SEASON, help=f"default: {SEASON}"
     )
     practice.set_defaults(func=cmd_rehearse)
+    current = sub.add_parser(
+        "in-season", help="build a season without its Retrosheet or Lahman, in its own database"
+    )
+    current.add_argument("--season", type=int, choices=SEASON_WINDOWS, required=True)
+    current.add_argument(
+        "--register", metavar="DATE", help="use this older Chadwick Register, such as 2026-07-01"
+    )
+    current.add_argument(
+        "--check", action="store_true", help="then compare every line with Retrosheet"
+    )
+    current.set_defaults(func=cmd_in_season)
     return parser
 
 

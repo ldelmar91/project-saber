@@ -1,6 +1,7 @@
-"""Load one day of cached MLB Stats API games into raw tables. Unused until live data.
+"""Load one day of cached MLB Stats API games into raw tables, for a season in progress.
 
-The tables are defined in sql/raw_mlb/ and are not part of the warehouse.
+A day loads only when it is complete (docs/INGEST_DESIGN.md, rule 5), and only when every team's
+code is the one in reference/mlb_team_codes.csv.
 
 Idempotent: loading a day deletes that day's rows and reinserts them in one transaction.
 Days are keyed on completed_date, the day a game finished.
@@ -8,8 +9,10 @@ Days are keyed on completed_date, the day a game finished.
 
 from __future__ import annotations
 
+import csv
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -17,9 +20,14 @@ from typing import Any
 
 import duckdb
 
+from saber.config import REFERENCE_DIR
 from saber.db import transaction
+from saber.raw_load import LoadError
 
 Row = dict[str, Any]
+
+# Final, postponed and cancelled, as codedGameState.
+SETTLED = ("F", "D", "C")
 
 # Stats to load, by their name in the JSON. Column names are the snake_case version.
 BATTING_STATS = (
@@ -62,14 +70,45 @@ def completed_games(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]
     ]
 
 
-def load_day(con: duckdb.DuckDBPyConnection, raw_dir: Path, completed_date: date) -> LoadResult:
+def unfinished_games(schedule: dict[str, Any], day: date) -> list[str]:
+    """Return "game_pk (state)" for each game on `day` that hasn't been played out or called off.
+
+    A suspended game doesn't hold up its day: it counts on the day it is finished.
+    """
+    return [
+        f"{game['gamePk']} ({game['status']['detailedState']})"
+        for listing in schedule["dates"]
+        if listing["date"] == day.isoformat()
+        for game in listing["games"]
+        if game["status"]["codedGameState"] not in SETTLED
+        and not game["status"]["detailedState"].startswith("Suspended")
+    ]
+
+
+def team_codes(season: int, path: Path = REFERENCE_DIR / "mlb_team_codes.csv") -> dict[int, str]:
+    """Return each MLB team's abbreviation in a season, from the hand-checked list of codes."""
+    with path.open(encoding="utf-8", newline="") as file:
+        rows = sorted(csv.DictReader(file), key=lambda row: int(row["first_season"]))
+    return {
+        int(row["mlb_team_id"]): row["mlb_abbreviation"]
+        for row in rows
+        if int(row["first_season"]) <= season
+    }
+
+
+def load_day(
+    con: duckdb.DuckDBPyConnection, raw_dir: Path, completed_date: date, codes: Mapping[int, str]
+) -> LoadResult:
     """Replace every raw row for completed_date with what the cache holds for that day.
 
-    Needs the tables from db.create_raw_tables(con, "raw_mlb"). Raises
-    FileNotFoundError when a file is not cached and KeyError when an expected field is missing;
-    the database is then unchanged.
+    `codes` is team_codes for the season. Needs the tables from db.create_raw_tables. The database
+    is unchanged when this raises: LoadError when the day isn't complete, a box score disagrees
+    with the final score, or a team's code is new or changed; FileNotFoundError when a file is not
+    cached; KeyError when an expected field is missing.
     """
     schedule = _read_json(raw_dir / "schedule" / f"{completed_date.isoformat()}.json")
+    if waiting := unfinished_games(schedule, completed_date):
+        raise LoadError(f"{completed_date} isn't complete: {', '.join(waiting)}")
     tables: dict[str, list[Row]] = {
         "schedule_games": [],
         "boxscore_team": [],
@@ -86,6 +125,7 @@ def load_day(con: duckdb.DuckDBPyConnection, raw_dir: Path, completed_date: date
         tables["schedule_games"].append(keys | _game_row(game))
         for side in ("away", "home"):
             team = boxscore["teams"][side]
+            _check_team(game, team, side, codes)
             tables["boxscore_team"].append(keys | _team_row(team, side))
             tables["boxscore_batting"] += [keys | row for row in _batting_rows(team)]
             tables["boxscore_pitching"] += [keys | row for row in _pitching_rows(team)]
@@ -99,6 +139,24 @@ def load_day(con: duckdb.DuckDBPyConnection, raw_dir: Path, completed_date: date
         batting_rows=len(tables["boxscore_batting"]),
         pitching_rows=len(tables["boxscore_pitching"]),
     )
+
+
+def _check_team(
+    game: dict[str, Any], team: dict[str, Any], side: str, codes: Mapping[int, str]
+) -> None:
+    """Raise LoadError if the team's code isn't the listed one or its runs aren't the score."""
+    info = team["team"]
+    if codes.get(info["id"]) != info["abbreviation"]:
+        raise LoadError(
+            f"game {game['gamePk']}: MLB calls team {info['id']} ({info['name']}) "
+            f"{info['abbreviation']}, but reference/mlb_team_codes.csv has "
+            f"{codes.get(info['id'], 'no code')}. Add its new code there by hand"
+        )
+    runs, score = team["teamStats"]["batting"]["runs"], game["teams"][side]["score"]
+    if runs != score:
+        raise LoadError(
+            f"game {game['gamePk']}: the {side} box score has {runs} runs and the schedule {score}"
+        )
 
 
 def _game_row(game: dict[str, Any]) -> Row:

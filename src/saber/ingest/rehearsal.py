@@ -17,7 +17,7 @@ import duckdb
 from saber.config import SEASON_WINDOWS, SQL_DIR
 from saber.db import create_raw_tables
 from saber.ingest.backfill import iter_days
-from saber.load import load_day
+from saber.load import load_day, team_codes
 from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet
 from saber.transform import run_transforms
 
@@ -51,7 +51,6 @@ def build(
     if lahman_season >= season:
         raise ValueError(f"Lahman {lahman_season} would not exist during {season}")
     create_raw_tables(con)
-    create_raw_tables(con, "raw_mlb")
     lahman.load(con, raw_dir, lahman_season)
     chadwick.load(con, raw_dir, season)
     retrosheet.load(con, raw_dir, season)
@@ -70,9 +69,10 @@ def replay(
 ) -> int:
     """Load each day of the season in order, a game on the day it finished. Returns the games."""
     window = SEASON_WINDOWS[season]
+    codes = team_codes(season)
     games = 0
     for day in iter_days(window.start, window.end):
-        games += load_day(con, raw_dir, day).games
+        games += load_day(con, raw_dir, day, codes).games
         if day.day == 1:
             log(f"{day}  {games:,} games so far")
     return games

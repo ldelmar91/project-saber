@@ -29,20 +29,42 @@ def people_files(raw_dir: Path) -> list[RemoteFile]:
     ]
 
 
-def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str, int]:
+def load(
+    con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int, edition: str | None = None
+) -> dict[str, int]:
     """Replace the whole register, and return the rows loaded. It has no seasons to choose from.
 
-    Needs the table from db.create_raw_tables. Raises LoadError when a file or column is missing,
-    and duckdb.Error when a value doesn't fit its column.
+    `edition` is the date of an older copy in chadwick_history/, for replaying a past season with
+    the links that existed then. Needs the table from db.create_raw_tables. Raises LoadError when
+    a file or column is missing or an ID links to two others, and duckdb.Error when a value
+    doesn't fit its column.
     """
     paths = [file.path for file in people_files(raw_dir)]
+    if edition:
+        paths = [raw_dir / "chadwick_history" / edition / path.name for path in paths]
     missing = [path.name for path in paths if not path.exists()]
     if missing:
         raise LoadError(
             f"{paths[0].parent} is missing {', '.join(missing)}. Run `saber fetch` first"
         )
     with transaction(con):
-        return {"chadwick_people": load_csv(con, paths, "chadwick_people")}
+        rows = load_csv(con, paths, "chadwick_people")
+        _check_links(con)
+    return {"chadwick_people": rows}
+
+
+def _check_links(con: duckdb.DuckDBPyConnection) -> None:
+    """Raise LoadError if an MLB ID has two Retrosheet IDs, or the reverse."""
+    repeats = con.execute("""
+        select 'MLB ID ' || key_mlbam from raw.chadwick_people
+        where key_mlbam is not null group by key_mlbam having count(*) > 1
+        union all
+        select 'Retrosheet ID ' || key_retro from raw.chadwick_people
+        where key_retro is not null group by key_retro having count(*) > 1
+        order by 1 limit 5
+    """).fetchall()
+    if repeats:
+        raise LoadError(f"the register repeats {', '.join(row[0] for row in repeats)}")
 
 
 def check_people_csv(body: bytes) -> str | None:

@@ -35,10 +35,13 @@ Done in its own worktree while S1 runs in the main checkout.
 **Decisions made (owner)**
 1. Script the MLB Stats API, daily pulls included, for private use. Reason: Saber is personal and will never make money.
 2. Rehearse on 2026 too, because Lahman doesn't cover it yet, just as it won't cover 2027.
+3. Retrosheet is the source of truth for every game that both it and the MLB API have (Dec 31, 2026). Settle how unmatched IDs are handled before loading 2026 into the warehouse.
 
 **Found**
 - Box scores match Retrosheet on 41 of 42 stats in every 2025 line, and 40 of 42 in 2026.
 - On July 1, 2026, 1 of 152 rookies had a Retrosheet ID; all had an MLB ID.
+- Retrosheet publishes twice a year, and a finished season first appears in December.
+- Identical game lines alone link all 256 of 2026's rookies to the right Retrosheet ID.
 - Two traps raise no error: a team code that changes (OAK to ATH), and a doubleheader label left on a single game.
 
 **Not done or not checked**

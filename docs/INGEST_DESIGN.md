@@ -3,7 +3,7 @@
 _Draft, Dec 30, 2026. Waiting for the owner's approval. M12 builds it. Until then the MLB Stats API still supplies no stat._
 
 ## The problem
-Lahman is published once a year, months after the season, and Retrosheet also publishes after it. During 2027 neither will have the season being played. 2026 has the same gap today: Retrosheet has it and Lahman doesn't. So M7 replayed 2026 as if it were in progress, using only what would have existed, and checked it against Retrosheet. 2025 was replayed the same way.
+Lahman is published once a year, months after the season. Retrosheet publishes twice a year, and a finished season first appears in the late-fall release: 2026 arrived on [December 11, 2026](https://www.retrosheet.org/fall2026release.html), about two and a half months after the regular season. Each release also corrects older seasons (9,171 games in that one). During 2027 neither will have the season being played. 2026 has the same gap today: Retrosheet has it and Lahman doesn't. So M7 replayed 2026 as if it were in progress, using only what would have existed, and checked it against Retrosheet. 2025 was replayed the same way.
 
 The common public answer is the one proposed here: finished seasons from Lahman, and the current one refreshed daily from the MLB Stats API ([example](https://baseballdatahub.com/about/data-sources)).
 
@@ -62,14 +62,40 @@ Our own averages aren't reliably better, even in mid-July: by then wRC+ is as go
 Not available during a season: Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
 
 ## Proposed rules
-1. **One source per season, as now.** `analytics.season_sources` gets a third value, `mlb`, for a season Retrosheet doesn't have. One season never mixes sources, and every answer names its source and calls the numbers provisional.
+1. **Retrosheet is the source of truth (owner, Dec 31, 2026).** For any game both sources have, Retrosheet's record is the answer and the API's only checks it. `analytics.season_sources` gets a third value, `mlb`, for a season Retrosheet hasn't published. A season never mixes sources, and answers from `mlb` name it and call the numbers provisional.
 2. **Key in-season games on `game_pk`,** which never changes. The Retrosheet-style ID is a label until Retrosheet publishes. This is an exception to hard rule 5 and needs approval.
-3. **Temporary player IDs.** A player with no Retrosheet ID gets `mlb:` and the MLB ID, and is never dropped. Each run looks for a real ID, and swaps it in everywhere in one transaction.
+3. **Temporary player IDs.** A player with no Retrosheet ID gets `mlb:` and the MLB ID, and is never dropped. "IDs that don't match" below says how he gets a real one.
 4. **Fetch the last seven days again, every day.** MLB's scorer can change a call for 24 hours, and a change can be [requested for 72](https://www.mlb.com/glossary/rules/official-scorer). Seven days adds a margin, at about 105 box scores a night. Today a cached file is never fetched again, so this needs a refresh option.
 5. **A day counts once it is complete:** every scheduled game is final or postponed, and each box score agrees with the score. Otherwise the day before stays the latest.
 6. **Check for traps on every run:** team codes against last season's, players without an ID, and games without a match. A new or changed team code stops the load.
-7. **The switch after the season:** when Retrosheet publishes, compare first with this same rehearsal, then replace the season. Lahman takes over season totals when it arrives, as now.
-8. **The clock never chooses data.** The daily command takes its dates from the schedule and the last loaded day, so hard rule 1 stands.
+7. **The switch after the season:** when Retrosheet publishes, compare first with this same rehearsal, then replace the season. If the API has a finished game that Retrosheet lacks, the switch stops and lists it, so no game disappears unnoticed. Lahman takes over season totals when it arrives, as now.
+8. **Refresh after each Retrosheet release:** twice a year, download every loaded season again and reload it, because a cached file is never replaced by itself. Report what changed.
+9. **The clock never chooses data.** The daily command takes its dates from the schedule and the last loaded day, so hard rule 1 stands.
+
+## IDs that don't match
+Try each step in order, and stop at the first that gives one answer. Names are never used to match, only shown to the person who decides.
+
+| Step | How | Result on 2026 |
+|---|---|---|
+| 1. Register | The Chadwick Register links the MLB ID to a Retrosheet ID | All 1,472 players with December's copy; 1 of 152 rookies with July's |
+| 2. Game lines, once Retrosheet has the season | One Retrosheet player has an identical line in every game the MLB player appeared in, for the same team | 1,468 of 1,472 players, all 256 rookies included, and none wrong |
+| 3. A person | The rest are listed with names and games. The answer goes in a small file in `reference/` | 4 players if step 1 is skipped: two had one line that fits several players, two had no full match |
+
+Step 2 leaves out double plays and interference, the only stats that ever differed. It was tested by hiding the register's links and comparing the result with them.
+
+| Case | Handling |
+|---|---|
+| During the season, no Retrosheet ID | Keep the temporary ID. Stats, leaders and search all work, because the MLB ID is stable |
+| A real ID appears | Replace the temporary one everywhere in one transaction, and record the pair |
+| Still no ID after the switch | Retrosheet's lines are the answer, under Retrosheet's ID. Savant data for that MLB ID is held out and reported until a person links it |
+| One MLB ID with two Retrosheet IDs, or the reverse | Stop the load. The register has none today |
+| A pitching line for someone who faced no batter | Leave it out and count it: two a season, and Retrosheet has none of them |
+| A game with no match | Match on date, home team and game number, then check the away team and score, as `staging.game_matches` does now. Every 2025 and 2026 game matched |
+| A team code that is new or changed | Stop the load and add the code by hand |
+
+A table, `staging.unmatched_ids`, lists every open case with the step it reached, and `saber load` warns about it.
+
+**For 2026 in M8:** Retrosheet is already published, so it is the answer for every game and no player needs a temporary ID. The API adds the `game_pk` links that Savant needs, and team and player names until Lahman arrives. Load the Register and settle these rules before the other sources.
 
 ## Build order for M12
 1. Schedule, box scores, temporary IDs and standard stats. This alone gives standings, leaders, wOBA, FIP and wRC+.
@@ -91,5 +117,5 @@ M8 can use two parts sooner: 2026 needs team and player names without Lahman, an
 - The feed test is ten games.
 
 ## Decisions for the owner
-1. Approve the sources and rules above, including rule 2's exception.
+1. Approve the sources and rules above, including rule 2's exception and the steps for unmatched IDs.
 2. FanGraphs' constants: weekly in season is the recommendation, since last season's are already close.

@@ -57,7 +57,7 @@ select
     r.games_with_3_pa,
     r.pitching_games,
     r.outs_pitched,
-    'retrosheet' as source
+    (select s.games_source from analytics.season_sources as s where s.season = $season) as source
 from rule as r
 left join previous_season as ps on ps.player_id = r.player_id
 left join analytics.dim_players as pl on pl.player_id = r.player_id

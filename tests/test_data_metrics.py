@@ -41,7 +41,7 @@ def test_lahman_is_complete_for_2025(con):
     row = con.execute(
         "select * exclude (season) from analytics.season_sources where season = ?", [SEASON]
     ).fetchone()
-    assert row == (True, "lahman", 30, 30, 4860, 4860)
+    assert row == (True, "lahman", "retrosheet", 30, 30, 4860, 4860)
 
 
 def test_2025_season_lines_come_from_lahman(con):

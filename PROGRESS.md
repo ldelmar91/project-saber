@@ -14,7 +14,7 @@ _Updated at the end of every session. Newest session first._
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | Not started; follows M6 |
 | M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
-| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026 (Dec 31, 2026); standard stats are next |
+| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026, and the standard stats, which match too (Dec 31, 2026); Savant by day is next |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
@@ -23,6 +23,37 @@ _Updated at the end of every session. Newest session first._
 | M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: M8 step (a), standard stats for 2026
+On branch `m8-standard-stats`. No downloads.
+
+**Done**
+- wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K are now counted from the game tables, not from the plays, so they work with box scores alone. WPA still needs plays.
+- A season in progress uses the last constants and park factors FanGraphs published. `published_season` in `season_constants` and `park_factors` says which season they are from. A finished season never borrows any.
+- Metrics no longer say `retrosheet` for every date range, standing and advanced stat. They name `season_sources.games_source`: `retrosheet`, `mlb`, or both when the dates cross.
+- `saber in-season --check` now also compares the standings, season lines and advanced stats with Retrosheet, and measures the error last season's constants cause.
+- Fixed: two teams a player joined in the same place (12 players in 2025) could be listed in either order.
+
+**Checked**
+- Plays and game tables give the same counts for all 71,550 batting and 20,868 pitching lines of 2025.
+- 2025's Tier 1 metrics: 202 calls, 33,312 rows, the same before and after, except the team order fixed above.
+- 2026 and 2025 with their final constants: every standing, season line and advanced stat equals the Retrosheet version. One 2026 player is missing: a pinch-runner whose only stat is WPA.
+- 2026 with 2025's constants: wOBA is 0.0025 off on average (0.004 at most), wRC+ 0.14 (1) and FIP 0.04 (0.04), as the design expected.
+
+**Not done or not checked**
+- An answer doesn't say yet that a season's constants are last season's. Only the tables do. Settle it before 2026 reaches the app.
+- 2025 can't be run on 2024's constants: 2024's park factors were never downloaded. Its stats are blank until the final constants load.
+- `context/metrics.md` still says these stats come from `fct_plays`. The numbers are the same, but change it with the next approved context edit.
+
+**Next**
+1. After merging, run `uv run saber transform` in the main checkout: the metrics need the new columns.
+2. M8 step (a), Savant pitches by day. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- The open questions in the entries below still stand, apart from adding `mlb` to `context/schema.md`, now done.
+
+**Decisions made (owner)**
+- Approved the `context/schema.md` change: the new columns, and `mlb` numbers are called provisional.
 
 ### 2026-12-31: M8 step (a), schedule, box scores and temporary IDs
 Built in the `m8-in-season` worktree while S1 runs in the main checkout. No downloads.

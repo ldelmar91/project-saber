@@ -1,10 +1,13 @@
 """Tests for a season built from in-season sources only, with hand-made rows."""
 
+from datetime import date
+
 import duckdb
 import pytest
 
+from saber import metrics
 from saber.db import connect, create_raw_tables, transaction
-from saber.ingest.in_season import LINES, prove, report, unmatched
+from saber.ingest.in_season import LINES, _compare_rows, _errors, prove, report, unmatched
 from saber.load import BATTING_STATS, PITCHING_STATS, _pick
 from saber.sources import mlb_schedule
 from saber.transform import run_transforms
@@ -58,8 +61,8 @@ def add_line(con, table, pk, player, team=SEA, name="Someone New", **values):
            player_id=player, full_name=name, **row)  # fmt: skip
 
 
-def add_retrosheet_game(con, gid="SEA202604010", day="2026-04-01"):
-    insert(con, "retrosheet_gameinfo", season=2026, gid=gid, date=day, number=0,
+def add_retrosheet_game(con, gid="SEA202604010", day="2026-04-01", season=2026):
+    insert(con, "retrosheet_gameinfo", season=season, gid=gid, date=day, number=0,
            gametype="regular", hometeam="SEA", visteam="ATH", hruns=1, vruns=0)  # fmt: skip
 
 
@@ -171,6 +174,112 @@ def test_the_season_is_labeled_mlb_until_retrosheet_has_it(con):
     assert rows(con, source) == [("retrosheet", 1)]
     assert rows(con, totals) == [("rook001", "retrosheet", 1)]
     assert unmatched(con) == (0, 0)
+
+
+def add_constants(con, season, woba=0.3, factor=100):
+    row = dict.fromkeys(
+        ("wOBAScale", "R/PA", "cFIP", "wBB", "wHBP", "w1B", "w2B", "w3B", "wHR", "R/W", "runSB",
+         "runCS"), 1,
+    )  # fmt: skip
+    row |= {"season": season, "wOBA": woba}
+    con.execute(
+        f"insert into raw.fangraphs_constants ({', '.join(f'"{name}"' for name in row)}) "
+        f"values ({', '.join('?' * len(row))})",
+        list(row.values()),
+    )
+    con.execute(
+        'insert into raw.fangraphs_park_factors (season, "Team", "Basic (5yr)") values (?, ?, ?)',
+        [season, "Mariners", factor],
+    )
+
+
+def published(con):
+    constants = "select season, published_season, league_woba from analytics.season_constants"
+    parks = "select season, team_id, published_season, park_factor from analytics.park_factors"
+    return rows(con, constants + " order by 1"), rows(con, parks + " where season = 2026")
+
+
+def test_a_season_in_progress_borrows_the_last_seasons_constants(con):
+    add_game(con, 1, "2026-04-01")
+    add_constants(con, 2024, woba=0.1)
+    add_constants(con, 2025, woba=0.3, factor=90)
+    run_transforms(con)
+    assert published(con) == (
+        [(2024, 2024, 0.1), (2025, 2025, 0.3), (2026, 2025, 0.3)],
+        [(2026, "SEA", 2025, 0.9)],
+    )
+    # Its own replace them as soon as they are loaded.
+    add_constants(con, 2026, woba=0.5, factor=110)
+    run_transforms(con)
+    constants, parks = published(con)
+    assert constants[-1] == (2026, 2026, 0.5)
+    assert parks == [(2026, "SEA", 2026, 1.1)]
+
+
+def test_a_finished_season_never_borrows_constants(con):
+    add_game(con, 1, "2026-04-01")
+    add_retrosheet_game(con)
+    add_constants(con, 2025)
+    run_transforms(con)
+    assert published(con) == ([(2025, 2025, 0.3)], [])
+
+
+def test_metrics_name_the_mlb_api_as_the_source(con):
+    add_game(con, 1, "2026-04-01")
+    add_line(con, "boxscore_batting", 1, VETERAN, hits=2, at_bats=4, plate_appearances=4)
+    add_line(con, "boxscore_pitching", 1, ROOKIE, team=ATH, outs=24, batters_faced=30)
+    add_constants(con, 2025)
+    run_transforms(con)
+    day = date(2026, 4, 1)
+    for found in (
+        metrics.standings(con, day, day),
+        metrics.standings_by_date(con, day, day),
+        metrics.batting_lines_by_dates(con, day, day),
+        metrics.pitching_lines_by_dates(con, day, day),
+        metrics.batting_leaders_by_dates(con, day, day, "batting_average"),
+        metrics.pitching_leaders_by_dates(con, day, day, "earned_run_average"),
+        metrics.advanced_season_lines(con, 2026, 2026),
+        metrics.advanced_lines_by_dates(con, day, day),
+        metrics.advanced_leaders(con, 2026, "woba"),
+        metrics.advanced_leaders_by_dates(con, day, day, "woba"),
+        metrics.player_roles(con, 2026),
+    ):
+        assert {row["source"] for row in found} == {"mlb"}
+    # wOBA and FIP work from box scores alone.
+    lines = {r["player_id"]: r for r in metrics.advanced_season_lines(con, 2026, 2026)}
+    assert lines["known001"]["woba"] == 0.5  # two singles, each worth 1 here, in four at-bats
+    assert lines["mlb:999"]["fip"] == 1  # nothing but the constant
+
+
+def test_dates_across_a_finished_season_and_one_in_progress_name_both_sources(con):
+    add_retrosheet_game(con, "SEA202504010", "2025-04-01", season=2025)
+    insert(con, "retrosheet_teamstats", season=2025, gid="SEA202504010", team="SEA",
+           stattype="value", gametype="regular", date="2025-04-01", vishome="h")  # fmt: skip
+    add_game(con, 1, "2026-04-01")
+    add_line(con, "boxscore_batting", 1, VETERAN, hits=1)
+    run_transforms(con)
+    [line] = metrics.batting_lines_by_dates(con, date(2025, 4, 1), date(2026, 4, 1))
+    assert line["source"] == "mlb and retrosheet"
+
+
+def test_comparing_metrics_uses_real_ids_and_skips_labels():
+    ours = [{"player_id": "mlb:999", "hits": 3, "runs": 1, "source": "mlb"}]
+    theirs = [
+        {"player_id": "rook001", "hits": 2, "runs": 1, "source": "retrosheet"},
+        {"player_id": "extra001", "hits": 0, "runs": 0, "source": "retrosheet"},
+    ]
+    assert _compare_rows(ours, theirs, {"mlb:999": "rook001"}) == (1, 1, {"hits": 1})
+
+
+def test_constant_errors_count_only_players_with_enough_chances():
+    def line(player, woba, pa):
+        return {"player_id": player, "woba": woba, "wrc_plus": None, "fip": None,
+                "plate_appearances": pa, "outs_pitched": None}  # fmt: skip
+
+    ours = [line("a", 0.31, 100), line("b", 0.4, 99)]
+    [(stat, players, mean, most)] = _errors(ours, [line("a", 0.3, 100), line("b", 0.1, 99)], {})
+    assert (stat, players) == ("woba", 1)
+    assert (mean, most) == pytest.approx((0.01, 0.01))
 
 
 @pytest.fixture

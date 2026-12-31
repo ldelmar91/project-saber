@@ -62,7 +62,11 @@ select
     round(r.on_base_percentage, 3) as on_base_percentage,
     round(r.slugging_percentage, 3) as slugging_percentage,
     round(r.on_base_percentage + r.slugging_percentage, 3) as on_base_plus_slugging,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from rates as r
 left join analytics.dim_players as p on p.player_id = r.player_id
 order by p.player_name, r.player_id, r.teams

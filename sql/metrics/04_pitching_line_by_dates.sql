@@ -48,7 +48,11 @@ select
     l.pitcher_strikeouts,
     round(27 * l.earned_runs / nullif(l.outs_pitched, 0), 2) as earned_run_average,
     round(3 * (l.walks_allowed + l.hits_allowed) / nullif(l.outs_pitched, 0), 2) as whip,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from lines as l
 left join analytics.dim_players as p on p.player_id = l.player_id
 order by p.player_name, l.player_id, l.teams

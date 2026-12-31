@@ -1,29 +1,42 @@
 """Build a season from in-season sources only, in its own database, then check it.
 
-M8 step (a), from docs/INGEST_DESIGN.md. The database never sees the season's Retrosheet or
-Lahman files, so it holds what would exist while the season is played. `prove` then compares it
-with Retrosheet, which stays in a second database.
+M8 step (a), from docs/INGEST_DESIGN.md. The database never sees the season's Retrosheet, Lahman
+or final FanGraphs files, so it holds what would exist while the season is played. `check` then
+compares it with a copy that has made the switch to Retrosheet.
 """
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import duckdb
 
+from saber import metrics
 from saber.config import SEASON_WINDOWS, SQL_DIR
-from saber.db import create_raw_tables, transaction
+from saber.db import connect, create_raw_tables, transaction
 from saber.ingest.backfill import iter_days
 from saber.load import load_day, team_codes
-from saber.sources import chadwick, lahman, mlb_schedule, retrosheet
+from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet
 from saber.transform import run_transforms
 
-# The staging models the truth database needs. The rest would only slow it down.
-TRUTH_MODELS = (
-    "06_retrosheet_games", "07_retrosheet_team_games", "08_retrosheet_batting",
-    "09_retrosheet_pitching", "10_chadwick_people",
+# The models that depend on FanGraphs' constants, in build order.
+CONSTANT_MODELS = (
+    "staging/20_fangraphs_constants", "staging/21_fangraphs_park_factors",
+    "analytics/20_season_constants", "analytics/21_park_factors", "analytics/22_league_baselines",
+)  # fmt: skip
+# Metric columns that can't match: labels, names the switched copy lacks, and stats that need
+# plays or fielding totals the box scores don't give.
+NOT_COMPARED = {
+    "source", "counts_source", "player_name", "wpa", "pitcher_wpa", "war", "batter_war",
+    "pitcher_war", "double_plays",
+}  # fmt: skip
+# Stats that use the constants, with the count and minimum for a fair average error.
+CONSTANT_STATS = (
+    ("woba", "plate_appearances", 100), ("wrc_plus", "plate_appearances", 100),
+    ("fip", "outs_pitched", 60),
 )  # fmt: skip
 # Table to compare, its key, and columns the API has no value for or defines differently.
 LINES = {
@@ -76,6 +89,11 @@ class Proof:
     temporary_ids: int = 0
     unresolved_ids: int = 0  # temporary IDs that today's register still can't replace
     unnamed: int = 0  # players or teams with a line and no name
+    # With the season's final constants. Per metric: rows compared, rows on one side only, and
+    # the rows that differ in each column.
+    metrics: dict[str, tuple[int, int, dict[str, int]]] = field(default_factory=dict)
+    # With last season's constants. Stat, players, average error, largest error.
+    errors: list[tuple[str, int, float, float]] = field(default_factory=list)
 
 
 def build(
@@ -87,11 +105,16 @@ def build(
 ) -> dict[str, int]:
     """Load the season day by day as it would arrive, and return the rows in each model.
 
-    `edition` is the Chadwick Register copy to use, such as 2026-07-01. Lahman is last season's.
+    `edition` is the Chadwick Register copy to use, such as 2026-07-01. Lahman and FanGraphs'
+    constants are last season's.
     """
     create_raw_tables(con)
     lahman.load(con, raw_dir, season - 1)
     chadwick.load(con, raw_dir, season, edition)
+    if _has_constants(raw_dir, season - 1):
+        fangraphs.load_constants(con, raw_dir, season - 1)
+    else:
+        log(f"warning: no FanGraphs constants for {season - 1}, so wOBA, wRC+ and FIP are blank")
     with transaction(con):
         mlb_schedule.load_teams(con)
     codes = team_codes(season)
@@ -104,14 +127,95 @@ def build(
     return run_transforms(con)
 
 
-def build_truth(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> None:
-    """Load Retrosheet's season and today's register, with only the staging `prove` needs."""
-    create_raw_tables(con)
-    retrosheet.load(con, raw_dir, season)
-    chadwick.load(con, raw_dir, season)
-    con.execute("create schema if not exists staging")
-    for model in TRUTH_MODELS:
-        con.execute((SQL_DIR / "staging" / f"{model}.sql").read_text(encoding="utf-8"))
+def _has_constants(raw_dir: Path, season: int) -> bool:
+    return all(fangraphs.season_file(raw_dir, season, table).exists() for table in fangraphs.GUTS)
+
+
+def check(db_path: Path, raw_dir: Path, season: int) -> Proof:
+    """Compare a database `build` made with Retrosheet, and return what differs.
+
+    Makes two copies beside it: one switched to Retrosheet with today's register and the season's
+    final constants, and one that only gets those constants. `db_path` itself isn't changed, and
+    must not be open.
+    """
+    truth_path = db_path.with_name(f"{db_path.stem}_truth.duckdb")
+    final_path = db_path.with_name(f"{db_path.stem}_final.duckdb")
+    for path in (truth_path, final_path):
+        shutil.copyfile(db_path, path)
+    with connect(truth_path) as truth:
+        retrosheet.load(truth, raw_dir, season)
+        chadwick.load(truth, raw_dir, season)
+        fangraphs.load_constants(truth, raw_dir, season)
+        run_transforms(truth)
+        wanted = _metric_rows(truth, season)
+    with connect(final_path) as final:
+        fangraphs.load_constants(final, raw_dir, season)
+        for model in CONSTANT_MODELS:
+            final.execute((SQL_DIR / f"{model}.sql").read_text(encoding="utf-8"))
+        with_final = _metric_rows(final, season)
+    with connect(db_path, read_only=True) as con:
+        with_last = _metric_rows(con, season)
+        proof = prove(con, truth_path)
+        real = dict(con.execute("select player_id, retrosheet_id from real_ids").fetchall())
+    for name, rows in wanted.items():
+        proof.metrics[name] = _compare_rows(with_final[name], rows, real)
+    proof.errors = _errors(
+        with_last["advanced_season_lines"], wanted["advanced_season_lines"], real
+    )
+    return proof
+
+
+def _metric_rows(con: duckdb.DuckDBPyConnection, season: int) -> dict[str, metrics.Rows]:
+    """Return the season's lines and standings, by metric."""
+    return {
+        "standings": metrics.standings(con, *metrics.season_dates(con, season)),
+        "team_season_lines": metrics.team_season_lines(con, season, season),
+        "batting_season_lines": metrics.batting_season_lines(con, season, season),
+        "pitching_season_lines": metrics.pitching_season_lines(con, season, season),
+        "advanced_season_lines": metrics.advanced_season_lines(con, season, season),
+    }
+
+
+def _by_key(rows: metrics.Rows, real: dict[str, str]) -> dict[str, dict]:
+    """Key rows on the player's real ID, or on the team when they have no player."""
+    if rows and "player_id" not in rows[0]:
+        return {row["team_id"]: row for row in rows}
+    ids = {row["player_id"]: real.get(row["player_id"], row["player_id"]) for row in rows}
+    return {ids[row["player_id"]]: row | {"player_id": ids[row["player_id"]]} for row in rows}
+
+
+def _compare_rows(
+    ours: metrics.Rows, theirs: metrics.Rows, real: dict[str, str]
+) -> tuple[int, int, dict[str, int]]:
+    """Return the rows on both sides, the rows on one side, and the differences per column."""
+    mine, wanted = _by_key(ours, real), _by_key(theirs, real)
+    both = mine.keys() & wanted.keys()
+    differ: dict[str, int] = {}
+    for key in both:
+        for column, value in wanted[key].items():
+            if column not in NOT_COMPARED and mine[key][column] != value:
+                differ[column] = differ.get(column, 0) + 1
+    return len(both), len(mine.keys() ^ wanted.keys()), differ
+
+
+def _errors(
+    ours: metrics.Rows, theirs: metrics.Rows, real: dict[str, str]
+) -> list[tuple[str, int, float, float]]:
+    """Return how far last season's constants put each stat from its final value."""
+    mine, wanted = _by_key(ours, real), _by_key(theirs, real)
+    errors = []
+    for stat, count, minimum in CONSTANT_STATS:
+        gaps = [
+            abs(row[stat] - wanted[key][stat])
+            for key, row in mine.items()
+            if key in wanted
+            and (row[count] or 0) >= minimum
+            and row[stat] is not None
+            and wanted[key][stat] is not None
+        ]
+        if gaps:
+            errors.append((stat, len(gaps), sum(gaps) / len(gaps), max(gaps)))
+    return errors
 
 
 def prove(con: duckdb.DuckDBPyConnection, truth_path: Path) -> Proof:
@@ -229,4 +333,14 @@ def report(proof: Proof) -> str:
         f"{proof.unresolved_ids}"
     )
     lines.append(f"Players and teams without a name: {proof.unnamed}")
+    if proof.metrics:
+        lines.append(
+            "\nMetrics with the final constants: rows, rows on one side, columns that differ"
+        )
+    for name, (rows, one_side, differ) in proof.metrics.items():
+        named = ", ".join(f"{column} ({count})" for column, count in sorted(differ.items()))
+        lines.append(f"  {name:<22} {rows:>6,} {one_side:>4,}  {named or 'none'}")
+    if proof.errors:
+        lines.append("\nWith last season's constants: players, average error, largest error")
+    lines += [f"  {s:<9} {n:>5,} {mean:>8.4f} {most:>8.4f}" for s, n, mean, most in proof.errors]
     return "\n".join(lines)

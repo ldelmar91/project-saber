@@ -1,9 +1,9 @@
 # Project Brief: Baseball Analytics Platform
 
-_Version 13, Dec 30, 2026. Starting context for every future session. Update it when a decision changes._
+_Version 14, Dec 31, 2026. Starting context for every future session. Update it when a decision changes._
 
 ## Why this exists
-A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The MVP put learning ahead of polish. The next phase also aims for a finished site that other people can use. Budget: about 40 hours over the 2026 holidays for the MVP (done Dec 28, 2026), then an ongoing project that costs as close to nothing as possible to run.
+A personal learning project for building effectively with AI (Claude Code). It is a small working version of the "context layer" thesis: data plus deterministic code plus context, combined by an agent that recommends while a human decides. The MVP put learning ahead of polish. The next phase also aims for a finished site that runs beyond the owner's laptop, for people the owner invites. Budget: about 40 hours over the 2026 holidays for the MVP (done Dec 28, 2026), then an ongoing project that costs as close to nothing as possible to run.
 
 ## Problem statement
 Public baseball data is rich but scattered, and exploring it usually means knowing both where the data lives and how to query it. Build a local warehouse that joins four public sources (season stats, game and play records, pitch tracking and advanced metrics) and an agent you can chat with to explore it, grounded in tested metrics and a context library. Prove it on the 2025 season (done), then extend it to 2015–2026 and share it as a website.
@@ -30,7 +30,7 @@ Public baseball data is rich but scattered, and exploring it usually means knowi
 2. A documented way to get data during a season as well as after it, tested on 2025 before it is needed.
 3. A website that replaces Streamlit, with career player pages, a season picker and charts, in the chat too.
 4. An agent that improves from people's feedback, handles cause-and-effect questions honestly, and gives better answers than Google's AI Mode where Saber's data or context should matter.
-5. A public version that costs $0 a month if possible and never more than $5: a website, plus a connector for asking Saber questions from a person's own Claude account.
+5. An online version for people the owner invites, to learn how to build and run an application beyond one laptop. Strangers can't use the paid chat. It costs $0 a month if possible and never more than $5, and has a website, plus a connector for asking Saber questions from a person's own Claude account.
 6. Original insights that aren't widely published, starting with why a hitter is slumping or improving: what changed in his swing decisions, contact and swing, and what is probably luck. This is an experiment: S1 decides whether it continues, and the goal is dropped if the approach score doesn't hold up.
 
 **Non-goals (next phase):** making money, paid data feeds, open sign-up, postseason games, predictions (except odds attached to a player label, once they pass a test on a season not used to build them).
@@ -95,14 +95,14 @@ M0 repo, env and CLAUDE.md · M1 MLB Stats API ingestion and raw cache (done; un
 | M10 New site, run locally | It replaces Streamlit, with new navigation, a season picker, career player pages and charts, and a "What changed?" report on hitters' pages if S1 supports it |
 | M11 Harder questions | The golden set covers cause-and-effect questions, including why a hitter is slumping. Answers separate evidence from opinion. Saved chats are reviewed for new questions. The same questions are asked of Google's AI Mode and Saber, and the comparison is written up |
 | M12 Daily updates | A season in progress updates on a schedule, picks up corrections and shows how current it is |
-| M13 Public version | The site is online with a capped live chat. The Claude connector is online beside it and gets at least 15 of the 18 golden questions and 2 of the 3 traps right. Together they stay within the cost limit and share only data their sources allow |
+| M13 Online version, by invitation | The site is online, and only invited people can use its capped live chat. The Claude connector is online beside it and gets at least 15 of the 18 golden questions and 2 of the 3 traps right. Together they stay within the cost limit and share only data their sources allow |
 
 M9's research can start any time. M12 can move earlier once the 2027 season has a start date.
 
 ## Roadmap
 **Next:** milestones M6 to M13, S1 and S2 above.
 **Later:** platoon splits and runners in scoring position · CI · token cost tracking · our own run expectancy and wOBA weights, checked against FanGraphs · season replay with a sim clock, so predictions can be tested without seeing the future · buy-low/sell-high scout as a nightly job, recommendation ledger, eval against the next 14 days vs a naive baseline · play and pitch data before 2015 · postseason · dbt · Mariners daily briefing · orchestrator · retrieval over articles.
-**Idea, not decided:** a login so only invited people can use the public chat.
+**Leaning, to decide in M13:** a login key the owner gives to each invited person (Dec 31, 2026). Compare one key per person, which can be switched off, with a free sign-in service. The hard spending cap stays either way.
 
 ## Tooling plan
 - **Context lives in files, not chat:** CLAUDE.md (how to work in the repo), this brief (what and why), PROGRESS.md (done, next, open questions; updated and committed at the end of every session), plus `.claude/` and `.mcp.json`.

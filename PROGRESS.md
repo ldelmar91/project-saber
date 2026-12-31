@@ -20,7 +20,7 @@ _Updated at the end of every session. Newest session first._
 | M10 New site, run locally | Not started |
 | M11 Harder questions | Not started |
 | M12 Daily updates | Not started; timing depends on the 2027 season |
-| M13 Public version: website and Claude connector | Not started |
+| M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
 
@@ -37,6 +37,7 @@ Done in its own worktree while S1 runs in the main checkout.
 2. Rehearse on 2026 too, because Lahman doesn't cover it yet, just as it won't cover 2027.
 3. Retrosheet is the source of truth for every game that both it and the MLB API have (Dec 31, 2026). Settle how unmatched IDs are handled before loading 2026 into the warehouse.
 4. The ingest design is approved, including the steps for unmatched IDs, keying games in progress on `game_pk`, and refreshing FanGraphs' constants weekly.
+5. The online version (M13) is for people the owner invites, not the wider public. Reason: to learn to run an application beyond one laptop without strangers spending the Claude API budget.
 
 **Found**
 - Box scores match Retrosheet on 41 of 42 stats in every 2025 line, and 40 of 42 in 2026.
@@ -53,7 +54,7 @@ Done in its own worktree while S1 runs in the main checkout.
 1. M8 starts with 2026: the Chadwick Register and the ID rules first, then the other sources. Copy the 2026 files from this worktree's `data/` before deleting it.
 
 **Open questions**
-- Is the public version (M13) still wanted? The owner described Saber as not a public tool on Dec 30, 2026.
+- How do invited people get in (M13)? A login key for each person is the leaning.
 - The open questions in the entries below still stand.
 
 ### 2026-12-30: replan, original insights about players

@@ -1,11 +1,11 @@
 # Ingest design: a season in progress (M7)
 
-_Draft, Dec 30, 2026. Waiting for the owner's approval. M12 builds it. Until then the MLB Stats API still supplies no stat._
+_Approved by the owner on Dec 31, 2026. M12 builds it. Until then the MLB Stats API still supplies no stat._
 
 ## The problem
 Lahman is published once a year, months after the season. Retrosheet publishes twice a year, and a finished season first appears in the late-fall release: 2026 arrived on [December 11, 2026](https://www.retrosheet.org/fall2026release.html), about two and a half months after the regular season. Each release also corrects older seasons (9,171 games in that one). During 2027 neither will have the season being played. 2026 has the same gap today: Retrosheet has it and Lahman doesn't. So M7 replayed 2026 as if it were in progress, using only what would have existed, and checked it against Retrosheet. 2025 was replayed the same way.
 
-The common public answer is the one proposed here: finished seasons from Lahman, and the current one refreshed daily from the MLB Stats API ([example](https://baseballdatahub.com/about/data-sources)).
+The common public answer is the one used here: finished seasons from Lahman, and the current one refreshed daily from the MLB Stats API ([example](https://baseballdatahub.com/about/data-sources)).
 
 ## What the rehearsal found
 `uv run saber rehearse --season 2026` repeats everything in this section except the game feeds, the July register and the run of today's pipeline.
@@ -46,7 +46,7 @@ Our own averages aren't reliably better, even in mid-July: by then wRC+ is as go
 - Pitch type differs on 9 of 3,093 pitches, and speed, spin and location on 6. Exit velocity and launch angle match on all 522 balls in play.
 - Hit distance differs by more than a foot on 240 of 522. The feed has no exit velocity for foul balls and lacks 38 of Savant's rows, 36 of them automatic balls.
 
-## Proposed sources
+## Sources
 
 | Input | During the season | After it | If it's late |
 |---|---|---|---|
@@ -61,9 +61,9 @@ Our own averages aren't reliably better, even in mid-July: by then wRC+ is as go
 
 Not available during a season: Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
 
-## Proposed rules
+## Rules
 1. **Retrosheet is the source of truth (owner, Dec 31, 2026).** For any game both sources have, Retrosheet's record is the answer and the API's only checks it. `analytics.season_sources` gets a third value, `mlb`, for a season Retrosheet hasn't published. A season never mixes sources, and answers from `mlb` name it and call the numbers provisional.
-2. **Key in-season games on `game_pk`,** which never changes. The Retrosheet-style ID is a label until Retrosheet publishes. This is an exception to hard rule 5 and needs approval.
+2. **Key in-season games on `game_pk`,** which never changes. The Retrosheet-style ID is a label until Retrosheet publishes. This is an exception to hard rule 5.
 3. **Temporary player IDs.** A player with no Retrosheet ID gets `mlb:` and the MLB ID, and is never dropped. "IDs that don't match" below says how he gets a real one.
 4. **Fetch the last seven days again, every day.** MLB's scorer can change a call for 24 hours, and a change can be [requested for 72](https://www.mlb.com/glossary/rules/official-scorer). Seven days adds a margin, at about 105 box scores a night. Today a cached file is never fetched again, so this needs a refresh option.
 5. **A day counts once it is complete:** every scheduled game is final or postponed, and each box score agrees with the score. Otherwise the day before stays the latest.
@@ -116,6 +116,6 @@ M8 can use two parts sooner: 2026 needs team and player names without Lahman, an
 - Early-season WPA and WAR weren't tested.
 - The feed test is ten games.
 
-## Decisions for the owner
-1. Approve the sources and rules above, including rule 2's exception and the steps for unmatched IDs.
-2. FanGraphs' constants: weekly in season is the recommendation, since last season's are already close.
+## Decided (owner, Dec 31, 2026)
+1. The sources and rules above, including rule 2's exception and the steps for unmatched IDs.
+2. FanGraphs' constants are refreshed weekly during a season.

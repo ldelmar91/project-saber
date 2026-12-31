@@ -13,7 +13,7 @@ _Updated at the end of every session. Newest session first._
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | Not started; follows M6 |
-| M7 Ingest design and rehearsal on 2025 and 2026 | Rehearsal done (Dec 30, 2026); the design waits for the owner's approval ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)) |
+| M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
@@ -30,12 +30,13 @@ Done in its own worktree while S1 runs in the main checkout.
 **Done**
 - `saber rehearse` replays a cached season a day at a time in its own database, without that season's Lahman, and compares it with Retrosheet. `backfill` and `verify` take `--season`.
 - Downloaded 2026: MLB schedules and 2,429 box scores, Retrosheet's file, and FanGraphs' constants and park factors. Also ten 2025 game feeds and two older copies of the Chadwick Register. All are in this worktree's `data/`, not the main one.
-- The proposal for a season in progress: [docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md).
+- The design for a season in progress: [docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md).
 
 **Decisions made (owner)**
 1. Script the MLB Stats API, daily pulls included, for private use. Reason: Saber is personal and will never make money.
 2. Rehearse on 2026 too, because Lahman doesn't cover it yet, just as it won't cover 2027.
 3. Retrosheet is the source of truth for every game that both it and the MLB API have (Dec 31, 2026). Settle how unmatched IDs are handled before loading 2026 into the warehouse.
+4. The ingest design is approved, including the steps for unmatched IDs, keying games in progress on `game_pk`, and refreshing FanGraphs' constants weekly.
 
 **Found**
 - Box scores match Retrosheet on 41 of 42 stats in every 2025 line, and 40 of 42 in 2026.
@@ -49,11 +50,9 @@ Done in its own worktree while S1 runs in the main checkout.
 - The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
 
 **Next**
-1. The owner approves or changes the design.
-2. M8 can start with 2026, using this worktree's downloads.
+1. M8 starts with 2026: the Chadwick Register and the ID rules first, then the other sources. Copy the 2026 files from this worktree's `data/` before deleting it.
 
 **Open questions**
-- `INGEST_DESIGN.md`, "Decisions for the owner".
 - Is the public version (M13) still wanted? The owner described Saber as not a public tool on Dec 30, 2026.
 - The open questions in the entries below still stand.
 

@@ -68,7 +68,7 @@ Our own averages aren't reliably better, even in mid-July: by then wRC+ is as go
 | Retrosheet | Not until about December |
 | Lahman | Not until early the next year |
 
-Not available during a season: Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
+Not available during a season: a team's runners left on base (MLB's team figure adds up each batter's, so it is about twice as high), Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
 
 ## Rules
 1. **Retrosheet is the source of truth (owner, Dec 31, 2026).** For any game both sources have, Retrosheet's record is the answer and the API's only checks it. `analytics.season_sources` gets a third value, `mlb`, for a season Retrosheet hasn't published. A season never mixes sources, and answers from `mlb` name it and call the numbers provisional.
@@ -98,7 +98,7 @@ Step 2 leaves out double plays and interference, the only stats that ever differ
 | A real ID appears | Replace the temporary one everywhere in one transaction, and record the pair |
 | Still no ID after the switch | Retrosheet's lines are the answer, under Retrosheet's ID. Savant data for that MLB ID is held out and reported until a person links it |
 | One MLB ID with two Retrosheet IDs, or the reverse | Stop the load. The register has none today |
-| A pitching line for someone who faced no batter | Leave it out and count it: two a season, and Retrosheet has none of them |
+| A pitcher announced but never used | Leave him out: MLB lists him with no games played, and Retrosheet doesn't list him (two in 2026). Changed in M8: "faced no batter" was the wrong test, because Retrosheet has four pitchers in 2026 who played and faced nobody |
 | A game with no match | Match on date, home team and game number, then check the away team and score, as `staging.game_matches` does now. Every 2025 and 2026 game matched |
 | A team code that is new or changed | Stop the load and add the code by hand |
 
@@ -111,6 +111,8 @@ A table, `staging.unmatched_ids`, lists every open case with the step it reached
 2. Savant pitches by day.
 3. Game feeds, then WPA.
 4. WAR last, because it needs all of the above.
+
+`uv run saber in-season --season 2026 --register 2026-07-01 --check` builds what is done so far and compares it with Retrosheet.
 
 **Step (a) is proven when:**
 1. Standings and player lines equal Retrosheet's, with every difference explained.

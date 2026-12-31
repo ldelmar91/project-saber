@@ -34,7 +34,7 @@ src/saber/           Python package (installed in editable mode by uv)
   db.py              DuckDB connection helpers (M2)
   sources/           one module per source: lahman, retrosheet, fangraphs, savant (M2), ...
   raw_load.py        loads one CSV file into its raw table; shared by the sources
-  load.py            loads cached MLB Stats API games; unused until live data
+  load.py            loads one day of cached MLB Stats API games, for a season in progress (M8)
   ingest/            MLB Stats API client + raw cache (M1); game IDs, M7's rehearsal and, from M8, a season in progress
   transform.py       runs sql/ files in order (M2)
   agent/             tool loop, Tier 1 tools, Tier 2 SQL guard (M4)
@@ -42,7 +42,6 @@ src/saber/           Python package (installed in editable mode by uv)
   evals/             golden-set eval: fact checks, the judge and the run (M5)
 sql/
   raw/               DDL for raw tables, one file per source table
-  raw_mlb/           DDL for the MLB Stats API tables; not created in the warehouse
   staging/           one file per staging model, numbered for run order
   analytics/         facts and dimensions the agent may query
   metrics/           Tier 1 metric queries (parameterized by date or season range)
@@ -112,7 +111,7 @@ Etiquette for scripted downloads: one file at a time with a pause between files,
 
 **MLB Stats API.** Supplies a season Retrosheet hasn't published (below). For other seasons, the cached schedule only matches Savant's `game_pk` to Retrosheet's `gid`. There it supplies IDs, and scores only to check each match, never a stat. Adding 2015–2024 needs those seasons' schedules (not box scores), which the owner's decision of Dec 30, 2026 allows (see the brief's terms section). The fallback is matching Savant's own date, home team and final score.
 
-**A season in progress.** [INGEST_DESIGN.md](INGEST_DESIGN.md) has the approved design (Dec 31, 2026) and the results of replaying 2025 and 2026 day by day. M8 builds it and proves it on 2026, in a separate database. M12 runs it live.
+**A season in progress.** [INGEST_DESIGN.md](INGEST_DESIGN.md) has the approved design (Dec 31, 2026) and the results of replaying 2025 and 2026 day by day. M8 builds it and proves it on 2026, in a separate database (`saber in-season`). M12 runs it live. The MLB tables exist in every database, and are empty where they aren't used. The game tables, `dim_players` and `dim_teams` take MLB's rows only for a season Retrosheet (for teams, Lahman) doesn't have, so loading Retrosheet replaces them all at once.
 
 **Savant downloads (M8).** Keep the CSV export: no official Savant API was found (Dec 28, 2026). Before adding seasons, take dates from each season's schedule, split a request that nears the row limit, and check each game's plate appearances against Retrosheet. Downloading recent days again is built in M8, step (a).
 
@@ -205,7 +204,7 @@ The Lahman season tables store counts only; rates such as AVG and ERA are calcul
 
 **Table designs (approved Dec 14, 2026).** For M2 step 1. All of them are built. The FanGraphs and plays tables were added for step 2.
 
-Staging has one table per raw table, 18 in total, plus three that match sources: `game_matches` (every attempt, with a status), `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows) and `plate_appearance_crosswalk` (182,926 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
+Staging has one table per raw table, plus seven for a season in progress (`mlb_player_links`, `mlb_season_teams`, `mlb_games`, `mlb_batting`, `mlb_pitching`, `mlb_team_games` and `unmatched_ids`), and three that match sources: `game_matches` (every attempt, with a status), `game_crosswalk` (`game_id` and `game_pk` for matched games only, 2,430 rows) and `plate_appearance_crosswalk` (182,926 rows). It renames columns (`p_w` becomes `walks_allowed`) and filters rows: Retrosheet stat tables keep `stattype = 'value'`, all Retrosheet tables keep regular-season and tiebreaker games, and the Chadwick table keeps people with a Retrosheet ID. Columns we don't use, such as starting lineups, stay in raw. Joins between sources happen in analytics, except for matching game IDs.
 
 | Analytics table | Key | 2025 rows |
 |---|---|---|
@@ -242,7 +241,7 @@ Main columns:
 - `dim_players`: Lahman, MLB, FanGraphs and Baseball Reference IDs, name, bats, throws, birth date, debut.
 - `dim_teams`: name, league, division, franchise, and each source's team code.
 - `fct_games`: date, game number, home and away teams, scores, winner and loser, pitchers of record, day or night, attendance, and completion date for suspended games.
-- `season_sources`: `lahman_complete`, `season_totals_source` (`lahman` or `retrosheet`), and each source's teams and team games, which show why the flag is set.
+- `season_sources`: `lahman_complete`, `season_totals_source` (`lahman`, `retrosheet`, or `mlb` for a season neither has published), and each source's teams and team games, which show why the flag is set.
 - Season totals tables: `league`, `team_order` (the order a player joined his teams), `source`, and only the counts check 2 shows both sources agree on. Lahman stints with the same team are added together, because Retrosheet can't tell them apart. Team earned runs are the pitchers' sum in both sources.
 - `source_coverage`: player lines, players, players missing from `dim_players`, games, and games without a box score or play-by-play. Unmatched games are counted for Savant, the only source whose games need matching.
 - `season_constants`: the league's wOBA and runs per plate appearance, the wOBA scale and weights, and the FIP constant.

@@ -3,6 +3,7 @@
 -- games_started, games_finished, complete_games, wins, losses and saves are 1 or 0.
 -- Counts only: ERA is 27 * sum(earned_runs) / sum(outs_pitched). Innings are outs_pitched / 3.
 -- Source: Retrosheet.
+-- A season Retrosheet hasn't published comes from the MLB Stats API instead, never both.
 create or replace table analytics.fct_pitching_game as
 select
     season,
@@ -37,4 +38,8 @@ select
     sacrifice_flies_allowed,
     stolen_bases_allowed,
     runners_caught_stealing
-from staging.retrosheet_pitching;
+from staging.retrosheet_pitching
+union all by name
+select *
+from staging.mlb_pitching
+where season not in (select season from staging.retrosheet_games);

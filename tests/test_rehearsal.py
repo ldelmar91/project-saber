@@ -20,11 +20,11 @@ SEA, OAK = 136, 133
 @pytest.fixture
 def con():
     with connect(":memory:") as connection:
-        create_raw_tables(connection, "raw_mlb")
+        create_raw_tables(connection)
         connection.execute("""
             create schema staging;
             create schema analytics;
-            create table raw.mlb_teams as
+            insert into raw.mlb_teams (franchise_id, mlb_team_id)
                 select * from (values ('SEA', 136), ('OAK', 133)) as t (franchise_id, mlb_team_id);
             create table staging.lahman_teams as
                 select * from (values (2024, 'SEA', 'SEA'), (2024, 'OAK', 'OAK'))

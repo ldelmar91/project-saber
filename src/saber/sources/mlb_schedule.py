@@ -40,13 +40,19 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
     if not rows:
         raise LoadError(f"{folder} has no finished {season} games")
     with transaction(con):
-        teams = load_csv(con, [REFERENCE_DIR / "mlb_teams.csv"], "mlb_teams")
+        teams = load_teams(con)
         con.execute("delete from raw.mlb_schedule_games where season = ?", [season])
         marks = ", ".join("?" for _ in COLUMNS)
         con.executemany(
             f"insert into raw.mlb_schedule_games ({', '.join(COLUMNS)}) values ({marks})", rows
         )
     return {"mlb_teams": teams, "mlb_schedule_games": len(rows)}
+
+
+def load_teams(con: duckdb.DuckDBPyConnection) -> int:
+    """Replace the two hand-made team lists, and return the franchises. Run it in a transaction."""
+    load_csv(con, [REFERENCE_DIR / "mlb_team_codes.csv"], "mlb_team_codes")
+    return load_csv(con, [REFERENCE_DIR / "mlb_teams.csv"], "mlb_teams")
 
 
 def _read_day(path: Path, season: int) -> list[tuple[Any, ...]]:

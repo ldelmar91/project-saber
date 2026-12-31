@@ -58,11 +58,9 @@ def verdict(passed: bool) -> str:
     return "PASS" if passed else "FAIL"
 
 
-def main() -> None:
+def report(games: Games) -> None:
+    """Print the three checks, then the variations."""
     rng = np.random.default_rng(SEED)
-    path = get_settings().data_dir / "studies" / "approach" / "approach.duckdb"
-    with duckdb.connect(str(path), read_only=True) as con:
-        games = load(con)
 
     compared = odd_and_even(games)
     print(f"Check 1, measured well: {len(compared[2])} stretches, odd against even games")
@@ -95,6 +93,12 @@ def main() -> None:
             f"\nVariation: check 1 with {half} pitches in each half, {len(compared[2])} stretches"
         )
         show(compared, ["decisions", "contact", "bat_speed"], rng)
+
+
+def main() -> None:
+    path = get_settings().data_dir / "studies" / "approach" / "approach.duckdb"
+    with duckdb.connect(str(path), read_only=True) as con:
+        report(load(con))
 
 
 if __name__ == "__main__":

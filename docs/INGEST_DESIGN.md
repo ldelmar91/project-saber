@@ -1,6 +1,6 @@
 # Ingest design: a season in progress (M7)
 
-_Approved by the owner on Dec 31, 2026. M12 builds it. Until then the MLB Stats API still supplies no stat._
+_Approved by the owner on Dec 31, 2026. M8 builds it and proves it on 2026; M12 runs it live. Until M12, its numbers stay out of the app._
 
 ## The problem
 Lahman is published once a year, months after the season. Retrosheet publishes twice a year, and a finished season first appears in the late-fall release: 2026 arrived on [December 11, 2026](https://www.retrosheet.org/fall2026release.html), about two and a half months after the regular season. Each release also corrects older seasons (9,171 games in that one). During 2027 neither will have the season being played. 2026 has the same gap today: Retrosheet has it and Lahman doesn't. So M7 replayed 2026 as if it were in progress, using only what would have existed, and checked it against Retrosheet. 2025 was replayed the same way.
@@ -59,6 +59,15 @@ Our own averages aren't reliably better, even in mid-July: by then wRC+ is as go
 | Team names, leagues, divisions, codes | MLB box scores, plus a small hand-checked list of codes in `reference/` | Lahman | Stop if a code is new or changed |
 | Player names and IDs | MLB box scores, plus the Chadwick Register monthly | Lahman and the Register | Temporary ID |
 
+| Source | How often during a season |
+|---|---|
+| MLB schedule, box scores and game feeds | Daily, plus the last seven days again |
+| Savant pitches, fielding and baserunning | Daily; how soon after a game isn't confirmed |
+| FanGraphs constants and park factors | Weekly |
+| Chadwick Register | Monthly |
+| Retrosheet | Not until about December |
+| Lahman | Not until early the next year |
+
 Not available during a season: Retrosheet's broad count of times reached without an out, which would come from the feeds, and its pinch-hitter and pinch-runner flags. Fielding totals (errors, assists, putouts) are in the box scores but weren't tested.
 
 ## Rules
@@ -95,15 +104,20 @@ Step 2 leaves out double plays and interference, the only stats that ever differ
 
 A table, `staging.unmatched_ids`, lists every open case with the step it reached, and `saber load` warns about it.
 
-**For 2026 in M8:** Retrosheet is already published, so it is the answer for every game and no player needs a temporary ID. The API adds the `game_pk` links that Savant needs, and team and player names until Lahman arrives. Load the Register and settle these rules before the other sources.
+**For 2026 in M8:** step (a) treats 2026 as if Retrosheet and Lahman had not published it. It uses the July Register, temporary IDs and 2025's constants, in its own database. Step (b) then makes the switch in rule 7. After that, Retrosheet is the answer for every game.
 
-## Build order for M12
+## Build order for M8, step (a)
 1. Schedule, box scores, temporary IDs and standard stats. This alone gives standings, leaders, wOBA, FIP and wRC+.
 2. Savant pitches by day.
 3. Game feeds, then WPA.
 4. WAR last, because it needs all of the above.
 
-M8 can use two parts sooner: 2026 needs team and player names without Lahman, and its schedule is now cached.
+**Step (a) is proven when:**
+1. Standings and player lines equal Retrosheet's, with every difference explained.
+2. Every player has a name and team, and the switch gives every temporary ID its real one.
+3. With the final constants, wOBA, wRC+ and FIP equal the Retrosheet version, apart from the lines explained in 1.
+4. WPA and WAR stay within design doc §10's limits against FanGraphs. If one misses, stop and ask the owner; don't change the limit.
+5. Loading a day twice changes nothing.
 
 ## Terms and risk
 - The API's notice allows individual, non-commercial, non-bulk use. MLB's website terms (last updated March 11, 2025) prohibit automated scripts. Neither names the API and scripts together, but the terms cover all of MLB Advanced Media's services. The owner accepted this for private use on Dec 30, 2026.

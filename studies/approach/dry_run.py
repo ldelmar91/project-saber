@@ -15,16 +15,18 @@ import duckdb
 import numpy as np
 from stage1 import (
     MONTHS,
+    MOVES_MARK,
     NAMES,
     PARTS,
     Games,
     add_up,
     change_size,
     correlation,
-    half_groups,
     load,
+    month_and_next,
     month_pairs,
     moves,
+    odd_and_even,
     shuffled_order,
 )
 
@@ -59,19 +61,8 @@ def hitter_differences(games: Games, runs: int, rng: np.random.Generator) -> dic
     halves, pairs = [], []
     for _ in range(runs):
         fake = dealt_out(games, rng)
-        group = half_groups(fake.hitter, fake.pitches)
-        groups = group.max() + 1
-        rate = add_up(fake.top, group, groups) / add_up(fake.bottom, group, groups)
-        owner = np.zeros(groups, dtype=int)
-        owner[group[group >= 0]] = fake.hitter[group >= 0]
-        halves.append((rate[:, ::2], rate[:, 1::2], owner[::2]))
-
-        first = month_pairs(fake)
-        top = add_up(fake.top, fake.cell, fake.cells)
-        bottom = add_up(fake.bottom, fake.cell, fake.cells)
-        before = top[:, first] / bottom[:, first]
-        after = top[:, first + 1] / bottom[:, first + 1]
-        pairs.append((before, after, first // len(MONTHS)))
+        halves.append(odd_and_even(fake))
+        pairs.append(month_and_next(fake))
 
     hitters = int(games.hitter.max()) + 1
     talent = [rng.normal(0, 1, (len(NAMES), hitters)) for _ in range(runs)]
@@ -130,9 +121,10 @@ def month_changes(games: Games, runs: int, rng: np.random.Generator) -> dict:
         )
 
     chance = np.array([change_size(*shuffled_months(), first) for _ in range(2 * runs)])
-    # The plan's mark for each part, and a stricter one that allows for looking at three parts.
-    marks = {"plan": np.quantile(chance, 0.95, axis=0)}
-    marks["strict"] = np.quantile(chance, 1 - 0.05 / 3, axis=0)
+    # The plan first asked for 95%. The dry run led to the stricter mark, which allows for three
+    # parts.
+    marks = {"first": np.quantile(chance, 0.95, axis=0)}
+    marks["strict"] = np.quantile(chance, MOVES_MARK, axis=0)
 
     fresh = [shuffled_months() for _ in range(runs)]
     result = {}
@@ -167,7 +159,7 @@ def whole_check(games: Games, size: float, runs: int, rng: np.random.Generator) 
             row = NAMES.index(part)
             top[row] += bottom[row] * plant[games.cell] * size / 100
         fake = Games(games.hitter, games.month, games.pitches[order], top, bottom)
-        found.append([share > 0.95 for share in moves(fake, 100, rng).values()])
+        found.append([share > 0.95 for share, _ in moves(fake, 100, rng).values()])
     return np.mean(found, axis=0)
 
 
@@ -198,7 +190,7 @@ def report(con: duckdb.DuckDBPyConnection) -> None:
 
     result = month_changes(games, 1_000, rng)
     print("\nCheck 3, when nothing changed: chance that at least one of three parts passes")
-    for name in ("plan", "strict"):
+    for name in ("first", "strict"):
         print(f"  {name}: {result['false alarm', name]:.1%}")
     miss_runs, swing_share, mph_runs = con.execute("""
         select
@@ -210,16 +202,16 @@ def report(con: duckdb.DuckDBPyConnection) -> None:
             (select avg(runs_per_mph) from bat_speed_values)
     """).fetchall()[0]
     print("Chance of finding a change, by size in runs per 100 pitches")
-    print("              plan's mark                 stricter mark")
+    print("              first mark (95%)            stricter mark (98.3%)")
     print("kind   size   decisions contact swing     decisions contact swing   same as")
     for kind in ("drift", "slump"):
         for size in SIZES:
-            plan, strict = (result[kind, size, name] for name in ("plan", "strict"))
+            old, strict = (result[kind, size, name] for name in ("first", "strict"))
             whiff = size / swing_share / miss_runs
             mph = size / 100 / swing_share / mph_runs
             print(
                 f"{kind}  {size:>4.2f}  "
-                + "  ".join(f"{share:>7.0%}" for share in plan)
+                + "  ".join(f"{share:>7.0%}" for share in old)
                 + "     "
                 + "  ".join(f"{share:>7.0%}" for share in strict)
                 + f"   {whiff:.1f} points of whiff rate, or {mph:.1f} mph"

@@ -47,6 +47,6 @@ def test_change_check_finds_large_changes_and_rarely_a_missing_one(games, monkey
     # One game's noise is 100 runs per 100 pitches here, so the sizes are large too.
     monkeypatch.setattr(dry_run, "SIZES", [0.01, 40])
     result = dry_run.month_changes(games, 200, np.random.default_rng(1))
-    assert result["drift", 40, "plan"].min() == 1
-    assert result["drift", 0.01, "plan"].max() < 0.15
-    assert result["false alarm", "strict"] < result["false alarm", "plan"]
+    assert result["drift", 40, "first"].min() == 1
+    assert result["drift", 0.01, "first"].max() < 0.15
+    assert result["false alarm", "strict"] < result["false alarm", "first"]

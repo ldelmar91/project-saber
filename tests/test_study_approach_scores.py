@@ -103,8 +103,9 @@ WEIGHTS = {
 }
 
 
-def scores(pitches, half="building", held_back=(), plays=()):
+def scores(pitches, half="building", held_back=(), plays=(), opponents=None):
     """game_scores as {(player, game): row}, for hitters whose names start with 'h'."""
+    opponents = opponents or {}
     con = duckdb.connect()
     con.execute("attach ':memory:' as warehouse")
     con.execute("create schema warehouse.analytics")
@@ -120,14 +121,19 @@ def scores(pitches, half="building", held_back=(), plays=()):
     counts = ", ".join(f"{name} integer" for name in PLAY_COLUMNS)
     con.execute(
         "create table warehouse.analytics.fct_plays "
-        f"(season integer, batter_id varchar, game_id varchar, {counts})"
+        f"(season integer, batter_id varchar, game_id varchar, fielding_team_id varchar, {counts})"
     )
     for batter, game, *events in plays:
         con.execute(
-            "insert into warehouse.analytics.fct_plays values (2025, ?, ?"
+            "insert into warehouse.analytics.fct_plays values (2025, ?, ?, ?"
             + ", ?" * len(PLAY_COLUMNS)
             + ")",
-            [batter, game, *(int(name in events) for name in PLAY_COLUMNS)],
+            [
+                batter,
+                game,
+                opponents.get(game, "BOS"),
+                *(int(name in events) for name in PLAY_COLUMNS),
+            ],
         )
     weights = ", ".join(f"{value} as {name}" for name, value in WEIGHTS.items())
     con.execute(
@@ -293,3 +299,22 @@ def test_woba_by_game_leaves_out_intentional_walks():
 def test_march_counts_with_april():
     con, _ = scores([*LEAGUE, take("h1", game_date="2025-03-20")])
     assert con.execute("select season_month from games").fetchall() == [(4,)]
+
+
+def test_a_series_is_games_in_a_row_against_one_team_in_one_ballpark():
+    # Two in Boston, one against New York there, New York at home, and Boston's park again.
+    opponents = {
+        "BOS202505010": "BOS",
+        "BOS202505020": "BOS",
+        "NYA202505030": "NYA",
+        "TOR202505040": "NYA",
+        "BOS202505050": "BOS",
+    }
+    pitches = [
+        take("h1", game_id=game, game_date=f"2025-05-0{day}")
+        for day, game in enumerate(opponents, start=1)
+    ]
+    plays = [("h1", game, "at_bats") for game in opponents]
+    con, _ = scores([*LEAGUE, *pitches], plays=plays, opponents=opponents)
+    found = con.execute("select series_number from games order by game_date").fetchall()
+    assert [number for (number,) in found] == [1, 1, 2, 3, 4]

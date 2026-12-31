@@ -26,6 +26,11 @@ def seasons(level, noise=0.0, hitters=40, games=150, seed=1):
     return stage1.Games(hitter, month, pitches, rate * bottom, bottom)
 
 
+def r(compared):
+    """The first measure's correlation."""
+    return stage1.correlation(*compared[:2])[0]
+
+
 def test_months_are_measured_from_their_average():
     games = stage1.subtract_months(seasons(lambda h, m: 10 * m + h))
     rate = games.top[0] / games.bottom[0]
@@ -50,14 +55,14 @@ def test_a_second_stretch_starts_after_the_first():
 
 def test_real_differences_between_hitters_are_measured_well_and_stable():
     games = seasons(lambda h, m: h)
-    assert stage1.measured_well(games)["decisions"] == pytest.approx(1)
-    assert stage1.stable(games)["woba"] == pytest.approx(1)
+    assert r(stage1.odd_and_even(games)) == pytest.approx(1)
+    assert r(stage1.month_and_next(games)) == pytest.approx(1)
 
 
 def test_noise_is_neither():
     games = seasons(lambda h, m: 0, noise=1, hitters=300)
-    assert abs(stage1.measured_well(games)["contact"]) < 0.15
-    assert abs(stage1.stable(games)["approach"]) < 0.15
+    assert abs(r(stage1.odd_and_even(games))) < 0.15
+    assert abs(r(stage1.month_and_next(games))) < 0.15
 
 
 def test_month_pairs_need_200_pitches_in_both_months():
@@ -85,11 +90,54 @@ def test_shuffling_keeps_every_hitters_own_games():
 def test_moves_finds_changes_and_not_steady_differences():
     rng = np.random.default_rng(2)
     changing = seasons(lambda h, m: h + (m % 2) * 0.5, noise=1)
-    assert min(stage1.moves(changing, 100, rng).values()) > 0.95
+    assert min(share for share, _ in stage1.moves(changing, 100, rng).values()) > 0.95
     # Without change, the share is spread evenly from 0 to 1.
     steady = [
-        stage1.moves(seasons(lambda h, m: h, noise=1, hitters=10, seed=s), 50, rng)["contact"]
+        stage1.moves(seasons(lambda h, m: h, noise=1, hitters=10, seed=s), 50, rng)["contact"][0]
         for s in range(40)
     ]
     assert 0.35 < np.mean(steady) < 0.65
     assert np.mean(np.array(steady) > 0.95) < 0.2
+
+
+def test_the_interval_keeps_a_hitters_months_together():
+    rng = np.random.default_rng(4)
+    values = rng.normal(0, 1, (1, 50))
+    a, b = values, values * 0.5 + rng.normal(0, 1, (1, 50))
+    owner = np.arange(50)
+    low, high = stage1.interval((a, b, owner), 400, np.random.default_rng(5))[0]
+    assert low < stage1.correlation(a, b)[0] < high
+    # Ten copies of each hitter are not more evidence, so the interval doesn't shrink.
+    copies = (np.tile(a, 10), np.tile(b, 10), np.tile(owner, 10))
+    again = stage1.interval(copies, 400, np.random.default_rng(5))[0]
+    assert again == pytest.approx([low, high])
+
+
+def with_series(games, length=3):
+    games.series = np.concatenate(
+        [np.arange(count) // length for count in np.bincount(games.hitter)]
+    )
+    return games
+
+
+def test_shuffling_series_keeps_each_one_in_a_piece():
+    games = with_series(seasons(lambda h, m: 0, hitters=3))
+    order = stage1.shuffled_series(games, np.random.default_rng(1))
+    assert (games.hitter[order] == games.hitter).all()
+    series = order.reshape(-1, 3)
+    assert (np.diff(series, axis=1) == 1).all() and (series[:, 0] % 3 == 0).all()
+    assert list(order) != list(range(450))
+
+
+def test_shuffling_series_is_not_fooled_by_ballparks():
+    # Every series has its own level, as a ballpark would give it, and no hitter ever changes.
+    rng = np.random.default_rng(6)
+    single, series = [], []
+    for seed in range(30):
+        games = with_series(seasons(lambda h, m: 0, noise=0.5, hitters=20, seed=seed))
+        park = np.repeat(rng.normal(0, 1, len(games.hitter) // 3), 3)
+        games.top += park * games.bottom
+        single.append(stage1.moves(games, 60, rng)["contact"][0])
+        series.append(stage1.moves(games, 60, rng, by_series=True)["contact"][0])
+    assert np.mean(np.array(single) > 0.95) > 0.6
+    assert np.mean(np.array(series) > 0.95) < 0.25

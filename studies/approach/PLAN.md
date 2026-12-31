@@ -100,7 +100,9 @@ A useful score must be steady when a hitter hasn't changed and move when he has.
 |---|---|
 | **Measured well?** Score each hitter's odd and even games separately over 800 pitches, 400 in each half, and compare | r of at least 0.5 for decisions and for contact, and 0.8 for bat speed |
 | **Stable?** Compare each month with the next, for hitters with 200 or more pitches in both. March counts with April | Approach score r of at least 0.4, and higher than wOBA's |
-| **Does it move?** Compare the size of month-to-month changes with shuffled games | At least one part moves more than in 95% of 1,000 shuffles |
+| **Does it move?** Compare the size of month-to-month changes with shuffled games | At least one part moves more than in 98.3% of 1,000 shuffles |
+
+**Changed Dec 31, 2026, before the checks were run, with the owner's approval:** the third mark was 95%. The dry run showed that three chances to pass let chance alone through 15.6% of the time. At 98.3% (5% shared among three parts) it is about 5%.
 
 All three must pass. A part that fails the first check is dropped from the score, and that is logged. **If nothing moves more than chance, the labels can't work and the study ends there.** That would be worth publishing.
 
@@ -138,6 +140,7 @@ Before "Tough luck" is used, two other explanations are checked: the quality of 
 ## 8. Limits on trying again
 - Each stage has one main test. At most five variations are allowed, and each is logged in `ATTEMPTS.md`.
 - Two are named now: current periods of 300 and of 500 pitches. They show whether the answer depends on choosing 400, and can't replace the main result.
+- Added Dec 31, 2026, with the owner's approval, before Stage 1 was run: Stage 1's third check again, shuffling whole series instead of single games. A series is a run of games against one team in one ballpark. It shows whether ballparks and opponents could explain a pass, and can't replace the main result.
 - After each stage, a fresh AI reviewer tries to disprove it.
 - If the held-back hitters disagree with the building half, the held-back result counts.
 

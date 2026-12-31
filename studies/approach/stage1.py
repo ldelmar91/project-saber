@@ -1,12 +1,12 @@
 """Stage 1's three checks (PLAN.md §7): is approach measured well, is it stable, does it move?
 
-These are the tests themselves. dry_run.py tries them on shuffled games first. They run on the real
-order of games once, after the owner has seen the dry run.
+These are the tests themselves. dry_run.py tries them on shuffled games, and run_stage1.py runs
+them once on the real order of games.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import duckdb
 import numpy as np
@@ -25,6 +25,8 @@ PARTS = ["decisions", "contact", "swing"]
 MONTHS = range(4, 10)
 HALF_PITCHES = 400
 MONTH_PITCHES = 200
+# 5% shared among the three parts, because any one of them can pass check 3.
+MOVES_MARK = 1 - 0.05 / 3
 
 
 @dataclass
@@ -39,6 +41,7 @@ class Games:
     pitches: np.ndarray
     top: np.ndarray
     bottom: np.ndarray
+    series: np.ndarray | None = None
 
     @property
     def cell(self) -> np.ndarray:
@@ -59,6 +62,7 @@ def load(con: duckdb.DuckDBPyConnection) -> Games:
     table = con.execute(f"""
         select
             dense_rank() over (order by player_id) - 1 as hitter, season_month, pitches,
+            series_number,
             {columns}
         from games order by player_id, game_date, game_id
     """).fetchnumpy()
@@ -70,6 +74,7 @@ def load(con: duckdb.DuckDBPyConnection) -> Games:
         np.asarray(table["pitches"], dtype=float),
         top,
         bottom,
+        np.asarray(table["series_number"], dtype=int),
     )
     return subtract_months(games)
 
@@ -81,7 +86,7 @@ def subtract_months(games: Games) -> Games:
         here = games.month == month
         average = games.top[:, here].sum(axis=1) / games.bottom[:, here].sum(axis=1)
         top[:, here] -= average[:, None] * games.bottom[:, here]
-    return Games(games.hitter, games.month, games.pitches, top, games.bottom)
+    return replace(games, top=top)
 
 
 def add_up(values: np.ndarray, group: np.ndarray, groups: int) -> np.ndarray:
@@ -90,8 +95,10 @@ def add_up(values: np.ndarray, group: np.ndarray, groups: int) -> np.ndarray:
     return np.array([np.bincount(group[used], row[used], minlength=groups) for row in values])
 
 
-def half_groups(hitter: np.ndarray, pitches: np.ndarray) -> np.ndarray:
-    """Cut each season into stretches of odd and even games, with 400 pitches or more in each.
+def half_groups(
+    hitter: np.ndarray, pitches: np.ndarray, half_pitches: int = HALF_PITCHES
+) -> np.ndarray:
+    """Cut each season into stretches of odd and even games, with enough pitches in each.
 
     Returns a group for every game: 2k for stretch k's odd games, 2k + 1 for its even games, and -1
     for games left over at the end of a season.
@@ -103,7 +110,7 @@ def half_groups(hitter: np.ndarray, pitches: np.ndarray) -> np.ndarray:
         if i > 0 and hitter[i] != hitter[i - 1]:
             start, seen = i, [0.0, 0.0]
         seen[(i - start) % 2] += pitches[i]
-        if min(seen) >= HALF_PITCHES:
+        if min(seen) >= half_pitches:
             group[start : i + 1] = 2 * stretch + np.arange(i + 1 - start) % 2
             stretch += 1
             start, seen = i + 1, [0.0, 0.0]
@@ -117,12 +124,18 @@ def correlation(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return (a * b).sum(axis=1) / np.sqrt((a**2).sum(axis=1) * (b**2).sum(axis=1))
 
 
-def measured_well(games: Games) -> dict[str, float]:
-    """Check 1: each measure in odd games against the same hitter's even games."""
-    group = half_groups(games.hitter, games.pitches)
+# Two sets of rates to compare, a row per measure, and the hitter each column belongs to.
+Compared = tuple[np.ndarray, np.ndarray, np.ndarray]
+
+
+def odd_and_even(games: Games, half_pitches: int = HALF_PITCHES) -> Compared:
+    """Check 1 compares each measure in odd games with the same hitter's even games."""
+    group = half_groups(games.hitter, games.pitches, half_pitches)
     groups = group.max() + 1
     rate = add_up(games.top, group, groups) / add_up(games.bottom, group, groups)
-    return dict(zip(NAMES, correlation(rate[:, ::2], rate[:, 1::2]), strict=True))
+    owner = np.zeros(groups, dtype=int)
+    owner[group[group >= 0]] = games.hitter[group >= 0]
+    return rate[:, ::2], rate[:, 1::2], owner[::2]
 
 
 def month_pairs(games: Games) -> np.ndarray:
@@ -133,14 +146,29 @@ def month_pairs(games: Games) -> np.ndarray:
     return rows * len(MONTHS) + months
 
 
-def stable(games: Games) -> dict[str, float]:
-    """Check 2: each measure in one month against the same hitter's next month."""
+def month_and_next(games: Games) -> Compared:
+    """Check 2 compares each measure in one month with the same hitter's next month."""
     first = month_pairs(games)
     top = add_up(games.top, games.cell, games.cells)
     bottom = add_up(games.bottom, games.cell, games.cells)
     before = top[:, first] / bottom[:, first]
     after = top[:, first + 1] / bottom[:, first + 1]
-    return dict(zip(NAMES, correlation(before, after), strict=True))
+    return before, after, first // len(MONTHS)
+
+
+def interval(compared: Compared, draws: int, rng: np.random.Generator) -> np.ndarray:
+    """A 95% interval for each measure's correlation: a row per measure, with low and high.
+
+    Hitters are redrawn at random with everything of theirs kept together, because one hitter's
+    months aren't separate evidence.
+    """
+    a, b, owner = compared
+    columns = [np.nonzero(owner == hitter)[0] for hitter in np.unique(owner)]
+    found = []
+    for _ in range(draws):
+        drawn = np.concatenate([columns[i] for i in rng.integers(0, len(columns), len(columns))])
+        found.append(correlation(a[:, drawn], b[:, drawn]))
+    return np.quantile(found, [0.025, 0.975], axis=0).T
 
 
 def change_size(top: np.ndarray, bottom: np.ndarray, first: np.ndarray) -> np.ndarray:
@@ -159,10 +187,22 @@ def shuffled_order(hitter: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return np.argsort(hitter + rng.random(len(hitter)))
 
 
-def moves(games: Games, shuffles: int, rng: np.random.Generator) -> dict[str, float]:
-    """Check 3: the share of shuffled seasons whose months change less than the real ones.
+def shuffled_series(games: Games, rng: np.random.Generator) -> np.ndarray:
+    """As shuffled_order, but whole series change places and stay in one piece."""
+    starts = np.ones(len(games.hitter), dtype=bool)
+    starts[1:] = (np.diff(games.hitter) != 0) | (np.diff(games.series) != 0)
+    series = np.cumsum(starts) - 1
+    place = games.hitter + rng.random(series[-1] + 1)[series]
+    return np.argsort(place, kind="stable")  # stable: games in a series keep their order
 
-    Above 0.95 means the part moves more than chance alone explains.
+
+def moves(
+    games: Games, shuffles: int, rng: np.random.Generator, by_series: bool = False
+) -> dict[str, tuple[float, float]]:
+    """Check 3, for each part: the share of shuffled seasons whose months change less than the
+    real ones, and the real size of change as a multiple of the usual shuffled one.
+
+    A share above MOVES_MARK means the part moves more than chance alone explains.
     """
     rows = [NAMES.index(part) for part in PARTS]
     top, bottom = games.top[rows], games.bottom[rows]
@@ -175,6 +215,10 @@ def moves(games: Games, shuffles: int, rng: np.random.Generator) -> dict[str, fl
             first,
         )
 
+    def shuffle() -> np.ndarray:
+        return shuffled_series(games, rng) if by_series else shuffled_order(games.hitter, rng)
+
     real = size(slice(None))
-    smaller = sum(size(shuffled_order(games.hitter, rng)) < real for _ in range(shuffles))
-    return dict(zip(PARTS, smaller / shuffles, strict=True))
+    chance = np.array([size(shuffle()) for _ in range(shuffles)])
+    shares, ratios = (chance < real).mean(axis=0), real / chance.mean(axis=0)
+    return {p: (float(s), float(r)) for p, s, r in zip(PARTS, shares, ratios, strict=True)}

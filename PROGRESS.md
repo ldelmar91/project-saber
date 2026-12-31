@@ -14,15 +14,40 @@ _Updated at the end of every session. Newest session first._
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | Not started; follows M6 |
 | M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
-| M8 History: 2015 to 2026, and careers | Not started |
+| M8 2026 as a season in progress, then history back to 2015, and careers | Not started; step (a) is next |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
 | M11 Harder questions | Not started |
-| M12 Daily updates | Not started; timing depends on the 2027 season |
+| M12 Daily updates, live | Not started; timing depends on the 2027 season |
 | M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: replan, prove 2026 without Retrosheet and Lahman first
+Planning docs only.
+
+**Decisions made (owner)**
+1. M8 runs in three steps: (a) 2026 from in-season sources only, (b) Retrosheet and Lahman for 2026, (c) the backfill from 2024 to 2015. Reason: 2027 will have neither source while it is played.
+2. The MLB Stats API may supply stats for a season Retrosheet hasn't published. This widens hard rule 1.
+
+Rejected: loading 2026 straight from Retrosheet (2027's pipeline stays unproven); history first (it has no deadline).
+
+**Found**
+- With today's code, Lahman, FanGraphs and both Savant sources refuse to load 2026. The tables still build without an error, but no game matches MLB's IDs, no team has a name and 347 of 1,472 players have none.
+- The 2026 Savant files and FanGraphs leaderboards were never downloaded.
+- The approach study reads `SEASON` from the shared settings. Keep it at 2025, or S1 would read 2026.
+
+**Not done or not checked**
+- How soon Savant updates after a game, and how often FanGraphs updates its constants.
+
+**Next**
+1. M8 step (a): copy the 2026 files, then schedule, box scores and temporary IDs. No new downloads.
+2. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- Should the golden questions be fixed to 2025? Decide before 2026 is in the app. Recommended: yes.
+- The open questions in the entries below still stand.
 
 ### 2026-12-30: M7, rehearsing a season without Lahman
 Done in its own worktree while S1 runs in the main checkout.

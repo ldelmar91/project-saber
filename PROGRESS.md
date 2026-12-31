@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: plan approved and hitters split, and Stage 1's three parts built and its dry run done (Dec 30, 2026); the real checks are next |
+| S1 Approach study on 2025 | In progress: Stage 1 passed (Dec 31, 2026), on bat speed alone; the owner decides on Stage 2 |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,34 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 Stage 1, the result
+**Stage 1 passes its marks, but only bat speed was shown to move.** Details, every variation and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Done**
+- The real checks, run once on the building half with code frozen at `2ee9d19`. Measured well: 0.66 decisions, 0.63 contact, 0.98 bat speed. Stable: 0.45 for the approach score, against 0.20 for wOBA. Moves: swing beat 100% of shuffles, decisions 69% and contact 25%.
+- A fresh AI review. The pass stands. Its main objections were accepted, and three key numbers were rechecked separately.
+
+**Found**
+- Bat speed's movement is small (about 0.3 mph a month), comes from some hitters, and fades within about 25 games.
+- No movement was detected in decisions, contact or the combined score. Small or short changes could still be there.
+
+**Decisions made (owner)**
+1. Check 3's mark went from 95% to 98.3% of shuffles, before the run. PLAN.md records it.
+2. A variation that shuffles whole series was added.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The individual pitchers a hitter faced weren't tested as an explanation.
+- The held-back hitters haven't been opened.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides whether to go on to Stage 2. If yes: build its tests, then its dry run, and stop before the real run.
+
+**Open questions**
+- Should labels use bat speed separately from the combined score? Decide before Stage 3.
+- The open questions in the entries below still stand, apart from the dry run's two, which are settled above.
 
 ### 2026-12-30: S1 Stage 1, the dry run
 No check has been run on the real order of games.

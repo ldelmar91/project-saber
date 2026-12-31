@@ -3,6 +3,8 @@
 -- Holds the 46 columns we use, named as in the file. The cached files keep all 119, so adding
 -- one later needs a reload, not a download. Savant documents them at
 -- https://baseballsavant.mlb.com/csv-docs. Player IDs are MLB's.
+-- des_says_bunt is ours: whether the play's description (des) mentions a bunt. Only a season in
+-- progress uses it, so rows loaded before it was added can stay null.
 -- launch_speed and launch_angle are filled in for fouls too. A blank is null, never 0.
 create table if not exists raw.savant_pitches (
     season integer not null,
@@ -29,3 +31,4 @@ create table if not exists raw.savant_pitches (
     _loaded_at timestamp not null default (now() at time zone 'utc'),  -- audit only
     primary key (game_pk, at_bat_number, pitch_number)
 );
+alter table raw.savant_pitches add column if not exists des_says_bunt boolean;

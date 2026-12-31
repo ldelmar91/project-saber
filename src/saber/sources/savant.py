@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
 
-from saber.config import SEASON, SEASON_END, SEASON_START
+from saber.config import SEASON, SEASON_END, SEASON_START, SEASON_WINDOWS
 from saber.db import transaction
 from saber.download import FetchError, FetchResult, PoliteClient, write_cache_file
 from saber.raw_load import CSV_OPTIONS, LoadError, load_csv
@@ -26,6 +26,8 @@ REQUIRED = {
     "type", "events", "launch_speed", "launch_angle", "estimated_woba_using_speedangle",
     "woba_denom",
 }  # fmt: skip
+# A column of ours that the files don't have (sql/raw/16_savant_pitches.sql).
+COMPUTED = {"des_says_bunt": "des ilike '%bunt%'"}
 
 
 def date_ranges(start: date, end: date) -> list[tuple[date, date]]:
@@ -57,10 +59,11 @@ def fetch(
     file is written only if it passes its checks. Raises FetchError, without retrying, when
     Savant refuses the request, sends something other than pitches, or may have cut rows off.
     """
-    if season != SEASON:
-        raise FetchError(f"Savant needs the dates of the {season} season, and only {SEASON} is set")
+    window = SEASON_WINDOWS.get(season)
+    if window is None:
+        raise FetchError(f"Savant needs the dates of the {season} season (config.SEASON_WINDOWS)")
     result = FetchResult()
-    for start, end in date_ranges(SEASON_START, SEASON_END):
+    for start, end in date_ranges(window.start, window.end):
         path = range_file(raw_dir, season, start, end)
         if path.exists() and not refresh:
             result.cached += 1
@@ -97,7 +100,48 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
             f"{paths[0].parent} is missing {len(missing)} files, starting with {missing[0]}. "
             "Run `saber fetch --source savant` first"
         )
-    # `fetch` checks this too, but a file may have been downloaded by hand.
+    _check_row_limit(con, paths)
+    with transaction(con):
+        return {
+            "savant_pitches": load_csv(
+                con, paths, "savant_pitches", season=season, computed=COMPUTED
+            )
+        }
+
+
+def load_games(
+    con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int, games: Mapping[int, date]
+) -> list[int]:
+    """Replace the pitches of these games, and return the games Savant has no pitches for.
+
+    For a season in progress. `games` gives each finished game's official date, by game_pk. That
+    is the date Savant files a suspended game's pitches under, even those thrown when it resumed.
+    Other games in the files are left out, so a game that isn't finished never counts. A date
+    range that isn't cached leaves its games without pitches. Raises as `load` does.
+    """
+    window = SEASON_WINDOWS[season]
+    paths = [
+        path
+        for start, end in date_ranges(window.start, window.end)
+        if any(start <= day <= end for day in games.values())
+        and (path := range_file(raw_dir, season, start, end)).exists()
+    ]
+    if not paths:
+        return sorted(games)
+    _check_row_limit(con, paths)
+    with transaction(con):
+        load_csv(
+            con, paths, "savant_pitches", season=season, computed=COMPUTED,
+            only=("game_pk", list(games)),
+        )  # fmt: skip
+    found = con.execute(
+        "select distinct game_pk from raw.savant_pitches where season = ?", [season]
+    ).fetchall()
+    return sorted(games.keys() - {row[0] for row in found})
+
+
+def _check_row_limit(con: duckdb.DuckDBPyConnection, paths: Sequence[Path]) -> None:
+    """Raise LoadError if a file may be cut off. `fetch` checks too, but not a file got by hand."""
     cut_off = con.execute(
         f"select filename from read_csv(?, {CSV_OPTIONS}, filename = true) "
         "group by filename having count(*) >= ? order by filename",
@@ -105,8 +149,6 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
     ).fetchall()
     if cut_off:
         raise LoadError(f"{cut_off[0][0]} reaches Savant's row limit, so split its date range")
-    with transaction(con):
-        return {"savant_pitches": load_csv(con, paths, "savant_pitches", season=season)}
 
 
 def count_pitches(body: bytes, start: date, end: date) -> int:

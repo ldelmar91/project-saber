@@ -114,7 +114,9 @@ A table, `staging.unmatched_ids`, lists every open case with the step it reached
 
 `uv run saber in-season --season 2026 --register 2026-07-01 --check` builds what is done so far and compares it with Retrosheet.
 
-**Done so far:** item 1, for both 2025 and 2026. Points 1, 2 and 3 below hold for the schedule, box scores and standard stats, and point 5 for the schedule and box scores. One player has a line only on Retrosheet's side: a pinch-runner whose only advanced stat is WPA, which needs the game feeds.
+**Done so far:** item 1, for both 2025 and 2026, and item 2 for 2025 only, because 2026's Savant files aren't downloaded. Points 1, 2 and 3 below hold for the schedule, box scores and standard stats, and point 5 for the schedule and box scores. One player has a line only on Retrosheet's side: a pinch-runner whose only advanced stat is WPA, which needs the game feeds.
+
+**How Savant loads (item 2).** Pitches load by finished game, not by calendar day. Savant files a suspended game under the day it started, so its pitches wait for the game to finish, and a game that isn't finished never counts. Games without pitches are listed, and only their Statcast stats are missing. On 2025, all 712,528 pitches find their game, teams and players. Without Retrosheet, bunts come from Savant's own description. It finds 1,230 of 1,268 and calls nothing else a bunt, so average exit velocity differs for about 35 batters and 35 pitchers, by 0.9 mph at most with 100 balls in play. xwOBA and hard-hit rate are the same. The game feeds in item 3 may supply the missing bunts.
 
 **Step (a) is proven when:**
 1. Standings and player lines equal Retrosheet's, with every difference explained.

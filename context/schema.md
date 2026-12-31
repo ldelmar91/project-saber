@@ -123,13 +123,13 @@ Status: **draft** for review (Dec 27, 2026). The tables behind the calculated ad
 ### season_constants
 - **Grain:** one row per season. **Key:** `season`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `league_woba`, `woba_scale`, `runs_per_plate_appearance`, `fip_constant`, `walk_weight` (unintentional walks only), `hit_by_pitch_weight`, `single_weight`, `double_weight`, `triple_weight`, `home_run_weight`, `runs_per_win`, `stolen_base_runs`, `caught_stealing_runs` (negative).
+- **Columns:** `season`, `published_season` (the season FanGraphs published them for; earlier than `season` only while a season is in progress), `league_woba`, `woba_scale`, `runs_per_plate_appearance`, `fip_constant`, `walk_weight` (unintentional walks only), `hit_by_pitch_weight`, `single_weight`, `double_weight`, `triple_weight`, `home_run_weight`, `runs_per_win`, `stolen_base_runs`, `caught_stealing_runs` (negative).
 - **Notes:** a season's constants apply to every date range and split in it; never recalculate them for a split.
 
 ### park_factors
 - **Grain:** one row per season and team. **Key:** `(season, team_id)`.
 - **Source:** FanGraphs.
-- **Columns:** `season`, `team_id`, `park_factor` (a ratio: 1 is neutral, 1.12 raises runs by 12%), `fip_park_factor` (the same for FIP; used only in pitcher WAR).
+- **Columns:** `season`, `team_id`, `published_season` (as in `season_constants`), `park_factor` (a ratio: 1 is neutral, 1.12 raises runs by 12%), `fip_park_factor` (the same for FIP; used only in pitcher WAR).
 - **Notes:** a five-year factor, already halved because a team plays half its games at home. It suits all of a player's games, never his home games alone or his road games alone.
 
 ### league_baselines
@@ -219,8 +219,8 @@ Lahman's own season tables. For season totals prefer the `*_season_totals` table
 
 ### season_sources
 - **Grain:** one row per season. **Key:** `season`.
-- **Columns:** `season`, `lahman_complete`, `season_totals_source` (`lahman` or `retrosheet`), `lahman_teams`, `retrosheet_teams`, `lahman_team_games`, `retrosheet_team_games`.
-- **Notes:** says which source answers each season's totals; name it in the answer.
+- **Columns:** `season`, `lahman_complete`, `season_totals_source` (`lahman`, `retrosheet` or `mlb`), `games_source` (`retrosheet` or `mlb`: where games and date ranges come from), `lahman_teams`, `retrosheet_teams`, `lahman_team_games`, `retrosheet_team_games`.
+- **Notes:** says which source answers each season's totals; name it in the answer. `mlb` is the MLB Stats API, used only for a season Retrosheet hasn't published: call its numbers provisional.
 
 ### source_coverage
 - **Grain:** one row per season and source. **Key:** `(season, source)`.

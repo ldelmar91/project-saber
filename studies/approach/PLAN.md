@@ -69,6 +69,7 @@ Some of these groups hold few pitches, so their averages are shaky. Each is pull
 | Stage 3, labels | Only games before the current period, and at least 600 pitches of them |
 
 - Stage 1 measures how hard to pull toward the league, separately for each part and for wOBA.
+- **Changed Dec 31, 2026, before Stage 2 was run, with the owner's approval:** Stage 2's second test doesn't pull his normal toward the league. Pulling a good hitter's normal down makes all his periods look a little above normal, in approach and wOBA alike. On made-up seasons where nobody changed, that created a false correlation of up to about 0.035. Labels still use the pull. In that test, odd games are also compared with his normal in odd games, and even with even, so the two sides never share a game.
 - The league's average for each month is subtracted first, so warm weather doesn't look like improvement.
 - **Above or below normal** means a change larger than 80% of the changes that appear when his games are shuffled. So 10% of pure noise is called "above" and 10% "below".
 - **Too soon to tell:** fewer than 1,000 pitches so far, or a current period spread over more than 45 days, which suggests time away.
@@ -114,7 +115,9 @@ The score comes from odd games and wOBA from even games, then the reverse, and t
 | **Who** is good? Approach score against wOBA, across hitters | r of at least 0.3, and higher than chase rate and whiff rate combined |
 | **When** is he better? Change from his normal in approach against change in wOBA, over separate 400-pitch periods | r of at least 0.10, with the 95% interval above zero |
 
-Both must pass. The second is the one that matters for slumps. Its mark looks low because 100 plate appearances of wOBA are mostly luck, so even a perfect approach score couldn't get near 1. There are about 650 such periods in each half.
+**Changed Dec 31, 2026, before Stage 2 was run, with the owner's approval:** the second test has two outcomes, pass or **can't tell**. If it misses its mark, the result is "can't tell", not "approach doesn't explain slumps". The mark is still 0.10. The dry run showed why: Stage 1 suggests real changes in approach are under about 0.15 runs per 100 pitches, and at that size the test passes only 2% of the time. The first test still passes or fails.
+
+Both must pass, so "can't tell" doesn't open Stage 3. The second is the one that matters for slumps. Its mark looks low because 100 plate appearances of wOBA are mostly luck, so even a perfect approach score couldn't get near 1. There are about 650 such periods in each half. Splitting each into odd and even games leaves about 52 plate appearances of wOBA on each side, not 100.
 
 Chase rate plus whiff rate is the simple method to beat. If it does as well, Saber should use that instead.
 

@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone; Stage 2 did not pass (Dec 31, 2026), so Stage 3 doesn't open; the owner decides how to end the study |
+| S1 Approach study on 2025 | ✅ Done (Dec 31, 2026): approach can be measured, but one season couldn't show that its changes explain slumps. Labels weren't tested. Written up in studies/approach/REPORT.md |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,30 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 finished
+The report is [studies/approach/REPORT.md](studies/approach/REPORT.md). **We couldn't show, with one season, that changes in approach explain slumps.**
+
+**Done**
+- Stage 1's checks, run once on the held-back hitters with frozen code (`1f18205`). They agree with the building half on every check: approach is measured well and stable, and only bat speed was shown to move.
+- The public report.
+
+**Decisions made (owner)**
+1. Finish S1 after Stage 2: run the held-back check for Stage 1 only, and write the report. Stage 3 (labels) was not run.
+
+**Not done or not checked**
+- The held-back hitters were not used for Stage 2, so their link between approach and results is still unseen.
+- The luck check was never built. It would have been needed for labels.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. M7: ingest design and the 2025 rehearsal.
+
+**Open questions**
+- Design doc §12.23, what Saber should do with the study. Recommended: nothing yet. No label was tested, and the approach score didn't pass as an explanation of results.
+- S2 was planned as a test of S1's labels on 2026. With no labels, what should it be? Recommended: after M8, repeat the "when" test on more seasons first, and keep 2026 unseen until that passes. This would change the brief and the design doc.
+- PLAN.md says Saber should use chase and whiff rate if they do as well as the score. Recommended: don't, for the reasons in the entry below.
+- The open questions in the entries below still stand, apart from how to end S1.
 
 ### 2026-12-31: S1 Stage 2, the result
 **Stage 2 did not pass: "who" fails and "when" is "can't tell".** Details, variations and the review are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).

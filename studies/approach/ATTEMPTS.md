@@ -166,3 +166,20 @@ A fresh AI reviewer looked for bugs that could hide a real effect, and for ways 
 Adjusting for opponent, ballpark and platoon side gives 0.21 for "who" and 0.015 for "when". Splitting games at random, not odd and even, never reached either mark in 200 and 300 tries.
 
 The reviewer first ran two of its scripts with part-time hitters included, against its instructions, and reran them without. It computed nothing about the held-back hitters.
+
+## Held-back hitters: Stage 1's checks (Dec 31, 2026)
+Opened once, with the owner's approval, using `run_held_back.py` at commit `1f18205`. The checks and the scoring SQL are the code frozen before Stage 1. 154 hitters. Only Stage 1 was run, because it is the only stage that passed.
+
+| Check | Mark | Held-back half | Building half | |
+|---|---|---|---|---|
+| 1. Measured well (269 stretches) | decisions 0.5 | 0.66 (0.57 to 0.72) | 0.66 | Pass |
+| | contact 0.5 | 0.74 (0.66 to 0.80) | 0.63 | Pass |
+| | bat speed 0.8 | 0.98 (0.97 to 0.99) | 0.98 | Pass |
+| 2. Stable (561 pairs of months) | approach score 0.4, and above wOBA's | 0.59 (0.51 to 0.66), against 0.10 (0.01 to 0.19) | 0.45, against 0.20 | Pass |
+| 3. Does it move? | any part above 98.3% of shuffles | decisions 77.1%, contact 68.6%, swing 100% | 69.4%, 24.7%, 100% | Pass, on swing alone |
+
+Changes as a multiple of the usual shuffled season: decisions 1.05, contact 1.03, swing 1.77.
+
+The same variations ran too. Shuffling whole series: decisions 66.7%, contact 49.1%, swing 100% (1.47 times). Check 1 with 300 pitches in each half: decisions 0.64, contact 0.69, bat speed 0.98. With 500: 0.71, 0.77 and 0.99.
+
+**Verdict: the held-back half agrees with the building half on every check.** The reviewer's later diagnostics, such as how fast bat speed's movement fades, were not repeated here.

@@ -25,6 +25,23 @@ SEASON_GAMES = 2430  # every scheduled game was completed
 
 
 @dataclass(frozen=True)
+class SeasonWindow:
+    """A regular season's first and last day, and how many games were completed."""
+
+    start: date
+    end: date
+    games: int
+
+
+# The seasons whose MLB Stats API files can be fetched. 2026 is only for M7's rehearsal: the
+# warehouse still holds SEASON. The dates come from the API's own `seasons` list.
+SEASON_WINDOWS = {
+    2025: SeasonWindow(SEASON_START, SEASON_END, SEASON_GAMES),
+    2026: SeasonWindow(date(2026, 3, 25), date(2026, 9, 27), 2429),
+}
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     db_path: Path

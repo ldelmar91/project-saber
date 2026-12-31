@@ -36,6 +36,12 @@ create table if not exists raw.boxscore_pitching (
     balks                    integer   not null,
     inherited_runners        integer   not null,
     inherited_runners_scored integer   not null,
+    doubles                  integer   not null,  -- this and the rest are allowed by the pitcher
+    triples                  integer   not null,
+    sac_bunts                integer   not null,
+    sac_flies                integer   not null,
+    stolen_bases             integer   not null,
+    caught_stealing          integer   not null,
     _loaded_at               timestamp not null default (now() at time zone 'utc'),  -- audit only
     primary key (game_pk, player_id)
 );

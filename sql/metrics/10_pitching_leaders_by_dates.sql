@@ -79,7 +79,11 @@ select
     r.games, r.games_started, r.wins, r.losses, r.saves, r.outs_pitched, r.qualifying_outs,
     (r.outs_pitched // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar as innings_pitched,
     r.pitcher_strikeouts, r.earned_run_average, r.whip,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from ranked as r
 left join analytics.dim_players as p on p.player_id = r.player_id
 where r.rank <= $limit

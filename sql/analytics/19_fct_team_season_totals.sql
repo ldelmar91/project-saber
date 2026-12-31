@@ -19,7 +19,7 @@ with lahman as (
         on s.season = f.season and s.season_totals_source = 'lahman'
 ),
 
-retrosheet_pitchers as (
+pitchers as (
     select
         season, team_id,
         sum(complete_games) as complete_games, sum(saves) as saves,
@@ -28,9 +28,9 @@ retrosheet_pitchers as (
     group by season, team_id
 ),
 
-retrosheet as (
+game_lines as (  -- Retrosheet's, or MLB's for a season Retrosheet hasn't published
     select
-        g.season, g.team_id, 'retrosheet' as source,
+        g.season, g.team_id, any_value(s.season_totals_source) as source,
         count(*) as games, sum(g.wins) as wins, sum(g.losses) as losses, sum(g.runs) as runs,
         sum(g.at_bats) as at_bats, sum(g.hits) as hits, sum(g.doubles) as doubles,
         sum(g.triples) as triples, sum(g.home_runs) as home_runs, sum(g.walks) as walks,
@@ -46,15 +46,15 @@ retrosheet as (
         sum(g.double_plays) as double_plays
     from analytics.fct_team_game as g
     inner join analytics.season_sources as s
-        on s.season = g.season and s.season_totals_source = 'retrosheet'
-    left join retrosheet_pitchers as p on p.season = g.season and p.team_id = g.team_id
+        on s.season = g.season and s.season_totals_source <> 'lahman'
+    left join pitchers as p on p.season = g.season and p.team_id = g.team_id
     group by g.season, g.team_id
 ),
 
 both_sources as (
     select * from lahman
     union all by name
-    select * from retrosheet
+    select * from game_lines
 )
 
 select

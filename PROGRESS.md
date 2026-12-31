@@ -13,14 +13,14 @@ _Updated at the end of every session. Newest session first._
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | ✅ Done (Dec 31, 2026): approach can be measured, but one season couldn't show that its changes explain slumps. Labels weren't tested. Written up in studies/approach/REPORT.md |
-| M7 Ingest design and 2025 rehearsal | Not started |
-| M8 History: 2015 to 2026, and careers | Not started |
+| M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
+| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026, and the standard stats, which match too (Dec 31, 2026); Savant by day is next |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
 | M11 Harder questions | Not started |
-| M12 Daily updates | Not started; timing depends on the 2027 season |
-| M13 Public version: website and Claude connector | Not started |
+| M12 Daily updates, live | Not started; timing depends on the 2027 season |
+| M13 Online version by invitation: website and Claude connector | Not started |
 
 ## Session log
 
@@ -40,7 +40,7 @@ The report is [studies/approach/REPORT.md](studies/approach/REPORT.md). **We cou
 - The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
 
 **Next**
-1. M7: ingest design and the 2025 rehearsal.
+1. Carry on with M8 step (a): see the M8 entries below.
 
 **Open questions**
 - Design doc §12.23, what Saber should do with the study. Recommended: nothing yet. No label was tested, and the approach score didn't pass as an explanation of results.
@@ -280,6 +280,129 @@ No score or result was calculated: only rows were counted.
 
 **Open questions**
 - Stage 3 may end in "can't tell": each half has only about 43 useful cases if the labels are noise.
+
+### 2026-12-31: M8 step (a), standard stats for 2026
+On branch `m8-standard-stats`. No downloads.
+
+**Done**
+- wOBA, wRC+, FIP, ISO, BABIP, BB%, K% and BB/K are now counted from the game tables, not from the plays, so they work with box scores alone. WPA still needs plays.
+- A season in progress uses the last constants and park factors FanGraphs published. `published_season` in `season_constants` and `park_factors` says which season they are from. A finished season never borrows any.
+- Metrics no longer say `retrosheet` for every date range, standing and advanced stat. They name `season_sources.games_source`: `retrosheet`, `mlb`, or both when the dates cross.
+- `saber in-season --check` now also compares the standings, season lines and advanced stats with Retrosheet, and measures the error last season's constants cause.
+- Fixed: two teams a player joined in the same place (12 players in 2025) could be listed in either order.
+
+**Checked**
+- Plays and game tables give the same counts for all 71,550 batting and 20,868 pitching lines of 2025.
+- 2025's Tier 1 metrics: 202 calls, 33,312 rows, the same before and after, except the team order fixed above.
+- 2026 and 2025 with their final constants: every standing, season line and advanced stat equals the Retrosheet version. One 2026 player is missing: a pinch-runner whose only stat is WPA.
+- 2026 with 2025's constants: wOBA is 0.0025 off on average (0.004 at most), wRC+ 0.14 (1) and FIP 0.04 (0.04), as the design expected.
+
+**Not done or not checked**
+- An answer doesn't say yet that a season's constants are last season's. Only the tables do. Settle it before 2026 reaches the app.
+- 2025 can't be run on 2024's constants: 2024's park factors were never downloaded. Its stats are blank until the final constants load.
+- `context/metrics.md` still says these stats come from `fct_plays`. The numbers are the same, but change it with the next approved context edit.
+
+**Next**
+1. After merging, run `uv run saber transform` in the main checkout: the metrics need the new columns.
+2. M8 step (a), Savant pitches by day. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- The open questions in the entries below still stand, apart from adding `mlb` to `context/schema.md`, now done.
+
+**Decisions made (owner)**
+- Approved the `context/schema.md` change: the new columns, and `mlb` numbers are called provisional.
+
+### 2026-12-31: M8 step (a), schedule, box scores and temporary IDs
+Built in the `m8-in-season` worktree while S1 runs in the main checkout. No downloads.
+
+**Done**
+- Copied M7's 2,662 new files into the main checkout's `data/raw/`, checked byte for byte. M7's originals are still in its worktree.
+- `saber in-season` builds a season in its own database (`data/in_season/`) from MLB's schedule and box scores, last season's Lahman and a dated Chadwick Register. `--check` compares every line with Retrosheet, which stays in a second database.
+- Seven staging models hold MLB's lines under the warehouse's column names. The game tables, players, teams and season totals use them only for a season Retrosheet hasn't published, labeled `mlb`.
+- Games are keyed `mlb:` plus `game_pk`, and players without a Retrosheet ID `mlb:` plus their MLB ID. `staging.unmatched_ids` lists those players.
+- A day loads only when it is complete, each score agrees, and every team code is the one in `reference/mlb_team_codes.csv`. The register stops the load if an ID has two links.
+
+**Checked**
+- 2026, with the July register: all 2,429 games, 72,295 batting lines and 20,800 pitching lines are in both. Three batting lines differ, the ones M7 found (two interference, one double play). 255 players had a temporary ID; December's register replaces them all. Nobody lacks a name.
+- 2025 the same way: two interference lines differ, and nothing else.
+- Loading two days of 2026 again changes no row in any table.
+- The 2025 warehouse, rebuilt with this code: all 28 analytics tables are the same as before (to 7 decimals).
+- All default tests pass, and the data tests pass on that rebuilt copy.
+
+**Found**
+- MLB's team "left on base" isn't the team's: it adds up each batter's. It is left blank.
+- "Faced no batter" would have dropped four real pitching lines. The rule is now "no games played".
+
+**Not done or not checked**
+- The metrics still say `retrosheet` as the source for date ranges, standings and advanced stats. Fix that with the standard stats, before `mlb` rows can reach an answer.
+- Fetching the last seven days again (rule 4) isn't built.
+- How a suspended game looks before it resumes is a guess: the cached files only show finished ones.
+- A newcomer has no batting or throwing side, height or debut date.
+
+**Next**
+1. M8 step (a): standard stats for 2026 (wOBA, FIP, wRC+) with 2025's constants, and the source labels above.
+2. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- `context/schema.md` says `season_totals_source` is `lahman` or `retrosheet`. Add `mlb` when 2026 gets near the app? It needs the owner's approval. Recommended: yes, with the standard stats.
+- The open questions in the entries below still stand.
+
+### 2026-12-31: replan, prove 2026 without Retrosheet and Lahman first
+Planning docs only.
+
+**Decisions made (owner)**
+1. M8 runs in three steps: (a) 2026 from in-season sources only, (b) Retrosheet and Lahman for 2026, (c) the backfill from 2024 to 2015. Reason: 2027 will have neither source while it is played.
+2. The MLB Stats API may supply stats for a season Retrosheet hasn't published. This widens hard rule 1.
+
+Rejected: loading 2026 straight from Retrosheet (2027's pipeline stays unproven); history first (it has no deadline).
+
+**Found**
+- With today's code, Lahman, FanGraphs and both Savant sources refuse to load 2026. The tables still build without an error, but no game matches MLB's IDs, no team has a name and 347 of 1,472 players have none.
+- The 2026 Savant files and FanGraphs leaderboards were never downloaded.
+- The approach study reads `SEASON` from the shared settings. Keep it at 2025, or S1 would read 2026.
+
+**Not done or not checked**
+- How soon Savant updates after a game, and how often FanGraphs updates its constants.
+
+**Next**
+1. M8 step (a): copy the 2026 files, then schedule, box scores and temporary IDs. No new downloads.
+2. Ask the owner before downloading 2026's Savant files, FanGraphs leaderboards and about 2,400 game feeds.
+
+**Open questions**
+- Should the golden questions be fixed to 2025? Decide before 2026 is in the app. Recommended: yes.
+- The open questions in the entries below still stand.
+
+### 2026-12-30: M7, rehearsing a season without Lahman
+Done in its own worktree while S1 runs in the main checkout.
+
+**Done**
+- `saber rehearse` replays a cached season a day at a time in its own database, without that season's Lahman, and compares it with Retrosheet. `backfill` and `verify` take `--season`.
+- Downloaded 2026: MLB schedules and 2,429 box scores, Retrosheet's file, and FanGraphs' constants and park factors. Also ten 2025 game feeds and two older copies of the Chadwick Register. All are in this worktree's `data/`, not the main one.
+- The design for a season in progress: [docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md).
+
+**Decisions made (owner)**
+1. Script the MLB Stats API, daily pulls included, for private use. Reason: Saber is personal and will never make money.
+2. Rehearse on 2026 too, because Lahman doesn't cover it yet, just as it won't cover 2027.
+3. Retrosheet is the source of truth for every game that both it and the MLB API have (Dec 31, 2026). Settle how unmatched IDs are handled before loading 2026 into the warehouse.
+4. The ingest design is approved, including the steps for unmatched IDs, keying games in progress on `game_pk`, and refreshing FanGraphs' constants weekly.
+5. The online version (M13) is for people the owner invites, not the wider public. Reason: to learn to run an application beyond one laptop without strangers spending the Claude API budget.
+
+**Found**
+- Box scores match Retrosheet on 41 of 42 stats in every 2025 line, and 40 of 42 in 2026.
+- On July 1, 2026, 1 of 152 rookies had a Retrosheet ID; all had an MLB ID.
+- Retrosheet publishes twice a year, and a finished season first appears in December.
+- Identical game lines alone link all 256 of 2026's rookies to the right Retrosheet ID.
+- Two traps raise no error: a team code that changes (OAK to ATH), and a doubleheader label left on a single game.
+
+**Not done or not checked**
+- How often MLB corrects a box score, and how late. The files were downloaded after the seasons.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. M8 starts with 2026: the Chadwick Register and the ID rules first, then the other sources. Copy the 2026 files from this worktree's `data/` before deleting it.
+
+**Open questions**
+- How do invited people get in (M13)? A login key for each person is the leaning.
 - The open questions in the entries below still stand.
 
 ### 2026-12-30: replan, original insights about players

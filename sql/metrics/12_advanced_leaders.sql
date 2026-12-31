@@ -12,7 +12,7 @@
 -- the player's counted teams played. Those counts, innings_pitched and earned_run_average come
 -- from the season totals tables, which counts_source names. A league counts only what was done
 -- for its teams.
--- Source: Retrosheet plays, with FanGraphs' constants and park factors.
+-- Source: the game tables (WPA: the plays), with FanGraphs' constants and park factors.
 -- Ties at the displayed precision share a rank.
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
 -- park and league, then averaged by plate appearances. A season's constants apply to every date
@@ -26,12 +26,12 @@
 -- elsewhere. (Adding 0 to a rounded WAR shows -0.0 as 0.0.)
 with batting_stints as (
     select
-        p.season, p.batter_id as player_id, p.batting_team_id as team_id,
+        p.season, p.player_id, p.team_id,
         min(p.game_date) as first_game,
         sum(p.plate_appearances) as plate_appearances,
         sum(p.at_bats) as at_bats,
         sum(p.hits) as hits,
-        sum(p.singles) as singles,
+        sum(p.hits - p.doubles - p.triples - p.home_runs) as singles,
         sum(p.doubles) as doubles,
         sum(p.triples) as triples,
         sum(p.home_runs) as home_runs,
@@ -40,27 +40,26 @@ with batting_stints as (
         sum(p.strikeouts) as strikeouts,
         sum(p.hit_by_pitch) as hit_by_pitch,
         sum(p.sacrifice_flies) as sacrifice_flies
-    from analytics.fct_plays as p
+    from analytics.fct_batting_game as p
     where p.season = $season
-    group by p.season, p.batter_id, p.batting_team_id
+    group by p.season, p.player_id, p.team_id
     having sum(p.plate_appearances) > 0
 ),
 
 pitching_stints as (
     select
-        p.season, p.pitcher_id as player_id, p.fielding_team_id as team_id,
+        p.season, p.player_id, p.team_id,
         min(p.game_date) as first_game,
-        sum(p.outs_after - p.outs_before) as outs_pitched,
-        sum(p.plate_appearances) as plate_appearances,
-        sum(p.at_bats) as at_bats,
-        sum(p.hits) as hits,
-        sum(p.home_runs) as home_runs,
-        sum(p.walks) as walks,
-        sum(p.strikeouts) as strikeouts,
-        sum(p.hit_by_pitch) as hit_by_pitch
-    from analytics.fct_plays as p
+        sum(p.outs_pitched) as outs_pitched,
+        sum(p.batters_faced) as plate_appearances,
+        sum(p.hits_allowed) as hits,
+        sum(p.home_runs_allowed) as home_runs,
+        sum(p.walks_allowed) as walks,
+        sum(p.pitcher_strikeouts) as strikeouts,
+        sum(p.hit_batters) as hit_by_pitch
+    from analytics.fct_pitching_game as p
     where p.season = $season
-    group by p.season, p.pitcher_id, p.fielding_team_id
+    group by p.season, p.player_id, p.team_id
 ),
 
 woba_parts as (
@@ -210,8 +209,8 @@ team_stints as (
 teams as (
     select
         s.player_id,
-        string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.team_order) as teams,
-        string_agg(coalesce(t.bbref_team_id, s.team_id), ', ' order by s.team_order) as team_codes
+        string_agg(coalesce(t.team_name, s.team_id), ', ' order by s.team_order, s.team_id) as teams,
+        string_agg(coalesce(t.bbref_team_id, s.team_id), ', ' order by s.team_order, s.team_id) as team_codes
     from team_stints as s
     left join analytics.dim_teams as t on t.season = $season and t.team_id = s.team_id
     group by s.player_id
@@ -318,7 +317,7 @@ select
     (nullif(r.outs_pitched, 0) // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar
         as innings_pitched,
     r.counts_source,
-    'retrosheet' as source
+    (select s.games_source from analytics.season_sources as s where s.season = $season) as source
 from ranked as r
 left join analytics.dim_players as d on d.player_id = r.player_id
 left join teams as tm on tm.player_id = r.player_id

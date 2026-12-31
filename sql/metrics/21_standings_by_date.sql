@@ -123,7 +123,11 @@ select
     w.wild_card_games_behind,
     coalesce(w.wild_card_tie, false) as wild_card_tie,
     c.last_in_margin as last_spot_above_500,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from divisions as d
 left join wild_card as w on w.standings_date = d.standings_date and w.team_id = d.team_id
 left join cutoffs as c on c.standings_date = d.standings_date and c.league = d.league

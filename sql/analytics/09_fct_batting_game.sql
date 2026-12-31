@@ -4,6 +4,7 @@
 -- one suspended game. Includes players with no plate appearance, mostly pitchers, because games
 -- played and some runs and steals depend on them.
 -- Counts only: calculate rates such as AVG from summed counts. Source: Retrosheet.
+-- A season Retrosheet hasn't published comes from the MLB Stats API instead, never both.
 -- reached_with_no_out_made counts every time a batter reached without a hit, walk, hit by pitch
 -- or interference and no out was made: errors, but also some fielder's choices and dropped third
 -- strikes. For errors only, use fct_plays.batter_reached_on_error.
@@ -39,4 +40,8 @@ select
     grounded_into_double_plays,
     reached_on_interference,
     reached_with_no_out_made
-from staging.retrosheet_batting;
+from staging.retrosheet_batting
+union all by name
+select *
+from staging.mlb_batting
+where season not in (select season from staging.retrosheet_games);

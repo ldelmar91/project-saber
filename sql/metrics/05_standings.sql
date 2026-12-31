@@ -141,7 +141,11 @@ select
     coalesce(w.holds_wild_card, false) as holds_wild_card,
     w.wild_card_games_behind,
     (d.is_division_leader and d.division_tie) or coalesce(w.wild_card_tie, false) as tied,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from divisions as d
 left join wild_card as w on w.team_id = d.team_id
 order by

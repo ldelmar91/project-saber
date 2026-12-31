@@ -78,6 +78,34 @@ def test_failed_reload_keeps_the_old_rows_and_the_key(con, tmp_path):
     assert people(con).fetchall() == before
 
 
+def test_an_older_edition_loads_from_the_history_folder(con, tmp_path):
+    write_files(con, tmp_path, name_last="Old")
+    (tmp_path / "chadwick_history").mkdir()
+    (tmp_path / "chadwick").rename(tmp_path / "chadwick_history" / "2026-07-01")
+    write_files(con, tmp_path, name_last="New")
+    chadwick.load(con, tmp_path, 2026, "2026-07-01")
+    names = con.execute("select name_last from raw.chadwick_people where name_last is not null")
+    assert names.fetchall() == [("Old",)]
+
+
+@pytest.mark.parametrize("column", ["key_mlbam", "key_retro"])
+def test_an_id_with_two_links_stops_the_load(con, tmp_path, column):
+    write_files(con, tmp_path, **{column: "7"})
+    chadwick.load(con, tmp_path, 2025)
+    before = people(con).fetchall()
+    path = tmp_path / "chadwick" / "people-b.csv"
+    with path.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        rows, header = list(reader), reader.fieldnames
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, header)
+        writer.writeheader()
+        writer.writerows(row | {column: "7"} for row in rows)
+    with pytest.raises(LoadError, match="ID 7"):
+        chadwick.load(con, tmp_path, 2025)
+    assert people(con).fetchall() == before
+
+
 def test_missing_file_is_an_error(con, tmp_path):
     write_files(con, tmp_path)
     (tmp_path / "chadwick" / "people-f.csv").unlink()

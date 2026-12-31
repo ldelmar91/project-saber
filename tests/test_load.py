@@ -7,17 +7,25 @@ import duckdb
 import pytest
 
 from saber.db import connect, create_raw_tables
-from saber.load import BATTING_STATS, PITCHING_STATS, load_day
+from saber.load import BATTING_STATS, PITCHING_STATS, team_codes
+from saber.load import load_day as load_day_with_codes
+from saber.raw_load import LoadError
 
 TABLES = ("schedule_games", "boxscore_team", "boxscore_batting", "boxscore_pitching")
 START, RESUMED = date(2025, 5, 19), date(2025, 5, 21)
 DAY = date(2025, 5, 1)
+CODES = {1: "T1", 2: "T2"}
+SCORES = {1: 3, 2: 2}  # by team ID
+
+
+def load_day(con, raw_dir, day):
+    return load_day_with_codes(con, raw_dir, day, CODES)
 
 
 @pytest.fixture
 def con():
     with connect(":memory:") as connection:
-        create_raw_tables(connection, "raw_mlb")
+        create_raw_tables(connection)
         yield connection
 
 
@@ -62,7 +70,7 @@ def side(team_id, home_runs):
             "division": {"id": 200, "name": "American League West"},
         },
         "teamStats": {
-            "batting": {"runs": 3, "hits": 7, "leftOnBase": 4},
+            "batting": {"runs": SCORES[team_id], "hits": 7, "leftOnBase": 4},
             "fielding": {"errors": 1},
         },
         "players": {
@@ -110,7 +118,7 @@ def test_values_land_in_the_right_columns(con, tmp_path):
     ).fetchall() == [(1, 2, 3, 2)]
     assert con.execute(
         "select team_id, side, runs, hits, errors from raw.boxscore_team order by team_id"
-    ).fetchall() == [(1, "away", 3, 7, 1), (2, "home", 3, 7, 1)]
+    ).fetchall() == [(1, "away", 3, 7, 1), (2, "home", 2, 7, 1)]
     # Per-game home runs, not the 99 in seasonStats. The bench player has no row.
     assert con.execute(
         "select player_id, team_id, batting_order, home_runs from raw.boxscore_batting order by 1"
@@ -195,13 +203,63 @@ def test_doubleheader_keeps_both_games_and_postponed_is_skipped(con, tmp_path):
     assert [row[0] for row in loaded_games(con)] == [1, 2]
 
 
-def test_warehouse_does_not_get_the_mlb_tables():
-    with connect(":memory:") as con:
-        create_raw_tables(con)
-        tables = con.execute(
-            "select table_name from information_schema.tables where table_schema = 'raw'"
-        ).fetchall()
-    assert not {name for (name,) in tables} & set(TABLES)
+def change_box(raw_dir, change):
+    """Edit the home team in game 1's cached box score."""
+    path = raw_dir / "boxscore" / "1.json"
+    box = json.loads(path.read_text())
+    change(box["teams"]["home"])
+    write(path, box)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda team: team["team"].update(abbreviation="NEW"), "NEW.*has T2.*by hand"),
+        (lambda team: team["team"].update(id=3), "no code"),
+        (lambda team: team["teamStats"]["batting"].update(runs=9), "9 runs and the schedule 2"),
+    ],
+)
+def test_a_changed_team_code_or_a_wrong_score_stops_the_load(con, tmp_path, change, message):
+    write_day(tmp_path, DAY, game(1))
+    load_day(con, tmp_path, DAY)
+    before = snapshot(con)
+    change_box(tmp_path, change)
+    with pytest.raises(LoadError, match=message):
+        load_day(con, tmp_path, DAY)
+    assert snapshot(con) == before
+
+
+def test_a_day_with_a_game_still_to_finish_does_not_load(con, tmp_path):
+    live = game(2, coded="I")
+    live["status"]["detailedState"] = "In Progress"
+    write_day(tmp_path, DAY, game(1), live)
+    with pytest.raises(LoadError, match=r"isn't complete: 2 \(In Progress\)"):
+        load_day(con, tmp_path, DAY)
+    assert loaded_games(con) == []
+
+
+def test_postponed_cancelled_and_suspended_games_do_not_hold_up_the_day(con, tmp_path):
+    suspended = game(4, coded="U")
+    suspended["status"]["detailedState"] = "Suspended: Rain"
+    write_day(tmp_path, DAY, game(1), game(2, coded="D"), game(3, coded="C"), suspended)
+    load_day(con, tmp_path, DAY)
+    assert [row[0] for row in loaded_games(con)] == [1]
+
+
+def test_the_newest_code_that_has_started_is_the_one_in_force(tmp_path):
+    path = tmp_path / "codes.csv"
+    path.write_text(
+        "mlb_team_id,first_season,mlb_abbreviation,team_id\n133,2025,ATH,ATH\n133,2015,OAK,OAK\n"
+    )
+    assert [team_codes(year, path) for year in (2014, 2024, 2026)] == [
+        {},
+        {133: "OAK"},
+        {133: "ATH"},
+    ]
+
+
+def test_every_team_has_a_code_for_the_seasons_mlb_can_supply():
+    assert len(team_codes(2025)) == len(team_codes(2026)) == 30
 
 
 def test_day_without_games(con, tmp_path):
@@ -213,8 +271,8 @@ def test_database_file_persists_and_creating_tables_again_keeps_rows(tmp_path):
     db_path = tmp_path / "new_folder" / "test.duckdb"
     write_day(tmp_path, DAY, game(1))
     with connect(db_path) as con:
-        create_raw_tables(con, "raw_mlb")
+        create_raw_tables(con)
         load_day(con, tmp_path, DAY)
-        create_raw_tables(con, "raw_mlb")
+        create_raw_tables(con)
     with connect(db_path, read_only=True) as con:
         assert loaded_games(con) == [(1, DAY, DAY)]

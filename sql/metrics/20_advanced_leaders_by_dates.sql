@@ -11,7 +11,7 @@
 -- outs_pitched >= 3 * team_games for pitching, where team_games is the most games any of the
 -- player's counted teams played between the dates. League comes from each team's season in
 -- dim_teams.
--- Source: Retrosheet plays and game tables, with FanGraphs' constants and park factors.
+-- Source: the game tables (WPA: the plays), with FanGraphs' constants and park factors.
 -- Ties at the displayed precision share a rank.
 -- Formulas are in context/metrics.md. wrc_plus is worked out for each team, with that team's
 -- park and league, then averaged by plate appearances. A season's constants apply to every date
@@ -26,12 +26,12 @@
 -- WAR keeps the season's leverage and runs per win.
 with batting_stints as (
     select
-        p.season, p.batter_id as player_id, p.batting_team_id as team_id,
+        p.season, p.player_id, p.team_id,
         min(p.game_date) as first_game,
         sum(p.plate_appearances) as plate_appearances,
         sum(p.at_bats) as at_bats,
         sum(p.hits) as hits,
-        sum(p.singles) as singles,
+        sum(p.hits - p.doubles - p.triples - p.home_runs) as singles,
         sum(p.doubles) as doubles,
         sum(p.triples) as triples,
         sum(p.home_runs) as home_runs,
@@ -40,27 +40,26 @@ with batting_stints as (
         sum(p.strikeouts) as strikeouts,
         sum(p.hit_by_pitch) as hit_by_pitch,
         sum(p.sacrifice_flies) as sacrifice_flies
-    from analytics.fct_plays as p
+    from analytics.fct_batting_game as p
     where p.game_date between $start_date and $end_date
-    group by p.season, p.batter_id, p.batting_team_id
+    group by p.season, p.player_id, p.team_id
     having sum(p.plate_appearances) > 0
 ),
 
 pitching_stints as (
     select
-        p.season, p.pitcher_id as player_id, p.fielding_team_id as team_id,
+        p.season, p.player_id, p.team_id,
         min(p.game_date) as first_game,
-        sum(p.outs_after - p.outs_before) as outs_pitched,
-        sum(p.plate_appearances) as plate_appearances,
-        sum(p.at_bats) as at_bats,
-        sum(p.hits) as hits,
-        sum(p.home_runs) as home_runs,
-        sum(p.walks) as walks,
-        sum(p.strikeouts) as strikeouts,
-        sum(p.hit_by_pitch) as hit_by_pitch
-    from analytics.fct_plays as p
+        sum(p.outs_pitched) as outs_pitched,
+        sum(p.batters_faced) as plate_appearances,
+        sum(p.hits_allowed) as hits,
+        sum(p.home_runs_allowed) as home_runs,
+        sum(p.walks_allowed) as walks,
+        sum(p.pitcher_strikeouts) as strikeouts,
+        sum(p.hit_batters) as hit_by_pitch
+    from analytics.fct_pitching_game as p
     where p.game_date between $start_date and $end_date
-    group by p.season, p.pitcher_id, p.fielding_team_id
+    group by p.season, p.player_id, p.team_id
 ),
 
 woba_parts as (
@@ -307,7 +306,11 @@ select
     r.plate_appearances, r.qualifying_plate_appearances, r.outs_pitched, r.qualifying_outs,
     (nullif(r.outs_pitched, 0) // 3)::varchar || '.' || (r.outs_pitched % 3)::varchar
         as innings_pitched,
-    'retrosheet' as source
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as source
 from ranked as r
 left join analytics.dim_players as d on d.player_id = r.player_id
 where r.rank <= $limit

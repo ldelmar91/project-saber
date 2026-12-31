@@ -46,7 +46,7 @@ def fetch(con, query):
 
 def test_every_model_builds_from_empty_raw_tables_and_can_run_again(con):
     counts = run_transforms(con)
-    assert len([t for t in counts if t.startswith("staging.")]) == 23
+    assert len([t for t in counts if t.startswith("staging.")]) == 30
     assert set(counts.values()) == {0}
     assert run_transforms(con) == counts
 
@@ -220,6 +220,7 @@ def test_season_constants_have_readable_names(con):
     row = dict(zip([column[0] for column in cursor.description], cursor.fetchone(), strict=True))
     assert row == {
         "season": 2025,
+        "published_season": 2025,
         "league_woba": 0.3,
         "woba_scale": 1.25,
         "runs_per_plate_appearance": 0.12,
@@ -257,17 +258,19 @@ def test_league_baselines_compare_each_league_with_the_season(con):
     insert(con, "lahman_teams", TEAM)
     national = {"teamID": "BBL", "teamIDretro": "BBB", "lgID": "NL"}
     insert(con, "lahman_teams", TEAM | national)
-    play = PLAY | {"pa": 1, "ab": 0, "single": 0, "double": 0, "triple": 0, "hr": 0}
-    play |= {"walk": 0, "iw": 0, "hbp": 0, "sf": 0}
+    nothing = dict.fromkeys(
+        ("b_ab", "b_h", "b_d", "b_t", "b_hr", "b_w", "b_iw", "b_hbp", "b_sf"), 0
+    )
     lines = [
-        ("AAA", {"walk": 1}),
-        ("AAA", {"walk": 1, "iw": 1}),
-        ("AAA", {"ab": 1}),
-        ("BBB", {"ab": 1, "hr": 1}),
-        ("BBB", {"ab": 1}),
+        ("AAA", {"b_w": 1}),
+        ("AAA", {"b_w": 1, "b_iw": 1}),
+        ("AAA", {"b_ab": 1}),
+        ("BBB", {"b_ab": 1, "b_h": 1, "b_hr": 1}),
+        ("BBB", {"b_ab": 1}),
     ]
     for number, (team, result) in enumerate(lines, start=1):
-        insert(con, "retrosheet_plays", play | {"pn": number, "batteam": team} | result)
+        player = {"id": f"testa00{number}", "team": team}
+        insert(con, "retrosheet_batting", BATTER | player | nothing | result)
     run_transforms(con)
     rows = fetch(con, "select * from analytics.league_baselines order by league")
     assert [row[:2] for row in rows] == [(2025, "AL"), (2025, "NL")]

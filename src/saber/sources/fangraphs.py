@@ -91,6 +91,24 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str
         }
 
 
+def load_constants(con: duckdb.DuckDBPyConnection, raw_dir: Path, season: int) -> dict[str, int]:
+    """Replace one season's constants and park factors only, and return the rows loaded.
+
+    For a season in progress, which never needs the player leaderboards. Raises as `load` does.
+    """
+    paths = {table: season_file(raw_dir, season, table) for table in GUTS}
+    for path in paths.values():
+        if not path.exists():
+            raise LoadError(f"{path} is missing")
+    with transaction(con):
+        return {
+            f"fangraphs_{table}": load_csv(
+                con, [path], f"fangraphs_{table}", season=season, season_column="Season"
+            )
+            for table, path in paths.items()
+        }
+
+
 def _fetch_rows(client: PoliteClient, season: int, stats: str) -> list[dict]:
     rows: list[dict] = []
     total, page = 1, 1  # the first page gives the real total

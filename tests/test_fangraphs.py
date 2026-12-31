@@ -264,3 +264,18 @@ def test_load_needs_every_file_for_the_right_season(con, tmp_path):
     write_files(con, tmp_path, Season=2024)
     with pytest.raises(LoadError, match="no 2025 rows"):
         fangraphs.load(con, tmp_path, 2025)
+
+
+def test_constants_load_without_the_player_leaderboards(con, tmp_path):
+    """A season in progress uses last season's constants, and never needs its leaderboards."""
+    write_files(con, tmp_path)
+    for table in fangraphs.STATS:
+        fangraphs.season_file(tmp_path, 2025, table).unlink()
+    loaded = {"fangraphs_constants": 1, "fangraphs_park_factors": 1}
+    assert fangraphs.load_constants(con, tmp_path, 2025) == loaded
+    first = snapshot(con)
+    assert fangraphs.load_constants(con, tmp_path, 2025) == loaded
+    assert snapshot(con) == first
+    assert [len(rows) for rows in first] == [0, 0, 1, 1]
+    with pytest.raises(LoadError, match="is missing"):
+        fangraphs.load_constants(con, tmp_path, 2024)

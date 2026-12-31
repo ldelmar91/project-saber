@@ -5,6 +5,7 @@
 -- for those games. Includes tiebreaker games (game_type playoff), never the postseason.
 -- home_score and away_score are runs. save_pitcher_id is null when there was no save.
 -- Source: Retrosheet.
+-- A season Retrosheet hasn't published comes from the MLB Stats API instead, never both.
 create or replace table analytics.fct_games as
 select
     season,
@@ -32,4 +33,8 @@ select
     completed_date,
     has_box_score,
     has_play_by_play
-from staging.retrosheet_games;
+from staging.retrosheet_games
+union all by name
+select * exclude (game_pk, expected_retrosheet_id)
+from staging.mlb_games
+where season not in (select season from staging.retrosheet_games);

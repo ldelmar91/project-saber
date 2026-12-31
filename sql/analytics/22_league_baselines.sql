@@ -1,9 +1,10 @@
 -- analytics.league_baselines: the average hitting that wRC+ compares a batter with.
 -- Grain: one row per season and league (AL or NL). Key: (season, league).
 -- wrc_per_plate_appearance is weighted runs created per plate appearance by every batter on that
--- league's teams, over the whole season and with no park adjustment. wRC+ divides by it.
+-- league's teams, over the season's loaded games and with no park adjustment. wRC+ divides by it.
 -- Has no row for a season without FanGraphs' constants.
--- Source: Retrosheet plays, with FanGraphs' constants.
+-- Source: the batting game lines, with FanGraphs' constants. While a season is in progress it is the
+-- average so far.
 create or replace table analytics.league_baselines as
 with batting as (
     select
@@ -13,13 +14,13 @@ with batting as (
         sum(p.walks) - sum(p.intentional_walks) as unintentional_walks,
         sum(p.hit_by_pitch) as hit_by_pitch,
         sum(p.sacrifice_flies) as sacrifice_flies,
-        sum(p.singles) as singles,
+        sum(p.hits - p.doubles - p.triples - p.home_runs) as singles,
         sum(p.doubles) as doubles,
         sum(p.triples) as triples,
         sum(p.home_runs) as home_runs
-    from analytics.fct_plays as p
+    from analytics.fct_batting_game as p
     inner join analytics.dim_teams as t
-        on t.season = p.season and t.team_id = p.batting_team_id
+        on t.season = p.season and t.team_id = p.team_id
     group by p.season, t.league
 ),
 

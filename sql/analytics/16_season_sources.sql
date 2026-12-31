@@ -6,6 +6,8 @@
 -- as many games as Retrosheet. A missing team or a partial release makes it false. A season
 -- Retrosheet doesn't have is complete if Lahman has any team in it.
 -- The team and game counts show why the flag is set.
+-- games_source is where the season's games, standings and dates come from: retrosheet or mlb. It is
+-- null when no games are loaded.
 -- 'mlb' answers a season that neither has published: its game tables hold the MLB Stats API's
 -- lines, and its numbers are provisional (docs/INGEST_DESIGN.md, rule 1).
 create or replace table analytics.season_sources as
@@ -63,6 +65,7 @@ select
         when is_mlb then 'mlb'
         else 'retrosheet'
     end as season_totals_source,
+    case when is_mlb then 'mlb' when retrosheet_teams > 0 then 'retrosheet' end as games_source,
     lahman_teams,
     retrosheet_teams,
     lahman_team_games,

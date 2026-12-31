@@ -783,6 +783,8 @@ LOWER_IS_BETTER = {
 SOURCE_NAMES = {
     "lahman": "Lahman",
     "retrosheet": "Retrosheet",
+    "mlb": "the MLB Stats API (provisional)",
+    "mlb and retrosheet": "Retrosheet and the MLB Stats API (provisional)",
     "fangraphs": "FanGraphs",
     "savant": "Statcast, via Baseball Savant",
 }

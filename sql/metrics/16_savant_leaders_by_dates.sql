@@ -118,7 +118,11 @@ select
     ) as innings_pitched,
     r.pitches, r.balls_in_play, r.measured_balls_in_play, r.hard_hit_balls,
     r.xwoba, r.average_exit_velocity, r.hard_hit_rate,
-    'retrosheet' as counts_source,
+    (
+        select string_agg(distinct s.games_source, ' and ' order by s.games_source)
+        from analytics.season_sources as s
+        where s.season between year($start_date) and year($end_date)
+    ) as counts_source,
     'savant' as source
 from ranked as r
 left join analytics.dim_players as p on p.player_id = r.player_id

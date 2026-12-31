@@ -259,7 +259,7 @@ def cmd_in_season(args: argparse.Namespace) -> int:
     """Build a season from in-season sources only, in its own database (M8, step a)."""
     s = get_settings()
     folder = s.data_dir / "in_season"
-    db_path, truth_path = folder / f"{args.season}.duckdb", folder / f"{args.season}_truth.duckdb"
+    db_path = folder / f"{args.season}.duckdb"
     try:
         db_path.unlink(missing_ok=True)  # only ever this command's own files, rebuilt every time
         with connect(db_path) as con:
@@ -272,11 +272,8 @@ def cmd_in_season(args: argparse.Namespace) -> int:
                     f"warning: {players} players have a temporary ID, with {share:.1%} of plate "
                     "appearances (staging.unmatched_ids)"
                 )
-            if args.check:
-                truth_path.unlink(missing_ok=True)
-                with connect(truth_path) as truth:
-                    in_season.build_truth(truth, s.raw_dir, args.season)
-                print(f"\n{in_season.report(in_season.prove(con, truth_path))}")
+        if args.check:
+            print(f"\n{in_season.report(in_season.check(db_path, s.raw_dir, args.season))}")
     except (LoadError, OSError, duckdb.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -514,7 +511,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--register", metavar="DATE", help="use this older Chadwick Register, such as 2026-07-01"
     )
     current.add_argument(
-        "--check", action="store_true", help="then compare every line with Retrosheet"
+        "--check", action="store_true", help="then compare every line and stat with Retrosheet"
     )
     current.set_defaults(func=cmd_in_season)
     return parser

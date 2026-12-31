@@ -114,6 +114,8 @@ A table, `staging.unmatched_ids`, lists every open case with the step it reached
 
 `uv run saber in-season --season 2026 --register 2026-07-01 --check` builds what is done so far and compares it with Retrosheet.
 
+**Done so far:** item 1, for both 2025 and 2026. Points 1, 2 and 3 below hold for the schedule, box scores and standard stats, and point 5 for the schedule and box scores. One player has a line only on Retrosheet's side: a pinch-runner whose only advanced stat is WPA, which needs the game feeds.
+
 **Step (a) is proven when:**
 1. Standings and player lines equal Retrosheet's, with every difference explained.
 2. Every player has a name and team, and the switch gives every temporary ID its real one.

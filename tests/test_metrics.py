@@ -232,7 +232,9 @@ def test_batting_lines_by_dates_include_both_end_dates(con):
     add_team(con, 2025, "AAA", "Alphas")
     for day in (1, 2, 3, 4):
         game_date = date(2025, 5, day)
+        add_game(con, f"AAA2025050{day}0", game_date, "AAA", "BBB", home_won=True)
         game_batting(con, f"AAA2025050{day}0", game_date, "AAA", hits=day)
+    build_season_tables(con)
 
     [line] = metrics.batting_lines_by_dates(con, date(2025, 5, 2), date(2025, 5, 3))
     assert (line["games"], line["hits"], line["source"]) == (2, 5, "retrosheet")
@@ -269,6 +271,7 @@ def test_standings_games_behind_last_10_and_streak(con):
     # Alphas win the first 9 games and lose the last 3: 9-3, Betas 3-9.
     for day in range(1, 13):
         add_game(con, f"AAA2025050{day:02}", date(2025, 5, day), "AAA", "BBB", home_won=day <= 9)
+    build_season_tables(con)
 
     rows = metrics.standings(con, date(2025, 5, 1), date(2025, 5, 31))
     alphas, betas = one(rows, team_id="AAA"), one(rows, team_id="BBB")
@@ -318,6 +321,7 @@ def test_standings_by_date_repeat_on_days_off_and_count_a_doubleheader_once(con)
     add_game(con, "AAA202505031", date(2025, 5, 3), "AAA", "BBB", home_won=True, game_number=1)
     add_game(con, "AAA202505032", date(2025, 5, 3), "AAA", "BBB", home_won=True, game_number=2)
     add_game(con, "CCC202505040", date(2025, 5, 4), "CCC", "DDD", home_won=True)
+    build_season_tables(con)
     rows = metrics.standings_by_date(con, date(2025, 5, 1), date(2025, 5, 4))
     assert len(rows) == 4 * 4  # every team on every date, from the first
     assert [on(rows, day, "AAA") for day in (1, 2, 3)] == [(1, 0, 1, 0), (1, 0, 1, 0), (3, 0, 3, 0)]
@@ -624,7 +628,7 @@ MAY = date(2025, 5, 1)
 def plays(
     con, batter="batta001", pitcher="pitcp001", teams=("AAA", "CCC"), day=MAY, outs=0, **counts
 ):
-    """Many plays added up in one row, which the metrics only ever sum. teams: (batting, fielding).
+    """One batting line and one pitching line for the same plays. teams: (batting, fielding).
 
     Hits and at-bats come from the counts given; `out_at_bats` adds hitless at-bats.
     """
@@ -634,9 +638,16 @@ def plays(
     row["plate_appearances"] = (
         row["at_bats"] + row["walks"] + row["hit_by_pitch"] + row["sacrifice_flies"]
     )
-    row |= {"season": day.year, "game_date": day, "batter_id": batter, "pitcher_id": pitcher}
-    row |= {"batting_team_id": teams[0], "fielding_team_id": teams[1]}
-    insert(con, "fct_plays", row | {"outs_before": 0, "outs_after": outs})
+    key = {"season": day.year, "game_date": day}
+    pitching = {
+        "outs_pitched": outs, "batters_faced": row["plate_appearances"],
+        "hits_allowed": row["hits"], "home_runs_allowed": row["home_runs"],
+        "walks_allowed": row["walks"], "pitcher_strikeouts": row["strikeouts"],
+        "hit_batters": row["hit_by_pitch"],
+    }  # fmt: skip
+    del row["singles"]  # the game tables leave singles to be worked out
+    insert(con, "fct_batting_game", key | row | {"player_id": batter, "team_id": teams[0]})
+    insert(con, "fct_pitching_game", key | pitching | {"player_id": pitcher, "team_id": teams[1]})
 
 
 def add_constants(con, season=2025, parks=None, al=0.12, nl=0.12, **changes):
@@ -709,6 +720,7 @@ def test_calculated_rate_leaders_use_the_same_qualifiers(con):
     lahman_pitching(con, 2025, "BBB", 1, "pitcq001", league="AL", outs_pitched=485)
     plays(con, singles=30, out_at_bats=60, outs=60)
     plays(con, "battb001", "pitcq001", ("BBB", "CCC"), home_runs=9)  # one PA and one out short
+    add_game(con, "G1", MAY, "AAA", "CCC", True)
     build_season_tables(con)
 
     for stat, value in (("woba", 0.3), ("wrc_plus", 100)):
@@ -740,6 +752,8 @@ def test_calculated_batting_formulas(con):
     add_constants(con)
     plays(con, singles=10, doubles=4, triples=1, home_runs=5, strikeouts=20, out_at_bats=50)
     plays(con, walks=12, intentional_walks=2, hit_by_pitch=3, sacrifice_flies=5)
+    add_game(con, "G1", MAY, "AAA", "CCC", True)
+    build_season_tables(con)
     [line] = [r for r in metrics.advanced_season_lines(con, 2025, 2025) if r["woba"] is not None]
     # 90 AB, 110 PA. The two intentional walks count in BB% but not in wOBA.
     points = 0.7 * 10 + 0.8 * 3 + 0.9 * 10 + 1.2 * 4 + 1.6 * 1 + 2.0 * 5
@@ -912,7 +926,6 @@ def test_advanced_leaders_by_dates_qualify_and_rank(con):
     add_constants(con)
     add_game(con, "G1", MAY, "AAA", "CCC", True)
     for player, homers in (("batta001", 1), ("battb001", 2)):
-        game_batting(con, "G1", MAY, "AAA", player)
         plays(con, player, home_runs=homers, out_at_bats=3 - homers + (player == "batta001"))
     start = {"season": 2025, "game_id": "G1", "team_id": "CCC", "player_id": "pitcp001"}
     insert(con, "fct_pitching_game", start | {"game_date": MAY, "earned_runs": 1})
@@ -1079,6 +1092,7 @@ def test_savant_date_leaders_qualify_on_team_games_between_the_dates(con):
         pa = 4 if day < 3 else 1
         game_batting(con, f"AAA2025050{day}0", game_date, "AAA", plate_appearances=pa)
         ball_in_play(con, game_date, 100.0, 0.5, teams=("AAA", "BBB"))
+    build_season_tables(con)
     # 3 team games need 9 PA (3.1 * 3 = 9.3); he has 4 + 4 + 1.
     [row] = metrics.savant_leaders_by_dates(
         con, date(2025, 5, 1), date(2025, 5, 3), "hard_hit_rate"
@@ -1090,6 +1104,22 @@ def test_savant_date_leaders_qualify_on_team_games_between_the_dates(con):
     )
     # 2 team games need 6 PA; he has 5.
     assert metrics.savant_leaders_by_dates(con, date(2025, 5, 2), date(2025, 5, 3), "xwoba") == []
+
+
+def test_teams_a_player_joined_in_the_same_place_keep_one_order(con):
+    """Regression: his first batting and first pitching team tied, so their order could change."""
+    add_leaders_season(con)
+    add_constants(con)
+    lahman_batting(con, 2025, "BBB", 1, league="AL", plate_appearances=600)
+    lahman_pitching(con, 2025, "AAA", 1, "batta001", league="AL")
+    plays(con, singles=1, teams=("BBB", "CCC"))
+    build_season_tables(con)
+    for _ in range(5):
+        [line] = [
+            r for r in metrics.advanced_season_lines(con, 2025, 2025) if r["woba"] is not None
+        ]
+        [leader] = metrics.advanced_leaders(con, 2025, "woba")
+        assert line["teams"] == leader["teams"] == "Alphas, Betas"
 
 
 def test_savant_metrics_refuse_an_unknown_role(con):

@@ -12,7 +12,7 @@ _Updated at the end of every session. Newest session first._
 | M4 Agent and context library | ✅ Done (Dec 28, 2026): built and merged (#40, #41, #42); first tuning pass from the owner's hands-on use done (Dec 28, 2026), `agent.md` and `examples.md` approved. Before M5: calculated advanced stats (PR 1 merged in #51; PR 2, WPA, merged in #52); our own WAR, with fielding, now shown everywhere; pitch-level questions (whiff rate, pitch outcomes) |
 | M5 Golden-set eval and README | ✅ Done (Dec 28, 2026): golden set and scoring designed (design doc §10, #60); the 18 questions and their reference SQL (#61), and the `saber eval` runner (#62). First full run done on Sonnet 5.5, pitch-level rules added and the traps rerun; the judge now agrees with the owner on 18 of 18. Sonnet 5.5 passes 18 of 18 questions and 3 of 3 traps. After three more wording fixes, Sonnet 5.5, Sonnet 5.6 and Haiku 5.5 each pass 18 of 18 and 3 of 3 traps; the Ask tab now uses Sonnet 5.6 (#65). README written (#66) |
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
-| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone, and Stage 2's tests are built (Dec 31, 2026); its dry run is next |
+| S1 Approach study on 2025 | In progress: Stage 1 passed on bat speed alone; Stage 2's dry run is done (Dec 31, 2026) and one season looks too short for its "when" test; the owner decides how to go on |
 | M7 Ingest design and 2025 rehearsal | Not started |
 | M8 History: 2015 to 2026, and careers | Not started |
 | S2 Approach test on 2026 | Not started; follows M8 |
@@ -23,6 +23,32 @@ _Updated at the end of every session. Newest session first._
 | M13 Public version: website and Claude connector | Not started |
 
 ## Session log
+
+### 2026-12-31: S1 Stage 2, the dry run
+Neither test has been run on real results.
+
+**Done**
+- `studies/approach/dry_run_stage2.py` measures what Stage 2's tests can detect, on shuffled games with planted effects. It takes about 25 seconds. Results are in [ATTEMPTS.md](studies/approach/ATTEMPTS.md).
+
+**Found**
+- The "who" test passes at least 80% of the time if the true link between approach and wOBA is about 0.65 or more.
+- The "when" test would almost surely miss a real effect. Stage 1 suggests monthly changes in approach are under about 0.15 runs per 100 pitches, worth about 7 points of wOBA. The test would find that 2% of the time.
+
+**Decisions made (owner)**
+1. A hitter's normal is not pulled toward the league average in the "when" test. PLAN.md §5 doesn't say so yet.
+2. The three smaller choices in the entry below.
+
+**Not done or not checked**
+- The luck check isn't built.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. The owner decides the open question below. Then PLAN.md records it and the unpulled normal, before anything is run.
+2. Stage 2's real tests, once, then a fresh review.
+
+**Open questions**
+- What should a failed "when" test mean? Recommended: add a "can't tell" outcome, as Stage 3 has, keep the 0.10 mark, run both tests once, and hold Stage 3 until M8 loads more seasons unless "when" passes. Bat speed isn't available for the older seasons.
+- The open questions in the entries below still stand, apart from the pulled normal.
 
 ### 2026-12-31: S1 Stage 2, the two tests are built
 Neither test has been run on real results. On the real data, only periods were counted.

@@ -76,3 +76,33 @@ A fresh AI reviewer tried to disprove the result. Its tests were chosen after se
 | Gaps in this log | The numbers above were missing. The dry run's whole-check confirmation used the first mark (95%) and 100 shuffles | Added here |
 
 Bat speed still moved after adjusting for ballpark, pitch type and speed, location, batting side, pitcher hand, missed time and weekly averages (at least 99.5% of shuffles beaten each time). Not tested: the individual pitchers faced, and whether 1 mph is worth the same when one hitter's own speed changes.
+
+## Dry run for Stage 2 (Dec 31, 2026)
+**Not a result.** Neither test was run on the real games as they stand. `dry_run_stage2.py` shuffled them, added effects of known size and counted how often each test found them. Building half only, 400 tries for each case.
+
+**Who is good?** The link is the true correlation between approach and wOBA, before luck blurs it. It assumes hitters' true wOBA varies by 30 points, that chase and whiff rate have an r of 0.6 between two sets of 400 pitches, and that they explain a separate share of wOBA from approach.
+
+| True link | r we would see | Reaches 0.3 | Also beats chase and whiff, if their link is 0.4 | If their link is 0.6 |
+|---|---|---|---|---|
+| 0.4 | 0.22 | 8% | 7% | 3% |
+| 0.5 | 0.27 | 34% | 33% | 13% |
+| 0.6 | 0.33 | 69% | 68% | 40% |
+| 0.7 | 0.38 | 93% | 92% | 74% |
+| 0.8 | 0.44 | 99% | 99% | 93% |
+
+**When is he better?** Here each change in approach moves wOBA by exactly what the approach score says it is worth, about 48 points for each run per 100 pitches.
+
+| Change in approach each period (runs per 100 pitches) | Worth in wOBA | r we would see | Reaches 0.10 | Interval above zero |
+|---|---|---|---|---|
+| 0.10 | 5 points | 0.01 | 0% | 6% |
+| 0.15 | 7 points | 0.03 | 2% | 13% |
+| 0.20 | 10 points | 0.05 | 7% | 30% |
+| 0.30 | 14 points | 0.10 | 53% | 88% |
+| 0.50 | 24 points | 0.23 | 100% | 100% |
+
+With no change planted, r averages 0.00 and usually varies by 0.034. These figures are generous: approach explains all of the planted change in wOBA, and each change lasts exactly one period.
+
+**What it showed**
+1. **"Who" works if the link is strong.** It passes at least 80% of the time only when the true link is about 0.65 or more.
+2. **"When" would almost surely miss a real effect.** Stage 1 saw the approach score's months change 1.07 times as much as shuffled ones. A monthly drift of 0.15 would have looked larger than that 93% of the time, so real changes are probably smaller. At 0.15, this test passes 2% of the time.
+3. **So a failure on "when" couldn't tell "approach doesn't matter" from "too small to see in one season".** Only a pass would mean something: chance alone reaches the mark in about 0% of tries.

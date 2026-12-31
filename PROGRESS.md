@@ -14,7 +14,7 @@ _Updated at the end of every session. Newest session first._
 | M6 Quick wins: answer feedback, standings chart and a private Claude connector trial | ✅ Done (Dec 30, 2026): answer ratings built (#71); UX review done; the first of its six pull requests is merged (#72: ratings that keep the reason, and `saber ratings`) and so is the second (#73: the Ask page without a sidebar); the third is merged too (#75: a message after Stop), so is the fourth (#76: Standings and Explore clarity), so is the fifth (#77: season charts for the division races), and so is the sixth and last (#78: season charts for the wild-card races). The owner's cleanup list follows: a tab for each league is merged (#79), so is Cleanup 1 (#80: Glossary and tooltips); so is Cleanup 2 (#81: simpler controls); so is Cleanup 3 (#82: the chat panel); so is its follow-up (#83: a header for the open chat). so is Cleanup 4, the last one (#84: season first on player cards). The connector trial is done (#85, #86): 17 of 18 questions and 3 of 3 traps, written up in docs/CONNECTOR_TRIAL.md (#87) |
 | S1 Approach study on 2025 | Not started; follows M6 |
 | M7 Ingest design and rehearsal on 2025 and 2026 | ✅ Done (Dec 31, 2026): rehearsal run and the design approved ([docs/INGEST_DESIGN.md](docs/INGEST_DESIGN.md)), in PR #90 |
-| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026, and the standard stats, which match too; Savant pitches are built and proven on 2025, and need 2026's files (Dec 31, 2026) |
+| M8 2026 as a season in progress, then history back to 2015, and careers | In progress: step (a) has schedule, box scores and temporary IDs, matching Retrosheet on every line of 2026, and the standard stats, which match too; so do Savant pitches (Dec 31, 2026); game feeds and WPA are next |
 | S2 Approach test on 2026 | Not started; follows M8 |
 | M9 Website decision | Not started; research can start any time |
 | M10 New site, run locally | Not started |
@@ -25,26 +25,28 @@ _Updated at the end of every session. Newest session first._
 ## Session log
 
 ### 2026-12-31: M8 step (a), Savant pitches
-On branch `m8-savant-by-day`. No downloads: proven on 2025's cached files.
+On branch `m8-savant-by-day`. Proven on 2025's cached files first, then the owner approved downloading 2026's 38 files (461 MB, about two minutes each).
 
 **Done**
 - `saber in-season` loads Savant pitches by finished game, so an unfinished or suspended game never counts early. Games without pitches are listed.
 - Pitches find their game, teams and players without Retrosheet. Bunts come from Savant's description, in a new raw column (`des_says_bunt`). `saber transform` adds it, and nothing needs reloading.
-- `saber fetch --source savant --season 2026` now works. It hasn't been run.
+- `saber fetch --source savant --season 2026` works.
 - Fixed: teams had no short code (NYY, KCR) in a season in progress. They now keep last season's.
 
 **Checked**
 - 2025 built in season, against the real warehouse: all 712,528 pitches matched; the same players in every list; hard-hit rate the same, and xwOBA apart from one last-digit rounding. Average exit velocity differs for about 35 batters and 35 pitchers, because Savant's text misses 38 of 1,268 bunts (0.9 mph at most with 100 balls in play).
-- Loading two days again changes nothing. The 2025 warehouse's `fct_pitches`, rebuilt, is identical.
+- 2026, with the July register: all 716,792 pitches in all 2,429 games matched, 107 batters and 150 pitchers on temporary IDs included. Home runs (5,575), strikeouts (40,700) and walks (16,337) add up to the box scores' totals. Per player and game, 28 lines differ, 8 for batters' strikeouts and 20 for pitchers' walks. That fits Savant crediting whoever finished a plate appearance, known from 2025, but wasn't traced case by case.
+- 2026's bunts: 1,589 found, against Retrosheet's 1,643.
+- Loading two days again changes nothing, in either season. The 2025 warehouse's `fct_pitches`, rebuilt, is identical.
 
 **Not done or not checked**
-- 2026 has no Statcast stats until its files are downloaded.
+- 2026's Statcast stats weren't compared with Savant's own leaderboards.
 - The main checkout is on S1's branch with work in progress, so it wasn't updated and `saber transform` wasn't run there. Do it when S1 is merged or `main` is pulled.
 - After the switch, a season with Retrosheet but no Lahman can't match Savant's games. That is step (b).
 
 **Next**
-1. Owner: approve downloading 2026's Savant pitches (38 files, about 470 MB). Then run `saber in-season --season 2026 --register 2026-07-01 --check`.
-2. Game feeds and WPA (about 2,400 feeds; ask first), then WAR.
+1. Game feeds, then WPA. Build on the ten 2025 feeds M7 cached first, then ask before downloading about 2,400 for 2026.
+2. WAR, which also needs 2026's Savant fielding and baserunning files (ask first).
 
 ### 2026-12-31: M8 step (a), standard stats for 2026
 On branch `m8-standard-stats`. No downloads.

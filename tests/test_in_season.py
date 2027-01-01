@@ -199,6 +199,16 @@ def published(con):
     return rows(con, constants + " order by 1"), rows(con, parks + " where season = 2026")
 
 
+def test_a_team_keeps_last_seasons_short_code(con):
+    for season, code in ((2024, "OLD"), (2025, "SEA")):
+        insert(con, "lahman_teams", season=season, teamID="SEA", teamIDretro="SEA", franchID="SEA",
+               lgID="AL", name="Seattle Mariners", teamIDBR=code)  # fmt: skip
+    add_game(con, 1, "2026-04-01")
+    run_transforms(con)
+    query = "select team_id, bbref_team_id from analytics.dim_teams where season = 2026 order by 1"
+    assert rows(con, query) == [("ATH", None), ("SEA", "SEA")]
+
+
 def test_a_season_in_progress_borrows_the_last_seasons_constants(con):
     add_game(con, 1, "2026-04-01")
     add_constants(con, 2024, woba=0.1)
@@ -249,6 +259,24 @@ def test_metrics_name_the_mlb_api_as_the_source(con):
     lines = {r["player_id"]: r for r in metrics.advanced_season_lines(con, 2026, 2026)}
     assert lines["known001"]["woba"] == 0.5  # two singles, each worth 1 here, in four at-bats
     assert lines["mlb:999"]["fip"] == 1  # nothing but the constant
+
+
+def test_pitches_find_their_game_team_and_players_without_retrosheet(con):
+    add_game(con, 1, "2026-04-01")
+    add_line(con, "boxscore_batting", 1, VETERAN, hits=1, at_bats=1, plate_appearances=1)
+    add_line(con, "boxscore_pitching", 1, ROOKIE, team=ATH, batters_faced=1)
+    for number, bunt in ((1, False), (2, True)):
+        insert(con, "savant_pitches", season=2026, game_pk=1, at_bat_number=number, pitch_number=1,
+               game_date="2026-04-01", batter=VETERAN, pitcher=ROOKIE, inning=1,
+               inning_topbot="Bot", type="X", description="hit_into_play",
+               launch_speed=100 - number, des_says_bunt=bunt)  # fmt: skip
+    run_transforms(con)
+    query = """select game_id, batting_team_id, fielding_team_id, batter_id, pitcher_id, is_bunt
+        from analytics.fct_pitches order by at_bat_number"""
+    ids = ("mlb:1", "SEA", "ATH", "known001", "mlb:999")
+    assert rows(con, query) == [(*ids, False), (*ids, True)]
+    [line] = metrics.savant_season_lines(con, 2026, 2026)
+    assert line["average_exit_velocity"] == 99  # the bunt doesn't count
 
 
 def test_dates_across_a_finished_season_and_one_in_progress_name_both_sources(con):

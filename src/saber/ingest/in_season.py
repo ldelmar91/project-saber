@@ -19,7 +19,7 @@ from saber.config import SEASON_WINDOWS, SQL_DIR
 from saber.db import connect, create_raw_tables, transaction
 from saber.ingest.backfill import iter_days
 from saber.load import load_day, team_codes
-from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet
+from saber.sources import chadwick, fangraphs, lahman, mlb_schedule, retrosheet, savant
 from saber.transform import run_transforms
 
 # The models that depend on FanGraphs' constants, in build order.
@@ -89,6 +89,10 @@ class Proof:
     temporary_ids: int = 0
     unresolved_ids: int = 0  # temporary IDs that today's register still can't replace
     unnamed: int = 0  # players or teams with a line and no name
+    # Only counted: matching Savant's games after the switch needs that season's Lahman.
+    pitches: int = 0
+    unmatched_pitches: int = 0  # no game, team, batter or pitcher
+    games_without_pitches: int = 0
     # With the season's final constants. Per metric: rows compared, rows on one side only, and
     # the rows that differ in each column.
     metrics: dict[str, tuple[int, int, dict[str, int]]] = field(default_factory=dict)
@@ -124,6 +128,9 @@ def build(
         games += load_day(con, raw_dir, day, codes).games
         if day.day == 1:
             log(f"{day}  {games:,} games so far")
+    finished = dict(con.execute("select game_pk, official_date from raw.schedule_games").fetchall())
+    if without := savant.load_games(con, raw_dir, season, finished):
+        log(f"warning: {len(without):,} games have no Savant pitches, so Statcast stats lack them")
     return run_transforms(con)
 
 
@@ -251,6 +258,15 @@ def _prove(con: duckdb.DuckDBPyConnection) -> Proof:
         left join analytics.dim_players as p on p.player_id = b.player_id
         left join analytics.dim_teams as t on t.season = b.season and t.team_id = b.team_id
     """).fetchone()[0]
+    proof.pitches, proof.unmatched_pitches = con.execute("""
+        select count(*), count(*) filter (
+            where batting_team_id is null or batter_id is null or pitcher_id is null)
+        from analytics.fct_pitches
+    """).fetchone()
+    proof.games_without_pitches = con.execute("""
+        select count(*) from analytics.fct_games
+        where game_id not in (select game_id from analytics.fct_pitches where game_id is not null)
+    """).fetchone()[0]
     for table, (source, keys, skipped) in LINES.items():
         _compare(con, proof, table, source, keys, skipped)
     return proof
@@ -333,6 +349,10 @@ def report(proof: Proof) -> str:
         f"{proof.unresolved_ids}"
     )
     lines.append(f"Players and teams without a name: {proof.unnamed}")
+    lines.append(
+        f"Savant pitches: {proof.pitches:,}, with no game, team or player: "
+        f"{proof.unmatched_pitches:,}. Games without pitches: {proof.games_without_pitches:,}"
+    )
     if proof.metrics:
         lines.append(
             "\nMetrics with the final constants: rows, rows on one side, columns that differ"

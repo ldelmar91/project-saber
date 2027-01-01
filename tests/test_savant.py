@@ -179,9 +179,49 @@ def raw_csv(*rows):
     """A CSV with every column raw.savant_pitches loads."""
     with connect(":memory:") as con:
         create_raw_tables(con)
-        names = [n for n in table_columns(con, "savant_pitches") if n != "season"]
+        ours = {"season", *savant.COMPUTED}
+        names = ["des", *(n for n in table_columns(con, "savant_pitches") if n not in ours)]
     lines = [",".join(names), *(",".join(str(row.get(n, "")) for n in names) for row in rows)]
     return b"\xef\xbb\xbf" + "\n".join(lines).encode()
+
+
+def test_fetch_uses_the_dates_of_the_season_asked_for(tmp_path):
+    fetch(make_client(), tmp_path, season=2026)
+    files = sorted(path.name for path in (tmp_path / "savant" / "2026").iterdir())
+    assert (files[0], files[-1]) == ("2026-03-25_2026-03-29.csv", "2026-09-26_2026-09-27.csv")
+
+
+def write_range(raw_dir, start, end, *rows):
+    path = savant.range_file(raw_dir, 2026, date(2026, *start), date(2026, *end))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw_csv(*(PITCH | row for row in rows)))
+
+
+def test_load_games_takes_finished_games_only_and_replaces_them(con, tmp_path):
+    opening = {"game_date": "2026-03-25"}
+    write_range(
+        tmp_path, (3, 25), (3, 29), opening, opening | {"game_pk": 2}, opening | {"game_pk": 3}
+    )
+    first, last = {1: date(2026, 3, 25)}, {2: date(2026, 3, 25), 9: date(2026, 3, 26)}
+
+    def loaded():
+        query = "select game_pk, pitch_number from raw.savant_pitches order by all"
+        return con.execute(query).fetchall()
+
+    insert(con, "savant_pitches", PITCH | {"game_pk": 50})  # another season stays
+    assert savant.load_games(con, tmp_path, 2026, first) == []
+    # Game 3 is in the file but isn't finished, and game 9 has no pitches yet.
+    assert savant.load_games(con, tmp_path, 2026, last) == [9]
+    assert loaded() == [(1, 1), (2, 1), (50, 1)]
+    # A corrected file replaces only the game asked for.
+    write_range(tmp_path, (3, 25), (3, 29), opening | {"pitch_number": 7})
+    for _ in range(2):
+        assert savant.load_games(con, tmp_path, 2026, first) == []
+        assert loaded() == [(1, 7), (2, 1), (50, 1)]
+
+
+def test_load_games_without_a_cached_file_loads_nothing(con, tmp_path):
+    assert savant.load_games(con, tmp_path, 2026, {5: date(2026, 4, 1)}) == [5]
 
 
 def write_season(raw_dir):

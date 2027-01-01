@@ -264,7 +264,8 @@ def cmd_in_season(args: argparse.Namespace) -> int:
         db_path.unlink(missing_ok=True)  # only ever this command's own files, rebuilt every time
         with connect(db_path) as con:
             counts = in_season.build(con, s.raw_dir, args.season, args.register)
-            for table in ("fct_games", "fct_batting_game", "fct_pitching_game", "dim_players"):
+            for table in ("fct_games", "fct_batting_game", "fct_pitching_game", "fct_pitches",
+                          "dim_players"):  # fmt: skip
                 print(f"built   analytics.{table}  {counts[f'analytics.{table}']:,} rows")
             players, share = in_season.unmatched(con)
             if players:

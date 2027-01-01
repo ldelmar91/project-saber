@@ -52,6 +52,7 @@ select
         when 6 then 'barrel'
     end as contact_quality,
     p.bb_type as batted_ball_type,
+    p.des_says_bunt,
     p.hit_distance_sc as hit_distance_feet,
     p.hc_x as hit_coordinate_x,
     p.hc_y as hit_coordinate_y,

@@ -21,7 +21,10 @@
 --
 -- plate_x_feet and horizontal_movement_feet are from the catcher's view. run_expectancy_change
 -- is from the batting team's side: positive is good for the batter.
--- Source: Baseball Savant, with teams and is_bunt from Retrosheet.
+-- Source: Baseball Savant, with teams and is_bunt from Retrosheet. For a season Retrosheet hasn't
+-- published, teams come from the MLB Stats API and is_bunt from Savant's description, which found
+-- 1,230 of 2025's 1,268 bunts and no others. It misses bunts described only as an error or a
+-- fielder's choice.
 create or replace table analytics.fct_pitches as
 select
     p.season,
@@ -62,7 +65,9 @@ select
     if(p.pitch_result = 'in_play', (p.exit_velocity >= 95)::integer, null) as is_hard_hit,
     p.contact_quality,
     p.batted_ball_type,
-    if(p.pitch_result = 'in_play', r.is_bunt, null) as is_bunt,
+    case when p.pitch_result = 'in_play'
+        then if(starts_with(p.game_id, 'mlb:'), p.des_says_bunt, r.is_bunt)
+    end as is_bunt,
     if(p.pitch_result = 'in_play', p.hit_distance_feet, null) as hit_distance_feet,
     p.hit_coordinate_x,
     p.hit_coordinate_y,
@@ -79,7 +84,7 @@ select
 from staging.savant_pitches as p
 -- Left joins, so an unmatched game or player shows up with nulls and fails the data tests
 -- instead of disappearing.
-left join staging.retrosheet_games as g on g.game_id = p.game_id
+left join analytics.fct_games as g on g.game_id = p.game_id
 left join staging.plate_appearance_crosswalk as l
     on l.game_id = p.game_id
     and l.at_bat_number = p.at_bat_number

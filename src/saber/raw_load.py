@@ -27,6 +27,7 @@ def load_csv(
     season_column: str | None = None,
     date_format: str | None = None,
     computed: Mapping[str, str] | None = None,
+    only: tuple[str, Sequence[int]] | None = None,
 ) -> int:
     """Replace one season in raw.<table> with the rows of CSV files, and return the row count.
 
@@ -36,6 +37,9 @@ def load_csv(
     are taken to hold that one season. With no `season`, the whole table is replaced. Dates are
     read as ISO dates unless `date_format` is given. `computed` gives the SQL for a column the
     files don't have; it can use `filename`, the path of the row's file.
+
+    `only` narrows the replacement to rows whose column has one of the values, such as
+    ("game_pk", [1, 2]). The season's other rows stay, and finding no rows is not an error.
 
     Run it inside db.transaction, so an error leaves the old rows in place. Raises LoadError when
     a column is missing or no rows match, and duckdb.Error when a value doesn't fit its column.
@@ -70,6 +74,14 @@ def load_csv(
     file_filter, file_params = (
         (f'where cast("{season_column}" as integer) = ?', [season]) if season_column else ("", [])
     )
+    if only:
+        column, wanted = only
+        match = f'"{column}" in (select unnest(?::integer[]))'
+        table_filter, params = f"{table_filter} and {match}", [*params, list(wanted)]
+        file_filter += (" and " if file_filter else "where ") + match.replace(
+            f'"{column}"', f'cast("{column}" as integer)'
+        )
+        file_params.append(list(wanted))
     if season is None:
         _recreate(con, table)
     else:
@@ -83,7 +95,7 @@ def load_csv(
         [[str(path) for path in paths], *file_params],
     )
     count = con.execute(f"select count(*) from raw.{table} {table_filter}", params).fetchone()[0]
-    if not count:
+    if not count and not only:
         raise LoadError(f"{first.name} has no {f'{season} ' if season else ''}rows")
     return count
 

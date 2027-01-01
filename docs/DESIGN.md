@@ -51,7 +51,8 @@ tests/               pytest; fixtures are tiny hand-made files, never real bulk 
 evals/               golden questions, reference SQL and summary scores (M5); `saber eval` runs them
 studies/             one folder per study: plan, SQL, scripts, attempt log and report; never data (S1)
 data/                gitignored: raw cache and saber.duckdb
-docs/                this doc, the download checklist (M2) and later design notes
+docs/                this doc, the download checklist (M2) and later design notes;
+                     ideas/ from /brainstorm and plans/ from /replan
 ```
 
 ## 4. Data sources

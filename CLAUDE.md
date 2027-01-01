@@ -18,7 +18,7 @@ uv run saber rehearse --season 2026   # replay a cached season day by day, compa
 uv run saber in-season --season 2026 --register 2026-07-01 --check   # build 2026 without Retrosheet or Lahman, then check it
 uv run saber ratings         # rated Ask answers with reasons, for improving Saber (private: never commit the output)
 ```
-Before committing: `uv run ruff format . && uv run ruff check . && uv run pytest` must pass.
+Before committing: `uv run ruff format . && uv run ruff check . && uv run pytest` must pass. After changing `sql/` or a load, also run the `data-reviewer` agent.
 Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commit `uv.lock`.
 
 ## Layout
@@ -28,6 +28,7 @@ Add dependencies with `uv add <pkg>` (or `uv add --dev <pkg>`), never pip. Commi
 - `context/` agent context library (markdown). Changes need human approval. Stat definitions live only in `context/glossary.md`: the dashboard and the agent read it, and nothing repeats it.
 - `tests/` pytest with tiny hand-made fixtures. `evals/` golden set (M5): `golden.toml` and its reference SQL in `sql/`. Never use a golden question as a worked example in `context/`.
 - `studies/` original analysis, one folder per study: plan, SQL, scripts, attempt log and report. Never data, per-player results or notebooks; those stay in `data/`.
+- `docs/ideas/` one-page idea docs from `/brainstorm`; `docs/plans/` build plans from `/replan`, split into session-sized tasks. Both are public.
 - `data/` gitignored raw cache, `saber.duckdb` and saved Ask chats (`data/chats/`, never committed).
 
 ## Hard rules

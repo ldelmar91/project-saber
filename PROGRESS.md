@@ -24,6 +24,33 @@ _Updated at the end of every session. Newest session first._
 
 ## Session log
 
+### 2026-12-31: planning, teaching and review skills
+No code, SQL or stats changed.
+
+**Done**
+- `/brainstorm` (new): a thought partner for loose ideas. It ends with a one-page idea doc in `docs/ideas/`.
+- `/replan` now starts from an idea doc and splits the next milestone into session-sized tasks in `docs/plans/`.
+- `/tutor` only teaches, in a fresh chat or during a build. It replaces the owner's personal explain skill for this project.
+- The `data-reviewer` agent checks SQL and load changes for wrong numbers. `/wrap-session` runs it when `sql/` or a load changed.
+
+**Decisions made (owner)**
+1. Idea docs are committed, although the repo is public.
+2. `/tutor` lost its guard script, because it blocked edits for the rest of the session. File edits are now blocked only in the message that starts it. The learning record is gone too.
+3. No skill for building yet: build plans and `/wrap-session` cover handoffs.
+
+**Not done or not checked**
+- None of the new skills has been used in a real session. Checked only: `/tutor`'s edit block holds and then lifts, and `data-reviewer` found a join bug planted in a copy, from reading the SQL alone. It hasn't run queries against the database.
+- `/replan` and `/tutor` mention `docs/BUILD_LOG.md`, which the next pull request creates.
+- The data tests (`-m data`) were not run: no warehouse SQL or metric changed.
+
+**Next**
+1. Split this file: the full history moves to `docs/BUILD_LOG.md`, and `PROGRESS.md` becomes a short page that `/wrap-session` rewrites. The owner sorts the old open questions.
+2. Extend `test_each_season_picks_its_own_source` to check games and hits. The planted bug doubled totals without failing a test the reviewer could find.
+3. Carry on with M8 step (a): see the M8 entries below.
+
+**Open questions**
+- The open questions in the entries below still stand.
+
 ### 2026-12-31: S1 finished
 The report is [studies/approach/REPORT.md](studies/approach/REPORT.md). **We couldn't show, with one season, that changes in approach explain slumps.**
 

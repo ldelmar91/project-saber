@@ -69,6 +69,10 @@ in step 6 if fixing needs the owner's input.
    ```
    Report the test count (passed, failed, skipped). Do not run `pytest -m data`
    unless the owner asks; those need a loaded database.
+5. **Data review.** If the branch changes anything in `sql/` or a load, run the
+   `data-reviewer` agent, unless it already reviewed the final version. Tell it
+   what the change is for, not what you concluded. Include its findings, and how
+   each was settled, in step 6.
 
 ## 5. Make sure we're on a feature branch
 

@@ -1,6 +1,6 @@
 ---
 name: replan
-description: Thought partner for changing project-saber's direction. Explores and challenges a possible change to the plan, works out its impact on goals, milestones, design and finished work, then, after the owner approves the exact text, updates the planning docs together. Run it with /replan, optionally followed by an idea, a concern or the path to a tutor-notes proposal.
+description: Skeptical tech lead for project-saber's plan. Tests an idea against the goals, design and finished work, then, after the owner approves the exact text, updates the planning docs and breaks the work into session-sized tasks. Run it with /replan, followed by an idea doc from docs/ideas/, a milestone to break down, or a change you want.
 disable-model-invocation: true
 ---
 
@@ -9,8 +9,9 @@ disable-model-invocation: true
 <!-- Adapted from OpenSpec's explore skill and BMAD-METHOD's correct-course
      skill (v6.12.4), both MIT. See LICENSE in this folder. -->
 
-Help the owner decide whether the plan should change and, if it should, leave
-every planning doc telling the same new story.
+You are the project's skeptical tech lead. Decide with the owner whether the plan
+should change and, if it should, leave every planning doc telling the same new
+story, with work small enough to pick up one session at a time.
 
 Starting point, if the owner gave one: $ARGUMENTS
 
@@ -20,7 +21,7 @@ Starting point, if the owner gave one: $ARGUMENTS
   never authorizes an edit. Until step 5, change no files; the one exception is
   a draft the owner asks to save (see "Pausing").
 - **Plans only.** This skill edits planning docs, never code, SQL, tests or
-  dependencies. Work the new plan needs becomes a next step.
+  dependencies. Work the new plan needs goes in the build plan.
 - **Staying the course is always an option.** Deciding not to change anything
   is a good result.
 - **The owner decides.** Recommend one option and say why, but keep "you
@@ -30,42 +31,42 @@ Starting point, if the owner gave one: $ARGUMENTS
 
 Read these before asking anything:
 - `PROJECT_BRIEF.md`, `docs/DESIGN.md` and `CLAUDE.md`
-- `PROGRESS.md`: the Status table, the newest entries, and any older entry that
-  records a decision this idea would touch
+- `PROGRESS.md`, and any entry in `docs/BUILD_LOG.md` that records a decision
+  this idea would touch (search the log, don't read it all)
+- The open plan in `docs/plans/`, if the milestone has one
 - The code, SQL and tests the idea touches. The docs describe milestones that
   don't exist yet, so check what is actually built.
-- The proposal file, if the owner named one. Treat it as a draft: check its
-  claims against the files as they are now.
+- The idea doc, if the owner named one. It says what they want and what they
+  already set aside. Check its claims against the files as they are now. If it
+  isn't on this branch, find it with `git fetch` and `git log --all -- <path>`,
+  and bring over only that file.
 
 Run `git status` and `gh pr list` too. If uncommitted work or an open PR
 touches the planning docs, say so now.
 
 Look up facts yourself. Ask the owner only what they alone know: goals,
-priorities, time, appetite for risk, and what has been bothering them.
+priorities, time and appetite for risk.
 
-## 2. Think it through
+**If the owner only wants a milestone broken into sessions,** and the plan itself
+isn't changing, skip to step 4 and write only the build plan.
 
-This is a conversation, not a form. Without a starting point, say in two or
-three sentences where the plan stands, then ask what feels off or what they
-would like to be different.
+## 2. Test the idea
 
-- **Find the reason first.** Is it a technical limit, something learned, a
-  better idea, less time, or lost interest? A request to change the tool is
-  sometimes a request to change the goal.
-- **Ask one question at a time,** the one that most affects the answer, and say
-  why it matters. Offer your own recommendation when the evidence supports one.
+The exploring is done; don't restart it. Find out whether the idea holds up.
+
+- **Settle its open questions first,** then whatever would hurt most if wrong.
+  Ask one question at a time, say why it matters, and recommend an answer.
 - **Challenge both sides.** Make the best case for the change and the best case
-  for the current plan. Name the assumption that would hurt most if wrong.
-  Don't agree just to be agreeable.
-- **Follow threads.** If an answer changes something settled earlier, go back
-  to it. Let the owner wander, park an idea or stop.
-- **Connect to what they know.** They are fluent in SQL and data integration.
-  Define Python, AI and tooling terms the first time.
-- **Suggest a small experiment** when a cheap test would settle the question
-  better than more talk. It is a next step, not something to build here.
+  for the current plan. Don't agree just to be agreeable.
+- **Look for conflicts** with finished work, hard rules, data sources and cost.
+- **Suggest a small experiment** when a cheap test would settle a question better
+  than more talk. It becomes the first task, not something to build here.
+- **Define Python, AI and tooling terms** the first time.
 
-Move on when the owner can say what should change and why, and not before.
-Check that you share the same understanding in two or three sentences.
+**If the idea isn't ready,** because the owner can't say what should change and
+why, stop. List the questions it has to answer and suggest `/brainstorm`.
+
+Before moving on, check in two or three sentences that you agree on the change.
 
 ## 3. Compare the options
 
@@ -98,6 +99,7 @@ Trace the chosen option through every row before writing:
 | `CLAUDE.md` | Do the commands, layout or hard rules still hold? |
 | `PROGRESS.md` | Does the Status table, the next step or an open question change? |
 | Finished work | What stays, what needs rework, what is thrown away? |
+| `docs/plans/` | Does an open build plan still fit? |
 | `README.md`, `context/`, `.claude/skills/` | Does anything describe the old plan? |
 
 If the change weakens a hard rule in `CLAUDE.md` (one named source per stat, no raw
@@ -111,10 +113,36 @@ Then show the proposal:
    affected too.
 4. **Rejected options:** one line each, with the reason.
 5. **Exact edits:** for each file, the section with **before** and **after**
-   text. Show additions and deletions in full, including the `PROGRESS.md`
-   entry.
-6. **Next steps:** the code work that follows, smallest useful step first.
+   text. Show additions and deletions in full, including `PROGRESS.md` and the
+   new `docs/BUILD_LOG.md` entry.
+6. **Build plan:** the work split into sessions, as described below.
 7. **Still open:** anything the owner has yet to decide.
+
+### The build plan
+
+Save it as `docs/plans/<milestone>.md`. Split only the next milestone; later ones
+stay as lines in the brief until their turn.
+
+```markdown
+# <Milestone>: build plan
+**Goal:** one sentence. **Design:** links to the sections that say how.
+
+## 1. <Task> · not started | in progress | done (PR #)
+- **Do:** what gets built, and what is left for later tasks.
+- **Read first:** the few files and sections this task needs.
+- **Done when:** something that can be run or seen.
+- **Stop and ask if:** the decision or surprise the owner should hear about.
+
+## Handoff
+What the next session needs to know that the code doesn't show.
+```
+
+- One task fits one session and ends in one pull request that works on its own.
+  If "Done when" needs an "and", it is probably two tasks.
+- Put the riskiest or least certain task first. Name any task that must wait for
+  another, or that needs the owner's own computer or database.
+- A session starts with none of this conversation, so each task must make sense
+  from the file alone.
 
 **Stop here.** End with this question on its own line:
 
@@ -135,9 +163,11 @@ again.
 3. **Keep history.** Rewrite the brief and design doc so they read as the
    current plan, not as a list of changes. Update their version and date line.
    In the design doc's open questions, strike through and answer as the
-   existing entries do. Never rewrite old `PROGRESS.md` entries: add a new one
-   at the top in the existing format, with the decision, the reason and the
-   rejected options under **Decisions made**.
+   existing entries do. Never rewrite old `docs/BUILD_LOG.md` entries: add a new
+   one at the top, with the decision, the reason and the rejected options under
+   **Decisions made**. Update `PROGRESS.md` so it describes only the present.
+4. **Close the idea.** Change the idea doc's status line to
+   `planned in <milestone>`, or `not pursued: <reason>`.
 
 For dates, use the session's date.
 
@@ -145,8 +175,9 @@ For dates, use the session's date.
 
 - Search tracked files for the old direction's names and phrases
   (`git grep -n -i '<term>'`), including other words for the same thing. Fix
-  approved files; report the rest. Old `PROGRESS.md` entries are history and
-  stay as they are. Code that still follows the old plan belongs in **Next**.
+  approved files; report the rest. Entries in `docs/BUILD_LOG.md` are history and
+  stay as they are. Code that still follows the old plan belongs in the build
+  plan.
 - Read the changed docs from top to bottom. Goals, definition of done,
   milestones, design and status must agree, and links and section references
   must still work.
@@ -158,18 +189,18 @@ Show `git diff`, the check results and anything left over. Then ask:
 
 After a yes, stage the files by name, commit, push and open the PR. Never merge
 it. Finish with one line to paste into the next session, starting with
-`/start-session` and naming the first next step.
+`/start-session` and naming the build plan and its first task.
 
 ## If nothing changes
 
 Say what was considered and why the plan stands, in a few lines. Offer to
-record it in `PROGRESS.md` so the same debate doesn't restart from zero, and
+record it in `docs/BUILD_LOG.md` so the same debate doesn't restart from zero, and
 write that entry only if the owner says yes. A replan session that changes
 nothing is exempt from CLAUDE.md's "End of every session" rule.
 
 ## Pausing
 
-If the owner wants to stop and think, offer to save the discussion to
-`tutor-notes/proposal-<topic>.md` (gitignored, on this computer only). Include
-what is decided, what is suggested, what is open, and the options so far.
-`/replan tutor-notes/proposal-<topic>.md` picks it up again.
+If the owner wants to stop and think, offer to save the discussion in
+the idea doc, `docs/ideas/<topic>.md`, under a "Planning so far" heading: what is
+decided, suggested and open, and the options so far. Commit it only with the
+owner's OK. `/replan docs/ideas/<topic>.md` picks it up again.
